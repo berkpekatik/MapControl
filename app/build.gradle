@@ -116,6 +116,11 @@ dependencies {
         exclude group: 'io.sentry', module: 'sentry-android-ndk'
         exclude group: 'io.sentry', module: 'sentry-android-replay'
     }
+    // Google Filament 3D PBR + glTF/GLB motoru (Tesla tarzı 3D araç sahnesi)
+    def filamentVersion = '1.56.0'
+    implementation "com.google.android.filament:filament-android:$filamentVersion"
+    implementation "com.google.android.filament:gltfio-android:$filamentVersion"
+
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.json:json:20180813'
     androidTestImplementation 'androidx.test:runner:1.5.2'

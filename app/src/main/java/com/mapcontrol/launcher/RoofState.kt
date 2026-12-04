@@ -328,11 +328,24 @@ object RoofFeed {
      * bildirilir. [CarStageView.setRoof] ve testler bunu çağırır.
      */
     fun apply(shadeF: RoofFollower, glassF: RoofFollower, prev: RoofState?, state: RoofState?, anim: Boolean, now: Long) {
+        applyShade(shadeF, prev, state, anim, now)
         if (state == null) {
-            shadeF.snap(0f)
             glassF.snap(0f)
             return
         }
+        when {
+            !anim || prev == null -> glassF.snap(state.glass)
+            state.glass != prev.glass || state.glassDir != prev.glassDir -> {
+                // Opening first pauses at ventilation before the sliding stage starts.
+                val first = state.glassDir > 0 && state.glass < RoofDecode.GLASS_STEP + RoofDecode.OPEN_EPS && !prev.tilt
+                glass(glassF, state, now, if (first) 0f else RoofDecode.GLASS_LEAD_STEPS)
+            }
+        }
+    }
+
+    /** 3D uses the same shade feed but animates its mechanical glass stages independently. */
+    fun applyShade(shadeF: RoofFollower, prev: RoofState?, state: RoofState?, anim: Boolean, now: Long) {
+        if (state == null) { shadeF.snap(0f); return }
         val target = state.shade
         when {
             target == null -> shadeF.snap(0f)
@@ -342,15 +355,6 @@ object RoofFeed {
                 if (state.shadeMs > 0) shade(shadeF, state, now)
             }
             target != prev.shade || state.shadeMs != prev.shadeMs -> shade(shadeF, state, now)
-        }
-        when {
-            !anim || prev == null -> glassF.snap(state.glass)
-            state.glass != prev.glass || state.glassDir != prev.glassDir -> {
-                // Kapalıdan açılışın ilk adımı (havalandırmadan değil): araç bu adımdan sonra durup havalandırmaya geçer
-                // (7 Kasım: posi 2 op 3, 0,6 sn sonra op 1 ve 12), kayma ancak havalandırmadan sonra başlar.
-                val first = state.glassDir > 0 && state.glass < RoofDecode.GLASS_STEP + RoofDecode.OPEN_EPS && !prev.tilt
-                glass(glassF, state, now, if (first) 0f else RoofDecode.GLASS_LEAD_STEPS)
-            }
         }
     }
 

@@ -63,9 +63,10 @@ class VehicleHeroCard(private val context: Context) : SizedWidget, Themeable, St
         val openings: Openings? = null,
         /** Lastik / yakıt kapağı uyarısı (camlar [openings] içinde adlandırılır); yoksa null. */
         val otherAlertsText: String? = null,
-        /** Lastik uyarısı gösteriliyor (uyarı sinyali ya da eşiğin altında bir tekerlek); [tireLow] o tekerlek. */
+        /** Lastik uyarısı gösteriliyor (uyarı sinyali ya da eşiğin altında bir tekerlek); [tireLow] ilk tekerlek, [tireAlertWheels] tümü. */
         val tireAlert: Boolean = false,
         val tireLow: TireLow? = null,
+        val tireAlertWheels: Set<Int> = emptySet(),
         /** Yakıt kapağı açık (salt-okur tur). */
         val fuelCapOpen: Boolean = false,
         val driveMode: DriveMode? = null,
@@ -317,6 +318,8 @@ class VehicleHeroCard(private val context: Context) : SizedWidget, Themeable, St
         val tireWarning: Boolean?,
         /** Eşiğin altındaki ilk tekerlek (varsa); yalnızca düşük basınçta dolu. */
         val tireLow: TireLow?,
+        /** Uyarı veren tüm tekerlekler (0..3). */
+        val tireAlertWheels: Set<Int> = emptySet(),
         /** Kırmızı satırın bölümleri ve açık camlar (ad için). */
         val alerts: List<AlertSeg>,
         val windows: List<BodyPart>,
@@ -381,13 +384,15 @@ class VehicleHeroCard(private val context: Context) : SizedWidget, Themeable, St
             if (knowsExtra && extra.hoodOpen()) add(R.string.launcher_body_hood)
         }
         val tireLow = TireDecode.low(extra.tires)
-        val tireAlert = TireDecode.alertShown(tireWarning, tireLow)
+        val tireAlertWheels = TireDecode.alertWheels(extra.tires)
+        val tireAlert = TireDecode.alertShown(tireWarning, tireLow) || tireAlertWheels.isNotEmpty()
         val windows = if (knowsExtra) CarAlertMath.windows(extra.openParts()) else emptyList()
         val fuelCapOpen = knowsExtra && extra.parts[BodyPart.FUEL_CAP] == true
         val alerts = CarAlertMath.segments(tireAlert, windows, fuelCapOpen)
         val ui = Ui(
             range = range, fuel = fuel, lowFuel = tenths != null && lowFuel,
             open = open, knowsBody = knowsDoors || knowsExtra, tireWarning = tireWarning, tireLow = tireLow,
+            tireAlertWheels = tireAlertWheels,
             alerts = alerts, windows = windows,
             car = CarSchematicView.State(
                 doorLf = knowsDoors && s.isDoorLfOpen(), doorRf = knowsDoors && s.isDoorRfOpen(),
@@ -475,6 +480,7 @@ class VehicleHeroCard(private val context: Context) : SizedWidget, Themeable, St
             otherAlertsText = if (otherAlerts.isEmpty()) null else alertsText(otherAlerts, tireLow, windows, open.isNotEmpty()),
             tireAlert = tireAlert,
             tireLow = tireLow,
+            tireAlertWheels = tireAlertWheels,
             fuelCapOpen = fuelCapOpen,
             driveMode = ui.driveMode,
         )

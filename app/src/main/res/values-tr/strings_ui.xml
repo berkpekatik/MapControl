@@ -1012,7 +1012,7 @@
     <string name="home_screen_car_model_help_auto">\"Araç ekranı\" ayarını izler: Tiggo 7, Tiggo 8 ya da Jaecoo (dikey ekran) seçiliyken Jaecoo 7.</string>
     <string name="home_screen_car_model_help_tiggo">Ana ekranda Tiggo 7 görünür.</string>
     <string name="home_screen_car_model_help_jaecoo7">Ana ekranda Jaecoo 7 görünür.</string>
-    <string name="home_screen_car_model_help_tiggo8">Ana ekranda Tiggo 8 görünür.</string>
+    <string name="home_screen_car_model_help_tiggo8">Ana ekranda Tiggo 8 görünür (varsayılan 3D; istenirse 2D\'ye alınabilir).</string>
     <string name="climate_auto_badge_driver">SÜRÜCÜ</string>
     <string name="climate_auto_badge_passenger">YOLCU</string>
     <string name="climate_auto_cond_gt">%1$d°C üzerindeyken aç</string>
