@@ -19,6 +19,7 @@
     <string name="car_color_gumus">Silver</string>
     <string name="car_color_kirmizi">Red</string>
     <string name="car_color_mavi">Blue</string>
+    <string name="car_color_bambu">Bamboo Grey</string>
     <string name="launcher_sahne_psi" formatted="true">%1$d psi</string>
     <string name="launcher_notice_more" formatted="true">+%1$d</string>
     <string name="launcher_notice_more_desc" formatted="true">%1$d more alerts</string>

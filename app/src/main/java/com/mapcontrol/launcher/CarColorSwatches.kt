@@ -30,12 +30,14 @@ object CarColorSwatches {
         swatchDp: Int,
         onPick: Runnable?,
     ): LinearLayout {
-        val current = CarColorPrefs.get(context)
+        val supports3DPaint = HomeScreenPrefs.isTiggo83dActive(context)
+        val saved = CarColorPrefs.get(context)
+        val current = if (supports3DPaint) saved else saved.rasterColor
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        CarColor.values().forEach { color ->
+        CarColor.values().filter { supports3DPaint || it == it.rasterColor }.forEach { color ->
             val selected = color == current
             val dot = View(context).apply {
                 background = swatch(context, color.swatch, if (selected) ring else 0, outline)

@@ -95,6 +95,27 @@ internal object TireDecode {
         return if (w >= 0) TireLow(w, null) else null
     }
 
+    /**
+     * Uyarı veren TÜM tekerlek indeksleri (0=ön sol, 1=ön sağ, 2=arka sol, 3=arka sağ):
+     * hem basınç eşiğinin (`LOW_BAR`) altındaki tekerlekler hem de aracın kendi TPMS uyarı maskesindeki (`warnWheels`)
+     * tüm tekerlekler birleştirilir; böylece 2, 3 veya 4 lastik birden uyarı verdiğinde hepsi 3D modelde aynı anda yanar.
+     */
+    fun alertWheels(t: TireReading?): Set<Int> {
+        if (t == null) return emptySet()
+        val out = LinkedHashSet<Int>(TireReading.WHEELS)
+        if (t.perWheel) {
+            for (i in 0 until TireReading.WHEELS) {
+                if (isLow(t.values[i])) out.add(i)
+            }
+        }
+        t.warnWheels?.let { mask ->
+            for (i in 0 until minOf(TireReading.WHEELS, mask.size)) {
+                if (mask[i]) out.add(i)
+            }
+        }
+        return out
+    }
+
     /** Araç kartında lastik uyarısı yalnızca uyarı sinyali açıkken ya da bir değer eşiğin altındayken görünür. */
     fun alertShown(warning: Boolean?, low: TireLow?): Boolean = warning == true || low != null
 }

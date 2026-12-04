@@ -42,6 +42,7 @@ class DriveMapPickerActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        com.mapcontrol.launcher.NightBackground.load(this)
         LauncherTheme.applyFrom(resources.configuration, ThemeMode.read(this))
         window.setBackgroundDrawable(ColorDrawable(Sahne.GROUND))
         root = FrameLayout(this).apply { background = SahneGround() }

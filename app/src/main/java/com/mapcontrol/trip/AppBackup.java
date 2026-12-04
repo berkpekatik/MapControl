@@ -261,7 +261,11 @@ public final class AppBackup {
             kind("home", "profile" + p + "Name", FILE_PROFILE, "name_" + p, Kind.TEXT, 16); // ProfileNaming.MAX_NAME
             add(new Field("home", "profile" + p + "Color", FILE_PROFILE, "color_" + p, Kind.INT_SET, 0, 0, palette, 0, false));
         }
-        oneOf("home", "carColor", FILE_LAUNCHER, "car_color", "grafit", "siyah", "beyaz", "gumus", "kirmizi", "mavi");
+        oneOf("home", "carColor", FILE_LAUNCHER, "car_color", "grafit", "siyah", "beyaz", "gumus", "kirmizi", "mavi", "bambu");
+        bool("home", "tiggo8Model3d", FILE_LAUNCHER, "tiggo8_3d");
+        bool("home", "headlightBeam", FILE_LAUNCHER, "headlight_beam");
+        kind("home", "licensePlate", FILE_LAUNCHER, "license_plate_number", Kind.TEXT, 15);
+        integer("home", "nightBackground", FILE_LAUNCHER, "night_background", 0, 3);
         // Elle seçilen araç ekranı (0 otomatik, 1 Tiggo 7, 2 Tiggo 8, 3 dikey): başka ekranlı araçta yanlış düzen kurar.
         integerScreen("home", "vehicleScreen", FILE_LAUNCHER, "vehicle_profile", 0, 3);
         bool("home", "carVertical", FILE_LAUNCHER, "car_vertical");
