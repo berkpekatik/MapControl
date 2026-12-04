@@ -746,6 +746,7 @@
     <string name="climate_auto_passenger_vent">Passenger seat ventilation</string>
     <string name="climate_auto_steer_heat">Steering-wheel heat</string>
     <string name="climate_auto_windshield">Windshield heat</string>
+    <string name="climate_auto_windshield_max">Windshield defrost (Fan)</string>
     <string name="climate_auto_rear_defrost">Rear window and mirror heat</string>
     <string name="climate_auto_climate">Climate (AUTO)</string>
     <string name="climate_auto_delay_off">Do not auto shut off (continuous)</string>

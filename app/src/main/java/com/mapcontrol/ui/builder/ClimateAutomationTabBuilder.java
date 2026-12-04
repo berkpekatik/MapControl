@@ -22,6 +22,9 @@ import com.mapcontrol.ui.theme.UiStyles;
 import com.mapcontrol.vehicle.ClimateAutomationEngine;
 import com.mapcontrol.vehicle.ClimateAutomationStore;
 
+import com.mapcontrol.launcher.CarModel;
+
+
 public class ClimateAutomationTabBuilder implements ClimateAutomationEngine.Listener {
 
     public interface Callback {
@@ -381,21 +384,33 @@ public class ClimateAutomationTabBuilder implements ClimateAutomationEngine.List
         outerCard.addView(sectionTitle);
 
         GridLayout grid = new GridLayout(context);
-        grid.setColumnCount(columnsForWidth(context.getResources().getDisplayMetrics().widthPixels, density));
-        grid.addOnLayoutChangeListener((view, left, top, right, bottom,
-                                        oldLeft, oldTop, oldRight, oldBottom) -> {
-            int columns = columnsForWidth(right - left, density);
-            if (columns != grid.getColumnCount()) {
-                grid.setColumnCount(columns);
-            }
-        });
+        // Sabit 2 sütun (2x2 görünüm için)
+        grid.setColumnCount(2);
         grid.setUseDefaultMargins(false);
 
-        Object[][] otherSpecs = {
-                {ClimateAutomationStore.STEER_HEAT, R.string.climate_auto_steer_heat, R.drawable.ic_climate_steering_heat},
-                {ClimateAutomationStore.WINDSHIELD, R.string.climate_auto_windshield, R.drawable.ic_climate_windshield_defrost},
-                {ClimateAutomationStore.REAR_DEFROST, R.string.climate_auto_rear_defrost, R.drawable.ic_climate_rear_defrost}
-        };
+        // Listemizi oluşturuyoruz
+        java.util.List<Object[]> specsList = new java.util.ArrayList<>();
+
+        // 1. Direksiyon Isıtma (Tüm modellerde var)
+        specsList.add(new Object[]{ClimateAutomationStore.STEER_HEAT, R.string.climate_auto_steer_heat, R.drawable.ic_climate_steering_heat});
+
+        // Aracın Jaecoo 7 olup olmadığını kontrol et
+        boolean isJaecoo7 = com.mapcontrol.launcher.CarModel.Companion.compute(context) == com.mapcontrol.launcher.CarModel.JAECOO7;
+
+        // 2. Ön Cam Isıtma / Rezistans (SADECE JAECOO 7)
+        if (isJaecoo7) {
+            specsList.add(new Object[]{ClimateAutomationStore.WINDSHIELD, R.string.climate_auto_windshield, R.drawable.ic_climate_windshield_heat});
+        }
+
+        // 3. Ön Cam Buğu/Buz Çözme / Fan (Tüm modellerde var)
+        specsList.add(new Object[]{ClimateAutomationStore.WINDSHIELD_MAX, R.string.climate_auto_windshield_max, R.drawable.ic_climate_windshield_defrost});
+
+        // 4. Arka Cam Isıtma (Tüm modellerde var)
+        specsList.add(new Object[]{ClimateAutomationStore.REAR_DEFROST, R.string.climate_auto_rear_defrost, R.drawable.ic_climate_rear_defrost});
+
+        // Listeyi GridLayout'un beklediği dizi formatına çeviriyoruz
+        Object[][] otherSpecs = specsList.toArray(new Object[0][]);
+        grid.setUseDefaultMargins(false);
 
         for (Object[] spec : otherSpecs) {
             String id = (String) spec[0];
@@ -1138,6 +1153,7 @@ public class ClimateAutomationTabBuilder implements ClimateAutomationEngine.List
                 || ClimateAutomationStore.PASSENGER_HEAT.equals(id)
                 || ClimateAutomationStore.STEER_HEAT.equals(id)
                 || ClimateAutomationStore.WINDSHIELD.equals(id)
+                || ClimateAutomationStore.WINDSHIELD_MAX.equals(id)
                 || ClimateAutomationStore.REAR_DEFROST.equals(id)) {
             return 0xFFEF4444; // Modern canlı kırmızı
         }

@@ -13,12 +13,16 @@ public final class ClimateAutomationStore {
     public static final String PASSENGER_VENT = "passenger_vent";
     public static final String STEER_HEAT = "steer_heat";
     public static final String WINDSHIELD = "windshield";
+    // ✅ YENİ EKLENDİ: Ön cam buz çözme (Max Defrost / Fan) kuralı
+    public static final String WINDSHIELD_MAX = "windshield_max";
     public static final String REAR_DEFROST = "rear_defrost";
     public static final String CLIMATE = "climate";
 
     public static final String[] ALL_IDS = {
             DRIVER_HEAT, PASSENGER_HEAT, DRIVER_VENT, PASSENGER_VENT,
-            STEER_HEAT, WINDSHIELD, REAR_DEFROST, CLIMATE
+            STEER_HEAT, WINDSHIELD,
+            WINDSHIELD_MAX, // ✅ YENİ EKLENDİ: Listeye dahil edildi
+            REAR_DEFROST, CLIMATE
     };
 
     public static final int CMP_LT = 0;
@@ -237,6 +241,9 @@ public final class ClimateAutomationStore {
             rule.compare = CMP_GT;
             rule.tempC = 5;
         } else if (STEER_HEAT.equals(id) || WINDSHIELD.equals(id) || REAR_DEFROST.equals(id)) {
+            rule.tempC = 0;
+        } else if (WINDSHIELD_MAX.equals(id)) {
+            // ✅ YENİ EKLENDİ: Yeni kural için varsayılan sıcaklık
             rule.tempC = 0;
         } else if (CLIMATE.equals(id)) {
             rule.delayMinutes = 10;

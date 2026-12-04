@@ -631,7 +631,7 @@ public final class ClimateAutomationEngine {
      * böylece sinyalleri olmayan araçlarda konfor otomasyonu sessizce devre dışı kalmaz.
      */
     static boolean isEngineRunning(int carPowerMode, int engineState,
-            boolean carPowerSignalSeen, boolean engineStateSignalSeen, int powerMode) {
+                                   boolean carPowerSignalSeen, boolean engineStateSignalSeen, int powerMode) {
         if (isCarPowerModeRunning(carPowerMode) || isEngineStateRunning(engineState)) {
             return true;
         }
@@ -686,6 +686,7 @@ public final class ClimateAutomationEngine {
             isOnNotification = (raw > 1);
         } else if (ClimateAutomationStore.STEER_HEAT.equals(ruleId)
                 || ClimateAutomationStore.WINDSHIELD.equals(ruleId)
+                || ClimateAutomationStore.WINDSHIELD_MAX.equals(ruleId) // YENİ EKLENDİ
                 || ClimateAutomationStore.REAR_DEFROST.equals(ruleId)) {
             // Direksiyon ısıtma ve ön/arka cam buğu çözme: 1 = açık, 0 (veya 2) = kapalı
             isOffNotification = (raw == 0 || raw == 2);
@@ -741,9 +742,12 @@ public final class ClimateAutomationEngine {
             if (itemId == HvacID.ID_AC_REAR_DEFROST) {
                 return ClimateAutomationStore.REAR_DEFROST;
             }
-            if (itemId == HvacID.ID_AC_FRONT_GLASS_HEAT
-                    || itemId == HvacID.ID_AC_MAX_FRONT_DEFOREST) {
+            // ✅ GÜNCELLENDİ: Ayrı sinyaller ayrı kurallara atandı
+            if (itemId == HvacID.ID_AC_FRONT_GLASS_HEAT) {
                 return ClimateAutomationStore.WINDSHIELD;
+            }
+            if (itemId == HvacID.ID_AC_MAX_FRONT_DEFOREST) {
+                return ClimateAutomationStore.WINDSHIELD_MAX;
             }
             if (itemId == HvacID.ID_AC_STATE || itemId == HvacID.ID_AC_WORKING) {
                 return ClimateAutomationStore.CLIMATE;
@@ -1084,6 +1088,9 @@ public final class ClimateAutomationEngine {
                 return anyFeedbackMatches(
                         feedbackMatches(id, MODULE_HVAC, HvacID.ID_AC_FRONT_GLASS_HEAT, 1),
                         feedbackMatches(id, MODULE_HVAC, HvacID.ID_AC_MAX_FRONT_DEFOREST, 1));
+            // ✅ YENİ EKLENDİ: Yeni kural için geri bildirim okuma
+            case ClimateAutomationStore.WINDSHIELD_MAX:
+                return feedbackMatches(id, MODULE_HVAC, HvacID.ID_AC_MAX_FRONT_DEFOREST, 1);
             case ClimateAutomationStore.REAR_DEFROST:
                 return anyFeedbackMatches(
                         feedbackMatches(id, MODULE_HVAC, HvacID.ID_AC_REAR_DEFROST, 1),
@@ -1208,6 +1215,10 @@ public final class ClimateAutomationEngine {
                         windshieldFanAppliedThisDrive = false;
                     }
                     break;
+                // ✅ YENİ EKLENDİ: Yeni kural için çalıştırma komutu
+                case ClimateAutomationStore.WINDSHIELD_MAX:
+                    proxy.sendItemValue(MODULE_HVAC, HvacID.ID_AC_MAX_FRONT_DEFOREST, 1);
+                    break;
                 case ClimateAutomationStore.REAR_DEFROST: {
                     int[] hvacCur = proxy.getItemValues(MODULE_HVAC, HvacID.ID_AC_REAR_DEFROST);
                     int[] setCur = proxy.getItemValues(MODULE_SETTING, CarSettingID.ID_CAR_REAR_WINDOW_HEAT);
@@ -1316,6 +1327,10 @@ public final class ClimateAutomationEngine {
                         proxy.sendItemValue(MODULE_HVAC, HvacID.ID_AC_MAX_FRONT_DEFOREST, 2);
                         windshieldFanAppliedThisDrive = false;
                     }
+                    break;
+                // ✅ YENİ EKLENDİ: Yeni kural için kapatma komutu
+                case ClimateAutomationStore.WINDSHIELD_MAX:
+                    proxy.sendItemValue(MODULE_HVAC, HvacID.ID_AC_MAX_FRONT_DEFOREST, 2);
                     break;
                 case ClimateAutomationStore.REAR_DEFROST: {
                     int[] hvacCur = proxy.getItemValues(MODULE_HVAC, HvacID.ID_AC_REAR_DEFROST);
