@@ -30,6 +30,16 @@ public class SplitTaskFinderTest {
     }
 
     @Test
+    public void skipsClusterSurfaceTaskOfSamePackage() {
+        String cluster = AppLaunchHelper.GOOGLE_MAPS_CLUSTER_ACTIVITY;
+        String pkg = "com.example.maps";
+        String log = "I wm_new_intent: [0,1,1881," + pkg + "/.MainActivity,a,b,c,0]\n"
+                + "I wm_resume_activity: [0,2,1866," + pkg + "/" + cluster + "]\n";
+        assertEquals(1881, SplitTaskFinder.lastTaskId(log, pkg));
+        assertEquals(-1, SplitTaskFinder.lastTaskId("I wm_resume_activity: [0,2,1866," + pkg + "/" + cluster + "]\n", pkg));
+    }
+
+    @Test
     public void malformedAndEmpty() {
         assertEquals(-1, SplitTaskFinder.lastTaskId(null, YX));
         assertEquals(-1, SplitTaskFinder.lastTaskId("", YX));

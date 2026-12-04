@@ -895,6 +895,9 @@
     <string name="split_ratio_help_c">App 1 takes two thirds of the screen, app 2 the rest.</string>
     <string name="split_start">Split and open</string>
     <string name="split_starting">Starting…</string>
+    <string name="split_close">Close split screen</string>
+    <string name="split_close_overlay">✕ Close split</string>
+    <string name="split_close_none">No split window found to close</string>
     <string name="split_select_both">Please select both apps first</string>
     <string name="split_same_app">Choose two different apps</string>
     <string name="split_started">Split Screen started</string>
