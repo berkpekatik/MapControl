@@ -383,7 +383,7 @@ public final class OemWallpaperManager {
                 }
                 return;
             }
-            byte[] data = CloudWallpapers.download(appContext, item.id);
+            byte[] data = CloudWallpapers.download(appContext, item);
             if (data == null) {
                 if (callback != null) {
                     String msg = str(R.string.wallpaper_msg_cloud_download_failed);
@@ -406,7 +406,7 @@ public final class OemWallpaperManager {
         });
     }
 
-    /** Hesap görselinin SVWallpaper'daki kopyası ({@code cloud_<id>_…}); yoksa {@code null}. */
+    /** Hesap ya da galeri görselinin SVWallpaper'daki kopyası ({@code cloud_<id>_…} / {@code pub_<guid12>_…}); yoksa {@code null}. */
     @Nullable
     public File findCloudCopy(@NonNull CloudWallpapers.Item item) {
         File[] files = resolveStorageDirectory().listFiles();

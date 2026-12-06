@@ -212,4 +212,11 @@ Monitor — Foreground apps on display 2</string>
     <string name="cluster_nav_eta_remaining">Remaining</string>
     <string name="cluster_nav_eta_arrival">Arrival</string>
     <string name="cluster_nav_eta_duration">Duration</string>
+    <string name="home_screen_plate_title">License plate</string>
+    <string name="home_screen_plate_edit">Edit license plate</string>
+    <string name="home_screen_night_background">Launcher background color</string>
+    <string name="night_bg_black">Black</string>
+    <string name="night_bg_anthracite">Anthracite</string>
+    <string name="night_bg_burgundy">Burgundy</string>
+    <string name="night_bg_ember">Ember</string>
 </resources>

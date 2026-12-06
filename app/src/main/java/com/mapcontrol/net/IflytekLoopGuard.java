@@ -82,6 +82,10 @@ public final class IflytekLoopGuard {
         boolean ours = app.getPackageName().equals(current);
         if (shouldRun(app)) {
             if (ours) {
+                // Always-on kayıtlı olması servisin çalıştığı anlamına gelmez: T19C'de (2026-12-02) sistem servisi
+                // açılışın çok başında başlattı, servis tünel kurmadan çıktı ve bir daha denenmedi → döngü sürdü.
+                // Açılışta/ayar değişince servisi kendimiz de dürteriz; zaten çalışıyorsa hiçbir şey yapmaz.
+                ensureRunning(app);
                 return;
             }
             if (current != null) {
@@ -134,6 +138,21 @@ public final class IflytekLoopGuard {
             }
         } catch (Exception e) {
             DiagJournal.event(TAG, "always-on VPN kaldirilamadi: " + e);
+        }
+    }
+
+    /** VPN izni (always-on ile verilir) varsa servisi başlatır; tünel zaten açıksa servis bunu yok sayar. */
+    private static void ensureRunning(Context app) {
+        try {
+            if (android.net.VpnService.prepare(app) != null) {
+                DiagJournal.event(TAG, "VPN izni yok, servis baslatilmadi");
+                android.util.Log.w("IflytekLoopGuard", "VPN izni yok, servis baslatilmadi");
+                return;
+            }
+            app.startService(new Intent(app, IflytekLoopGuardVpnService.class));
+        } catch (Exception e) {
+            DiagJournal.event(TAG, "servis baslatilamadi: " + e);
+            android.util.Log.w("IflytekLoopGuard", "servis baslatilamadi: " + e);
         }
     }
 

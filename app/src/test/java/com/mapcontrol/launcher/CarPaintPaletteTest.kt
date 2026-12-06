@@ -1,0 +1,53 @@
+package com.mapcontrol.launcher
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class CarPaintPaletteTest {
+    @Test fun tiggo7ShowsItsSevenSuppliedPaintsAndTwoToneOptions() {
+        val paints = CarPaintPalette.colors(CarModel.TIGGO, true)
+        assertEquals(7, paints.size)
+        assertFalse(CarColor.BAMBU in paints)
+        assertFalse(CarColor.MAVI in paints)
+        assertTrue(CarColor.TEKNOLOJI_GRI in paints)
+        assertTrue(CarColor.GOLGE_GRI in paints)
+        assertTrue(CarColor.KIRMIZI_SIYAH in paints)
+        assertTrue(CarColor.BEYAZ_SIYAH in paints)
+    }
+
+    @Test fun otherModelsKeepTheirOwnPalettesAndRasterHasAllArtwork() {
+        val tiggo8 = CarPaintPalette.colors(CarModel.TIGGO8, true)
+        assertEquals(5, tiggo8.size)
+        assertTrue(CarColor.BAMBU in tiggo8)
+        assertTrue(CarColor.KUZEY_YESILI in tiggo8)
+        assertFalse(CarColor.TEKNOLOJI_GRI in tiggo8)
+        assertFalse(CarColor.KIRMIZI_SIYAH in tiggo8)
+        assertFalse(CarColor.MAVI in tiggo8)
+        for (model in CarModel.values()) {
+            assertTrue(CarPaintPalette.colors(model, false).all { it.rasterColor.rasterColor == it.rasterColor })
+        }
+        for (model in listOf(CarModel.TIGGO, CarModel.TIGGO8)) {
+            assertFalse("Neither Tiggo 3D menu may offer blue", CarColor.MAVI in CarPaintPalette.colors(model, true))
+        }
+    }
+
+    @Test fun twoDKeepsEveryRasterColourAndExistingChoices() {
+        val raster = listOf(CarColor.GRAFIT, CarColor.SIYAH, CarColor.BEYAZ, CarColor.GUMUS, CarColor.KIRMIZI, CarColor.MAVI)
+        for (model in CarModel.values()) {
+            assertEquals(raster, CarPaintPalette.colors(model, false))
+            for (color in raster) assertEquals(color, CarPaintPalette.normalize(model, color, threeD = false))
+            for (color in CarColor.values()) {
+                assertTrue(CarPaintPalette.normalize(model, color, threeD = false) in raster)
+            }
+        }
+    }
+
+    @Test fun legacyPaintsMigrateToAValidColourForEachVehicle() {
+        for (model in CarModel.values()) for (color in CarColor.values()) {
+            assertTrue(CarPaintPalette.normalize(model, color) in CarPaintPalette.colors(model, true))
+        }
+        assertEquals(CarColor.KIRMIZI_SIYAH, CarPaintPalette.normalize(CarModel.TIGGO, CarColor.KIRMIZI))
+        assertEquals(CarColor.BAMBU, CarPaintPalette.normalize(CarModel.TIGGO8, CarColor.BAMBU))
+        assertEquals(CarColor.KUM_GRI, CarPaintPalette.normalize(CarModel.TIGGO8, CarColor.MAVI))
+    }
+}

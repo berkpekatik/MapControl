@@ -1177,3 +1177,97 @@ internal class ClusterMirrorTile(activity: Activity) :
         activity.getString(if (open) R.string.launcher_toggle_on else R.string.launcher_toggle_off),
         iconRes, if (open) StripTone.ON else StripTone.NORMAL, detail = target(), active = open)
 }
+
+internal data class UsbRecordLoad(val state: UsbRecordState)
+
+/**
+ * Elle USB kamera kaydı: kontakla otomatik kayıt yerine kaydı kısayoldan başlatıp durdurur. Dokunuş aç/kapa: kayıt sürüyorsa
+ * (elle ya da otomatik USB) durur, yoksa Kamera 360 sekmesindeki "Kaydı Başlat" ile aynı yoldan ([MapControlFeatures.setUsbRecording])
+ * başlar; çözünürlük sekmede seçilen ayardır. Başlatılamazsa (USB yok, araç içi otomatik kayıt açık, yer yok…) neden gösterilir.
+ * Uzun basış Kamera 360 sekmesini açar.
+ */
+internal class UsbRecordTile(activity: Activity) :
+    MapControlTile<UsbRecordLoad>(activity, R.string.launcher_widget_usb_record, R.drawable.ic_mdi_usb, MapControlTab.CAMERA_360) {
+
+    private var starting = false
+    private var unwatch: (() -> Unit)? = null
+
+    override fun load(): UsbRecordLoad = UsbRecordLoad(features.readUsbRecord())
+
+    private val recording: Boolean get() = state?.state?.recordingUsb == true
+
+    override fun onVisible() {
+        super.onVisible()
+        if (features.available && unwatch == null) unwatch = features.watchRecording { main.post { refresh() } }
+    }
+
+    override fun onHidden() {
+        super.onHidden()
+        unwatch?.invoke()
+        unwatch = null
+    }
+
+    private fun toggle() {
+        if (starting) return
+        if (recording) {
+            features.setUsbRecording(false) { msg -> refresh(); if (msg != null) toast(msg) }
+            return
+        }
+        starting = true
+        redraw()
+        features.setUsbRecording(true) { msg ->
+            starting = false
+            redraw()
+            refresh()
+            if (msg != null) toast(msg)
+        }
+    }
+
+    private fun value(): String = activity.getString(when {
+        starting -> R.string.launcher_fn_rec_starting
+        recording -> R.string.launcher_fn_rec_recording
+        state?.state?.recordingInternal == true -> R.string.launcher_fn_rec_internal
+        else -> R.string.launcher_toggle_off
+    })
+
+    private fun detail(): String? {
+        val s = state?.state ?: return null
+        return activity.getString(when {
+            s.blockedByInternal && !s.recordingUsb -> R.string.launcher_fn_rec_blocked
+            s.usbPresent -> R.string.launcher_fn_rec_usb_ready
+            else -> R.string.launcher_fn_rec_no_usb
+        })
+    }
+
+    private fun valueColor(): Int = if (recording) LauncherTheme.ACCENT else LauncherTheme.TEXT_SECONDARY
+
+    private fun buttonLabel(): String = activity.getString(when {
+        starting -> R.string.launcher_fn_rec_starting
+        recording -> R.string.camera360_rec_stop
+        else -> R.string.camera360_rec_start
+    })
+
+    override fun buildCompact(): View = compact(value(), valueColor(), detail())
+
+    override fun buildLarge(): View = largeFrame(stateLabel(recording)) {
+        addView(View(activity), LinearLayout.LayoutParams(1, 0, 1f))
+        addView(text(activity, LauncherTheme.SECTION_SP - 4f, if (recording) LauncherTheme.ACCENT else LauncherTheme.TEXT, medium = true).apply {
+            text = value(); gravity = Gravity.CENTER
+        }, LinearLayout.LayoutParams(MATCH, WRAP))
+        detail()?.let { d ->
+            addView(text(activity, LauncherTheme.LABEL_SP, LauncherTheme.TEXT_SECONDARY).apply { text = d; gravity = Gravity.CENTER },
+                LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(6) })
+        }
+        addView(View(activity), LinearLayout.LayoutParams(1, 0, 1f))
+        addView(pill(buttonLabel(), primary = !recording) { toggle() },
+            LinearLayout.LayoutParams(WRAP, WRAP).apply { gravity = Gravity.CENTER_HORIZONTAL })
+    }
+
+    override fun buildWide(): View = wide(value(), valueColor(), detail(), pill(buttonLabel(), primary = !recording) { toggle() })
+
+    override fun onTap() = toggle()
+
+    override fun strip(): StripState = StripState(
+        activity.getString(labelRes), value(), iconRes,
+        if (recording) StripTone.ON else StripTone.NORMAL, detail = detail(), active = recording)
+}

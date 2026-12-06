@@ -20,7 +20,7 @@ public final class AppLaunchHelper {
     /**
      * Google Maps car/cluster surface.
      */
-    private static final String GOOGLE_MAPS_CLUSTER_ACTIVITY =
+    static final String GOOGLE_MAPS_CLUSTER_ACTIVITY =
             "com.google.android.apps.gmm.car.embedded.auxiliarymap.EmbeddedClusterActivity";
 
     private AppLaunchHelper() {}

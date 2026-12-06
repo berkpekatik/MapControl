@@ -61,4 +61,27 @@
     <string name="home_screen_air_buttons">Klima hava tuşları</string>
     <string name="home_screen_air_buttons_help_on">Launcher\'ın kendi alt çubuğunda fanın yanında yüz, ayak, cam ve devridaim tuşları görünür.</string>
     <string name="home_screen_air_buttons_help_off">Alt çubukta yalnız sıcaklık ve fan görünür; aracın fiziksel tuşları kullanılır.</string>
+    <string name="home_screen_headlight_beam">Far ışık hüzmesi</string>
+    <string name="home_screen_headlight_beam_help_on">3D araç modeli seçiliyken farlar açıldığında, aracın önünde ileri uzanan ışık hüzmesi görünür.</string>
+    <string name="home_screen_headlight_beam_help_off">3D araç modelinde farlar yanmaya devam eder ancak aracın önündeki ışık hüzmesi gizlenir.</string>
+    <string name="home_screen_tiggo8_3d">Tiggo 8 3D modeli</string>
+    <string name="home_screen_tiggo8_3d_on">3D</string>
+    <string name="home_screen_tiggo8_3d_off">2D</string>
+    <string name="home_screen_tiggo8_3d_help_on">Tiggo 8 ayrık büyük ekranda etkileşimli 3D model ile gösterilir (varsayılan).</string>
+    <string name="home_screen_tiggo8_3d_help_off">Tiggo 8 klasik 2D üstten görünüm modeliyle gösterilir.</string>
+    <string name="plate_editor_number">Plaka numarası</string>
+    <string name="plate_editor_cancel">Vazgeç</string>
+    <string name="plate_editor_reset">Sıfırla</string>
+    <string name="plate_editor_save">Kaydet</string>
+    <string name="home_screen_tiggo7_3d">Tiggo 7 3D modeli</string>
+    <string name="home_screen_tiggo7_3d_help_on">Tiggo 7 platform üzerinde etkileşimli 3D model ile gösterilir.</string>
+    <string name="home_screen_tiggo7_3d_help_off">Tiggo 7 klasik 2D üstten görünüm modeliyle gösterilir (varsayılan).</string>
+    <string name="home_screen_plate_help">Plakayı girin; aracın ön ve arka plakaları kaydedince anında güncellenir.</string>
+    <string name="home_screen_car_color_model">%1$s renkleri</string>
+    <string name="plate_editor_format_help">Boşluksuz yazabilirsiniz: 01ABC01 → 01 ABC 01; 01ABC1234 → 01 ABC 1234.\nİl kodu 01–81. 1 harf + 4–5 rakam, 2 harf + 2–4 rakam veya 3 harf + 2–4 rakam.</string>
+    <string name="plate_editor_valid">Plakanız: %1$s</string>
+    <string name="plate_editor_error_empty">Plakanızı yazın. Kaldırmak için Sıfırla seçeneğini kullanın.</string>
+    <string name="plate_editor_error_province">İlk iki rakam 01 ile 81 arasında bir il kodu olmalı.</string>
+    <string name="plate_editor_error_length">Son grup: 1 harfte 4–5, 2 harfte 2–4, 3 harfte 2–4 rakam olmalı.</string>
+    <string name="plate_editor_error_format">Örnek: 01ABC01 veya 34 AB 1234. Sıra: il kodu, harfler, rakamlar. Türkçe harf, Q, W, X ve noktalama kullanmayın.</string>
 </resources>

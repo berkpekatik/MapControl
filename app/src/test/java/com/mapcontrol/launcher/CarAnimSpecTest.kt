@@ -144,16 +144,24 @@ class CarAnimSpecTest {
         for (c in CarColor.values()) assertEquals(c, CarColor.fromKey(c.key))
         assertEquals(CarColor.GRAFIT, CarColor.fromKey(null))
         assertEquals(CarColor.GRAFIT, CarColor.fromKey("pembe"))
-        assertEquals(listOf("grafit", "siyah", "beyaz", "gumus", "kirmizi", "mavi"), CarColor.values().map { it.key })
+        assertEquals(listOf("grafit", "siyah", "beyaz", "gumus", "kirmizi", "mavi", "bambu", "beyaz_siyah", "teknoloji_gri", "golge_gri", "kirmizi_siyah", "kuzey_yesili", "kum_gri"), CarColor.values().map { it.key })
+        assertEquals(CarColor.GRAFIT, CarColor.BAMBU.rasterColor)
+        assertEquals(CarColor.BEYAZ, CarColor.BEYAZ_SIYAH.rasterColor)
+        assertEquals(CarColor.GUMUS, CarColor.TEKNOLOJI_GRI.rasterColor)
+        assertEquals(CarColor.GRAFIT, CarColor.GOLGE_GRI.rasterColor)
+        assertEquals(CarColor.KIRMIZI, CarColor.KIRMIZI_SIYAH.rasterColor)
+        assertEquals(CarColor.GRAFIT, CarColor.KUZEY_YESILI.rasterColor)
+        assertEquals(CarColor.GUMUS, CarColor.KUM_GRI.rasterColor)
+        for (c in listOf(CarColor.GRAFIT, CarColor.SIYAH, CarColor.BEYAZ, CarColor.GUMUS, CarColor.KIRMIZI, CarColor.MAVI)) assertEquals(c, c.rasterColor)
     }
 
     @Test fun everyColourShipsEveryLayer() {
         val dir = listOf(File("src/main/res/drawable-nodpi"), File("app/src/main/res/drawable-nodpi")).first { it.isDirectory }
         for (m in CarModel.values()) {
             for (c in CarColor.values()) {
-                assertTrue("${m.key} ${c.key}", File(dir, "${m.prefix}${c.key}_base.webp").isFile)
+                assertTrue("${m.key} ${c.key}", File(dir, "${m.prefix}${c.rasterColor.key}_base.webp").isFile)
                 for (p in CarPart.values()) for (layer in listOf("sprite", "gap", "overlay")) {
-                    assertTrue("${m.key} ${c.key} $layer ${p.asset}", File(dir, "${m.prefix}${c.key}_${layer}_${p.asset}.webp").isFile)
+                    assertTrue("${m.key} ${c.key} $layer ${p.asset}", File(dir, "${m.prefix}${c.rasterColor.key}_${layer}_${p.asset}.webp").isFile)
                 }
             }
             for (roof in listOf("shade_closed", "shade_open", "open_hole")) {

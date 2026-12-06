@@ -235,6 +235,13 @@ internal object TripSource {
     var last: TripData = TripData()
         private set
 
+    private val lightListener = CarLightSource.Listener { lights ->
+        if (!LauncherDemo.enabled && listeners.isNotEmpty()) {
+            last = last.copy(lights = lights)
+            listeners.forEach { it.onTrip(last) }
+        }
+    }
+
     fun add(context: Context, listener: Listener) {
         appContext = context.applicationContext
         listeners += listener
@@ -242,6 +249,7 @@ internal object TripSource {
         synchronized(this) {
             if (task == null) {
                 tiers.reset()
+                CarLightSource.add(context, lightListener)
                 task = io.scheduleWithFixedDelay({ poll() }, 0, POLL_MS, TimeUnit.MILLISECONDS)
             }
         }
@@ -253,6 +261,7 @@ internal object TripSource {
             if (listeners.isEmpty()) {
                 task?.cancel(false)
                 task = null
+                CarLightSource.remove(lightListener)
             }
         }
     }
@@ -262,8 +271,14 @@ internal object TripSource {
         try {
             val data = if (LauncherDemo.enabled) LauncherDemo.trip() else readDue() ?: return
             if (data == last && !LauncherDemo.enabled) return
-            last = data
-            main.post { listeners.forEach { it.onTrip(data) } }
+            main.post {
+                if (listeners.isEmpty()) return@post
+                val fresh = if (LauncherDemo.enabled) data else data.copy(lights = CarLightSource.last)
+                if (fresh != last || LauncherDemo.enabled) {
+                    last = fresh
+                    listeners.forEach { it.onTrip(fresh) }
+                }
+            }
         } catch (t: Throwable) {
             Log.w("TripSource", "poll başarısız", t)
         }
@@ -295,7 +310,7 @@ internal object TripSource {
             engineOnMs = TripTotals.accumulateMs(engineOnMs, if (lastLiveAt == 0L) 0L else now - lastLiveAt, (rpmRaw ?: 0) > 0 || (speed ?: 0) > 0)
             lastLiveAt = now
             d = d.copy(moving = TripDecode.moving(speed, instant), speedKmh = speed, instantL100 = instant, engineOnMin = (engineOnMs / 60_000L).toInt(),
-                lights = CarLightSignals.read(::ro))
+                lights = CarLightSource.last)
         }
         if (mask and T_TRIP != 0) {
             rpmRaw = ro(ReadOnlyID.ID_ENGINE_RPM)

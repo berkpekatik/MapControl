@@ -48,6 +48,10 @@ internal object LauncherDemo {
         if (intent?.hasExtra(EXTRA) != true) return
         val debuggable = activity.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
         enabled = debuggable && intent.getBooleanExtra(EXTRA, false)
+        if (!enabled) {
+            CarModel.demoOverride = null
+            VehicleProfile.demoOverride = null
+        }
         if (!enabled) main.removeCallbacks(cycle)
         if (!enabled) main.removeCallbacks(roofSim)
         if (!enabled) NavigationSource.setDemo(false)
@@ -261,6 +265,13 @@ internal object LauncherDemo {
     var alerts = false
         private set
 
+    /** Optional debug-only tire alert override; null follows the general alert preview. */
+    const val EXTRA_TIRE_WARNING = "launcher_demo_tire_warning"
+    /** Optional debug-only tire pressures: "1.6,1.6,1.6,1.6" or "all" for all 4 wheels low. */
+    const val EXTRA_TIRES = "launcher_demo_tires"
+    private var tireWarningOverride: Boolean? = null
+    private var tiresOverride: List<Double?>? = null
+
     private val ALERT_PARTS = setOf("lf", "trunk")
 
     /** Uyarı önizlemesinin kendisinin açtığı parçalar: kapatınca yalnız bunlar kapanır (`launcher_demo_open` ile açılanlar kalır). */
@@ -278,6 +289,23 @@ internal object LauncherDemo {
     fun applyPreview(intent: Intent?, restored: Boolean = false) {
         if (!enabled || intent == null) return
         if (!restored) applySportPreview(intent)
+        if (intent.hasExtra(EXTRA)) {
+            tireWarningOverride = null
+            tiresOverride = null
+        }
+        if (intent.hasExtra(EXTRA_TIRE_WARNING)) {
+            tireWarningOverride = intent.getBooleanExtra(EXTRA_TIRE_WARNING, false)
+            onBodyChanged?.let { main.post(it) }
+        }
+        if (intent.hasExtra(EXTRA_TIRES)) {
+            val raw = intent.getStringExtra(EXTRA_TIRES)?.trim()?.lowercase(java.util.Locale.ROOT)
+            tiresOverride = when {
+                raw.isNullOrEmpty() -> null
+                raw == "all" || raw == "low" -> listOf(1.6, 1.6, 1.6, 1.6)
+                else -> raw.split(',').take(4).map { it.trim().toDoubleOrNull() }.takeIf { it.size == 4 }
+            }
+            onBodyChanged?.let { main.post(it) }
+        }
         if (intent.hasExtra(EXTRA_OPEN)) {
             openParts = parseOpen(intent.getStringExtra(EXTRA_OPEN))
             alertAdded = emptySet()
@@ -431,10 +459,10 @@ internal object LauncherDemo {
     /** Demo kilit: kapılardan biri açıksa kilit açık (araçta kapı açıkken kilitli görünmez), değilse kilitli. */
     val LOCKED: Boolean get() = listOf("lf", "rf", "lr", "rr").none { it in openParts }
     /** Lastik uyarı bayrağı (ReadOnly 95): yalnızca uyarı önizlemesinde açık. */
-    val TIRE_WARNING: Boolean get() = alerts
+    val TIRE_WARNING: Boolean get() = tireWarningOverride ?: alerts
 
     /** Demo lastik basınçları (bar; ön sol, ön sağ, arka sol, arka sağ): uyarı önizlemesinde arka sol düşük. */
-    val TIRES: List<Double?> get() = if (alerts) listOf(2.4, 2.4, 1.6, 2.2) else listOf(2.4, 2.4, 2.3, 2.2)
+    val TIRES: List<Double?> get() = tiresOverride ?: if (TIRE_WARNING) listOf(2.4, 2.4, 1.6, 2.2) else listOf(2.4, 2.4, 2.3, 2.2)
 
     /**
      * Demo koltuk seviyeleri (0..3): sürücü ısıtma 2, yolcu soğutma 1. Koltuk seçicisinden yazılan seviye burada tutulur ki
@@ -512,7 +540,7 @@ internal object LauncherDemo {
             "multi" -> base.copy(batteryV = 11.4, serviceKm = 640)
             else -> base
         }
-        val alerted = if (alerts) sick.copy(serviceKm = 800, serviceDays = 40, lowFuel = true, pm25In = 80, pm25Out = 95) else sick
+        val alerted = if (alerts) sick.copy(batteryV = 11.4, serviceKm = 800, serviceDays = 40, lowFuel = true, pm25In = 80, pm25Out = 95) else sick
         if (noise) {
             val t = (System.currentTimeMillis() / 1000 % 60).toInt()
             return alerted.copy(moving = false, speedKmh = 0, instantL100 = null, lights = lights,

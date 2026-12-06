@@ -87,7 +87,10 @@ public class IflytekLoopGuardVpnService extends VpnService {
             return START_NOT_STICKY;
         }
         if (!IflytekLoopGuard.shouldRun(this)) {
-            DiagJournal.event(TAG, "kosul yok (kapali/iFlytek yok/device owner degil), baslatilmadi");
+            String why = "kosul yok (acik=" + IflytekLoopGuard.isEnabled(this)
+                    + " uygun=" + IflytekLoopGuard.isAvailable(this) + "), baslatilmadi";
+            DiagJournal.event(TAG, why);
+            Log.w(LOG, why);
             shutdown();
             stopSelf();
             return START_NOT_STICKY;
@@ -113,9 +116,11 @@ public class IflytekLoopGuardVpnService extends VpnService {
                     .establish();
         } catch (Exception e) {
             DiagJournal.event(TAG, "tun kurulamadi: " + e);
+            Log.w(LOG, "tun kurulamadi", e);
             tun = null;
         }
         if (tun == null) {
+            Log.w(LOG, "tun yok, servis durdu");
             untrackUpstreamNetworks();
             stopSelf();
             return;

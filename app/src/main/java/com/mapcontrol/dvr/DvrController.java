@@ -89,6 +89,12 @@ public final class DvrController {
     private static final String KEY_AUTO_INTERNAL = "autoInternal";
     private static final String KEY_AUTO_USB = "autoUsb";
     private static final String KEY_RES_INDEX = "resIndex";
+    /** USB kayit duzeni: false tek tuval (mozaik), true secili kameralar ayri dosyalarda. */
+    private static final String KEY_USB_SEPARATE = "usbSeparate";
+    /** Ayri USB kaydinda kameralar: bit i = kamera i (0=On,1=Sag,2=Sol,3=Arka). */
+    private static final String KEY_USB_CAM_MASK = "usbCamMask";
+    /** Kayit kodlama yolu CPU'ya zorlu (varsayilan GPU yuzey yolu, kurulamazsa zaten CPU'ya duser). */
+    private static final String KEY_CPU_RENDER = "cpuRender";
     /** Kamera tamponlari onbellekli ("hizli okuma"); gizli ayar, varsayilan acik. */
     private static final String KEY_ION_CACHED = "ionCached";
     /**
@@ -462,6 +468,64 @@ public final class DvrController {
         return Math.max(0, Math.min(CameraRecorder.RESOLUTIONS.length - 1, prefs.getInt(KEY_RES_INDEX, 0)));
     }
 
+    // ---------- Gelismis kayit ayarlari ----------
+
+    public boolean isUsbSeparate() {
+        return prefs.getBoolean(KEY_USB_SEPARATE, false);
+    }
+
+    public void setUsbSeparate(boolean separate) {
+        prefs.edit().putBoolean(KEY_USB_SEPARATE, separate).apply();
+        notifyState();
+    }
+
+    /** Ayri kayitta secili kameralar (bit maskesi, en az bir kamera). */
+    public int getUsbCamMask() {
+        int m = prefs.getInt(KEY_USB_CAM_MASK, ALL_CAM_MASK) & ALL_CAM_MASK;
+        return m == 0 ? ALL_CAM_MASK : m;
+    }
+
+    /** Bos maske yok sayilir (en az bir kamera kalmali). */
+    public void setUsbCamMask(int mask) {
+        mask &= ALL_CAM_MASK;
+        if (mask == 0) return;
+        prefs.edit().putInt(KEY_USB_CAM_MASK, mask).apply();
+        notifyState();
+    }
+
+    /** USB kaydinin kameralari: null tek tuval; aksi halde kamera sirasiyla secili kameralar. */
+    public int[] usbRecordCams() {
+        return isUsbSeparate() ? camsOf(getUsbCamMask()) : null;
+    }
+
+    /** USB kaydinda es zamanli dosya sayisi (alan hesabi icin). */
+    public int usbStreamCount() {
+        int[] cams = usbRecordCams();
+        return cams != null ? cams.length : 1;
+    }
+
+    public static int[] camsOf(int mask) {
+        int n = Integer.bitCount(mask & ALL_CAM_MASK);
+        int[] out = new int[n];
+        int k = 0;
+        for (int cam = 0; cam < CameraRecorder.ALL_CAMS.length; cam++) {
+            if ((mask & (1 << cam)) != 0) out[k++] = cam;
+        }
+        return out;
+    }
+
+    public boolean isCpuRender() {
+        return prefs.getBoolean(KEY_CPU_RENDER, false);
+    }
+
+    /** Sonraki kayitta gecerli olur (suren kayit degismez). */
+    public void setCpuRender(boolean cpu) {
+        prefs.edit().putBoolean(KEY_CPU_RENDER, cpu).apply();
+        notifyState();
+    }
+
+    public static final int ALL_CAM_MASK = 0xF;
+
     // ---------- Durum ----------
 
     public CameraRecorder recorder() {
@@ -529,6 +593,68 @@ public final class DvrController {
         }
         startRecorder(Source.MANUAL_USB, new File(usbRoot, USB_DIR_NAME), width, height);
         return true;
+    }
+
+    /** {@link #startManualUsbAsync} sonucu. */
+    public enum ManualStart { STARTED, UNSUPPORTED, BLOCKED_INTERNAL, BUSY, NO_USB, NOT_WRITABLE, USB_FULL, NO_CAMERA }
+
+    private static final String HUB_TAG_MANUAL = "dvr-manual";
+
+    /**
+     * Kamera 360 sekmesi acik olmadan (launcher kisayolu) elle USB kaydi: USB bulunur, yer
+     * yoksa en eski klipler silinir (otomatik USB kaydiyla ayni dongu), en az bir kamera
+     * canli olunca {@link #startManualUsb} cagrilir. Cozunurluk sekmede secilen kayitli ayardir.
+     * done ana thread'de cagrilir.
+     */
+    public void startManualUsbAsync(java.util.function.Consumer<ManualStart> done) {
+        if (!cameraSupported) {
+            main.post(() -> done.accept(ManualStart.UNSUPPORTED));
+            return;
+        }
+        if (isAutoInternalEnabled()) {
+            main.post(() -> done.accept(ManualStart.BLOCKED_INTERNAL));
+            return;
+        }
+        if (recorder.isBusy() || starting) {
+            main.post(() -> done.accept(ManualStart.BUSY));
+            return;
+        }
+        final int[] wh = CameraRecorder.RESOLUTIONS[getUsbResIndex()];
+        usbProbe.execute(() -> {
+            final File usb = findUsbRoot(app);
+            if (usb == null) {
+                main.post(() -> done.accept(ManualStart.NO_USB));
+                return;
+            }
+            io.execute(() -> {
+                File dir = new File(usb, USB_DIR_NAME);
+                if (!DvrClipStore.ensureWritable(dir)) {
+                    main.post(() -> done.accept(ManualStart.NOT_WRITABLE));
+                    return;
+                }
+                long need = MIN_USB_FIT_MINUTES * CameraRecorder.bytesPerMinute(wh[0], wh[1], usbStreamCount());
+                if (DvrClipStore.freeUpTo(dir, need, null, true) < need) {
+                    main.post(() -> done.accept(ManualStart.USB_FULL));
+                    return;
+                }
+                main.post(() -> {
+                    CameraHub hub = CameraHub.get();
+                    hub.acquire(HUB_TAG_MANUAL, mask -> {
+                        ManualStart r;
+                        if (mask == 0) {
+                            r = ManualStart.NO_CAMERA;
+                        } else if (isAutoInternalEnabled()) {
+                            r = ManualStart.BLOCKED_INTERNAL;
+                        } else {
+                            r = startManualUsb(usb, wh[0], wh[1]) ? ManualStart.STARTED : ManualStart.BUSY;
+                        }
+                        hub.release(HUB_TAG_MANUAL);
+                        Log.i(TAG, "elle USB kaydi (kisayol): " + r);
+                        done.accept(r);
+                    });
+                });
+            });
+        });
     }
 
     /**
@@ -741,7 +867,7 @@ public final class DvrController {
                 return;
             }
             // Yer yoksa once en eski id'li klipler silinir.
-            long need = MIN_USB_FIT_MINUTES * CameraRecorder.bytesPerMinute(wh[0], wh[1], false);
+            long need = MIN_USB_FIT_MINUTES * CameraRecorder.bytesPerMinute(wh[0], wh[1], usbStreamCount());
             long free = DvrClipStore.freeUpTo(dir, need, null, true);
             if (free < need) {
                 main.post(() -> setFailure(AutoStatus.USB_FULL, null));
@@ -777,8 +903,12 @@ public final class DvrController {
     private void startRecorder(Source src, File dir, int w, int h) {
         source = src;
         lastError = null;
-        recorder.start(dir, new RecorderCallbacks(src), w, h, false, SEGMENT_MS, true);
-        Log.i(TAG, "kayit istendi: " + src + " -> " + dir + " " + w + "x" + h + " mozaik");
+        // Arac ici kayit her zaman tek tuval (alan); USB kaydi Gelismis ayarlardaki duzenle.
+        int[] cams = src == Source.AUTO_INTERNAL ? null : usbRecordCams();
+        boolean cpu = isCpuRender();
+        recorder.start(dir, new RecorderCallbacks(src), w, h, cams, SEGMENT_MS, true, cpu);
+        Log.i(TAG, "kayit istendi: " + src + " -> " + dir + " " + w + "x" + h + " "
+                + (cams == null ? "mozaik" : "ayri " + java.util.Arrays.toString(cams)) + (cpu ? " CPU" : ""));
     }
 
     /**

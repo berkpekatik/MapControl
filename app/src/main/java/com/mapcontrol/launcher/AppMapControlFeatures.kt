@@ -92,6 +92,45 @@ internal class AppMapControlFeatures(context: Context) : MapControlFeatures {
         return { dvr.removeListener(listener) }
     }
 
+    // --- Elle USB kaydı (Camera360TabBuilder.toggleRecording ile aynı kurallar) ---
+
+    override fun readUsbRecord(): UsbRecordState {
+        val dvr = com.mapcontrol.dvr.DvrController.get(app)
+        return UsbRecordState(
+            recordingUsb = dvr.isRecordingUsb,
+            recordingInternal = dvr.isRecordingInternal,
+            usbPresent = com.mapcontrol.dvr.DvrController.findUsbRoot(app) != null,
+            blockedByInternal = dvr.isAutoInternalEnabled,
+        )
+    }
+
+    override fun setUsbRecording(on: Boolean, done: (String?) -> Unit) {
+        val dvr = com.mapcontrol.dvr.DvrController.get(app)
+        if (!on) {
+            dvr.stopRecording(true)
+            main.post { done(null) }
+            return
+        }
+        dvr.startManualUsbAsync { r ->
+            Log.i(TAG, "usb record -> $r")
+            done(manualStartText(r))
+        }
+    }
+
+    private fun manualStartText(r: com.mapcontrol.dvr.DvrController.ManualStart): String? {
+        val res = when (r) {
+            com.mapcontrol.dvr.DvrController.ManualStart.STARTED -> return null
+            com.mapcontrol.dvr.DvrController.ManualStart.UNSUPPORTED -> com.mapcontrol.R.string.camera360_unsupported
+            com.mapcontrol.dvr.DvrController.ManualStart.BLOCKED_INTERNAL -> com.mapcontrol.R.string.camera360_usb_blocked_internal
+            com.mapcontrol.dvr.DvrController.ManualStart.BUSY -> com.mapcontrol.R.string.launcher_fn_rec_busy
+            com.mapcontrol.dvr.DvrController.ManualStart.NO_USB -> com.mapcontrol.R.string.launcher_fn_rec_no_usb
+            com.mapcontrol.dvr.DvrController.ManualStart.NOT_WRITABLE -> com.mapcontrol.R.string.camera360_auto_st_not_writable
+            com.mapcontrol.dvr.DvrController.ManualStart.USB_FULL -> com.mapcontrol.R.string.camera360_auto_st_usb_full
+            com.mapcontrol.dvr.DvrController.ManualStart.NO_CAMERA -> com.mapcontrol.R.string.camera360_auto_st_no_camera
+        }
+        return app.getString(res)
+    }
+
     override fun readPairingUri(): String? {
         if (!web.isRunning) return null
         val host = try { web.currentHost() } catch (e: RuntimeException) { null }

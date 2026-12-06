@@ -24,10 +24,7 @@ import com.mapcontrol.R
 object Sahne {
     private val n get() = LauncherTheme.night
 
-    /**
-     * Zemin: düz renk ve dikey gradyanın üç durağı. Gece saf siyah: aracın kendi alt çubuğunun çevresi (yanlar, üstündeki
-     * 610–628 bandı, altı) #000000; zemin de aynı olunca çubukla launcher arasında bant farkı kalmaz. Paneller tonla ayrılır.
-     */
+    /** Gece saf siyah zemin ve gündüz dikey gradyan durakları (kullanıcının seçtiği arka plan rengi [SahneGround.vehicleGlow] ile uygulanır). */
     val GROUND: Int get() = if (n) 0xFF000000.toInt() else 0xFFE4E2DD.toInt()
     val GROUND_TOP: Int get() = if (n) 0xFF000000.toInt() else 0xFFEFEEEA.toInt()
     val GROUND_MID: Int get() = if (n) 0xFF000000.toInt() else 0xFFE6E4DF.toInt()
@@ -278,9 +275,11 @@ class SahneGround : Drawable() {
     private val base = Paint(Paint.DITHER_FLAG)
     private val center = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
     private val top = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
+    private val vehicleGlow = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
     /** Ortam ışıkları saydamsa (gece) tam ekran radyal çizim atlanır. */
     private var drawCenter = false
     private var drawTop = false
+    private var drawVehicleGlow = false
 
     override fun onBoundsChange(b: Rect) {
         val w = b.width().toFloat()
@@ -293,8 +292,21 @@ class SahneGround : Drawable() {
         // CSS radial-gradient(900px 420px at ...): ölçüler yarıçaptır.
         center.shader = ellipse(w / 2f, (if (LauncherTheme.night) 360f else 380f) * s, 900f * s, (if (LauncherTheme.night) 420f else 400f) * s, Sahne.AMBIENT_CENTER, if (LauncherTheme.night) 0.70f else 0.72f)
         top.shader = ellipse(w / 2f, (if (LauncherTheme.night) -120f else -170f) * s, (if (LauncherTheme.night) 1400f else 1500f) * s, (if (LauncherTheme.night) 500f else 480f) * s, Sahne.AMBIENT_TOP, 0.70f)
+        val tint = NightBackground.glowColor()
+        val rgb = tint and 0x00FFFFFF
+        val alpha = tint ushr 24
+        // Full-screen coordinates prevent the center-stage bounds from clipping the light.
+        vehicleGlow.shader = RadialGradient(0f, 0f, w * 0.70f,
+            intArrayOf(tint, rgb or ((alpha * 0.75f).toInt() shl 24), rgb or ((alpha * 0.20f).toInt() shl 24), rgb),
+            floatArrayOf(0f, 0.38f, 0.75f, 1f), Shader.TileMode.CLAMP).apply {
+            setLocalMatrix(Matrix().apply {
+                setScale(1f, h * 0.49f / (w * 0.70f))
+                postTranslate(w * 0.50f, h * 0.58f)
+            })
+        }
         drawCenter = Sahne.AMBIENT_CENTER ushr 24 != 0
         drawTop = Sahne.AMBIENT_TOP ushr 24 != 0
+        drawVehicleGlow = alpha != 0
     }
 
     /**
@@ -335,6 +347,7 @@ class SahneGround : Drawable() {
         canvas.drawRect(b, base)
         if (drawTop) canvas.drawRect(b, top)
         if (drawCenter) canvas.drawRect(b, center)
+        if (drawVehicleGlow) canvas.drawRect(b, vehicleGlow)
     }
 
     override fun setAlpha(alpha: Int) {}

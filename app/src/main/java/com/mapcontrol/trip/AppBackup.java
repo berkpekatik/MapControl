@@ -4,6 +4,7 @@ import android.content.SharedPreferences;
 
 import com.mapcontrol.launcher.Profiles;
 import com.mapcontrol.launcher.SahneSlots;
+import com.mapcontrol.launcher.TurkishPlateFormat;
 
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -87,7 +88,7 @@ public final class AppBackup {
      * {@code yuva → paket} çiftleri (anahtar yok; kutucuk uygulamaları). {@code KEY_LIST}: {@code values} içinden
      * virgülle ayrılmış, tekrarsız en çok {@code max} anahtar.
      */
-    private enum Kind { BOOL, INT, ENUM, INT_SET, PACKAGE, LAUNCHER_ACTION, TEXT, PACKAGE_LIST, INT_LIST, SAHNE, PACKAGE_MAP, KEY_LIST }
+    private enum Kind { BOOL, INT, ENUM, INT_SET, PACKAGE, LAUNCHER_ACTION, TEXT, PLATE, PACKAGE_LIST, INT_LIST, SAHNE, PACKAGE_MAP, KEY_LIST }
 
     private static final Pattern PACKAGE = Pattern.compile("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+");
     private static final Pattern ACTION = Pattern.compile("action:[A-Za-z0-9_:.\\-]{1,90}");
@@ -261,7 +262,15 @@ public final class AppBackup {
             kind("home", "profile" + p + "Name", FILE_PROFILE, "name_" + p, Kind.TEXT, 16); // ProfileNaming.MAX_NAME
             add(new Field("home", "profile" + p + "Color", FILE_PROFILE, "color_" + p, Kind.INT_SET, 0, 0, palette, 0, false));
         }
-        oneOf("home", "carColor", FILE_LAUNCHER, "car_color", "grafit", "siyah", "beyaz", "gumus", "kirmizi", "mavi");
+        oneOf("home", "carColor", FILE_LAUNCHER, "car_color", "grafit", "siyah", "beyaz", "gumus", "kirmizi", "mavi", "bambu", "beyaz_siyah", "teknoloji_gri", "golge_gri", "kirmizi_siyah", "kuzey_yesili", "kum_gri");
+        oneOf("home", "carColorTiggo7", FILE_LAUNCHER, "car_color_tiggo", "grafit", "siyah", "beyaz", "gumus", "kirmizi", "mavi", "beyaz_siyah", "teknoloji_gri", "golge_gri", "kirmizi_siyah");
+        oneOf("home", "carColorTiggo8", FILE_LAUNCHER, "car_color_tiggo8", "grafit", "siyah", "beyaz", "gumus", "kirmizi", "mavi", "bambu", "kuzey_yesili", "kum_gri");
+        oneOf("home", "carColorJaecoo7", FILE_LAUNCHER, "car_color_jaecoo7", "grafit", "siyah", "beyaz", "gumus", "kirmizi", "mavi");
+        bool("home", "tiggo8Model3d", FILE_LAUNCHER, "tiggo8_3d");
+        bool("home", "tiggo7Model3d", FILE_LAUNCHER, "tiggo7_3d");
+        bool("home", "headlightBeam", FILE_LAUNCHER, "headlight_beam");
+        kind("home", "licensePlate", FILE_LAUNCHER, "license_plate_number", Kind.PLATE, 15);
+        integer("home", "nightBackground", FILE_LAUNCHER, "night_background", 0, 3);
         // Elle seçilen araç ekranı (0 otomatik, 1 Tiggo 7, 2 Tiggo 8, 3 dikey): başka ekranlı araçta yanlış düzen kurar.
         integerScreen("home", "vehicleScreen", FILE_LAUNCHER, "vehicle_profile", 0, 3);
         bool("home", "carVertical", FILE_LAUNCHER, "car_vertical");
@@ -599,6 +608,9 @@ public final class AppBackup {
                 return raw instanceof String && ((String) raw).length() <= f.maxLen
                         && (((String) raw).isEmpty() || ACTION.matcher((String) raw).matches()
                         || PACKAGE.matcher((String) raw).matches()) ? raw : null;
+            case PLATE:
+                if (!(raw instanceof String) || ((String) raw).length() > f.maxLen) return null;
+                return ((String) raw).isEmpty() ? "" : TurkishPlateFormat.normalizeOrNull((String) raw);
             case TEXT:
                 return raw instanceof String && ((String) raw).length() <= f.maxLen && cleanText((String) raw)
                         && (!"drawable".equals(f.name) || IDENT.matcher((String) raw).matches())

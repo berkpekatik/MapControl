@@ -61,4 +61,27 @@
     <string name="home_screen_air_buttons">Climate air buttons</string>
     <string name="home_screen_air_buttons_help_on">Face, foot, windscreen and recirculation buttons appear beside the fan in the launcher\'s own bottom bar.</string>
     <string name="home_screen_air_buttons_help_off">The bottom bar shows only temperatures and the fan; use the car\'s physical buttons.</string>
+    <string name="home_screen_headlight_beam">Headlight beam</string>
+    <string name="home_screen_headlight_beam_help_on">When a 3D vehicle model is selected and headlights are on, a light beam extending in front of the car is shown.</string>
+    <string name="home_screen_headlight_beam_help_off">On the 3D vehicle model, headlights stay lit while the light beam in front of the car is hidden.</string>
+    <string name="home_screen_tiggo8_3d">Tiggo 8 3D model</string>
+    <string name="home_screen_tiggo8_3d_on">3D</string>
+    <string name="home_screen_tiggo8_3d_off">2D</string>
+    <string name="home_screen_tiggo8_3d_help_on">Shows the interactive 3D Tiggo 8 model on the split large screen (default).</string>
+    <string name="home_screen_tiggo8_3d_help_off">Shows the classic 2D top-down Tiggo 8 model.</string>
+    <string name="plate_editor_number">Plate number</string>
+    <string name="plate_editor_cancel">Cancel</string>
+    <string name="plate_editor_reset">Reset</string>
+    <string name="plate_editor_save">Save</string>
+    <string name="home_screen_tiggo7_3d">Tiggo 7 3D model</string>
+    <string name="home_screen_tiggo7_3d_help_on">Shows the interactive 3D Tiggo 7 model on a showroom platform.</string>
+    <string name="home_screen_tiggo7_3d_help_off">Shows the classic 2D top-down Tiggo 7 model (default).</string>
+    <string name="home_screen_plate_help">Enter your plate number; the front and rear plates update as soon as you save.</string>
+    <string name="home_screen_car_color_model">%1$s colours</string>
+    <string name="plate_editor_format_help">You can type without spaces: 01ABC01 → 01 ABC 01; 01ABC1234 → 01 ABC 1234.\nProvince code: 01–81. 1 letter + 4–5 digits, 2 letters + 2–4 digits, or 3 letters + 2–4 digits.</string>
+    <string name="plate_editor_valid">Your plate: %1$s</string>
+    <string name="plate_editor_error_empty">Enter your plate. Use Reset to remove it.</string>
+    <string name="plate_editor_error_province">The first two digits must be a province code from 01 to 81.</string>
+    <string name="plate_editor_error_length">Final group: 4–5 digits after 1 letter, 2–4 after 2 letters, or 2–4 after 3 letters.</string>
+    <string name="plate_editor_error_format">Example: 01ABC01 or 34 AB 1234. Order: province code, letters, digits. Do not use Turkish letters, Q, W, X or punctuation.</string>
 </resources>
