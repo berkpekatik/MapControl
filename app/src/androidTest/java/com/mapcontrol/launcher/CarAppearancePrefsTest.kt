@@ -85,19 +85,29 @@ class CarAppearancePrefsTest {
                 save.performClick()
                 assertTrue("Invalid input must leave the editor open", dialog.isShowing)
                 assertEquals(oldNumber, LicensePlate.currentNumber(context))
-                assertFalse(LicensePlate.setNumber(context, "01ABC1234"))
+                assertFalse(LicensePlate.setNumber(context, "01ABC12345"))
                 assertEquals(oldNumber, LicensePlate.currentNumber(context))
                 input.setText("01abc01")
                 assertEquals("01 ABC 01", input.text.toString())
                 assertTrue(save.isEnabled)
-                input.setText("06abc123")
-                assertEquals("06 ABC 123", input.text.toString())
+                for ((raw, formatted) in listOf(
+                    "01AB01" to "01 AB 01",
+                    "01AB052" to "01 AB 052",
+                    "01AB5252" to "01 AB 5252",
+                    "01abc0001" to "01 ABC 0001"
+                )) {
+                    input.setText(raw)
+                    assertEquals(formatted, input.text.toString())
+                    assertTrue("Save must accept $raw", save.isEnabled)
+                }
+                input.setText("01abc1234")
+                assertEquals("01 ABC 1234", input.text.toString())
                 save.performClick()
                 assertFalse(dialog.isShowing)
             }
             instrumentation.waitForIdleSync()
             instrumentation.runOnMainSync {
-                assertEquals("06 ABC 123", field(car, "loadedPlateNumber"))
+                assertEquals("01 ABC 1234", field(car, "loadedPlateNumber"))
                 assertNotNull("A live plate texture must be uploaded", field(car, "plateTexture"))
                 assertSame("Changing the plate must keep the same vehicle asset", asset, field(car, "asset"))
             }
