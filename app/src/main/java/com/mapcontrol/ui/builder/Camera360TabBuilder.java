@@ -64,7 +64,7 @@ public class Camera360TabBuilder {
     private static final int COLOR_NO_SIGNAL = 0xFFFFD54F;
     private static final int OVERLAY_BG = 0xB3101418;
 
-    private enum Mode { MENU, PREVIEW, RECORD, AUTO, VIEWER }
+    private enum Mode { MENU, PREVIEW, RECORD, AUTO, VIEWER, ADVANCED }
 
     private final Context context;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -122,6 +122,10 @@ public class Camera360TabBuilder {
     private ScrollView menuView;
     private LinearLayout previewView;
     private View recordView;
+    /** Gelismis ayarlar ekrani (ana menudeki ayri kart). */
+    private View advancedView;
+    private TextView menuAdvancedSub;
+    private TextView advancedLockNote;
 
     private SurfaceView previewSurfaceView;
     private LinearLayout stripOverlay;
@@ -162,6 +166,13 @@ public class Camera360TabBuilder {
     // --- Kayit ayarlari (kayit baslamadan secilir, kayit suresince kilitli) ---
     private static final String PREFS = "camera360";
     private int selectedResIndex = 0;
+    // Gelismis ayarlar (kayit duzeni, kameralar, CPU/GPU, hizli okuma)
+    private LinearLayout advancedColumn;
+    private UiStyles.TernarySegmentHandle layoutSegment;
+    private UiStyles.TernarySegmentHandle renderSegment;
+    private UiStyles.BinarySegmentHandle fastReadSegment;
+    private LinearLayout camChipRow;
+    private final TextView[] camChips = new TextView[4];
     private boolean recordStartPending;
     private LinearLayout settingsContainer;
     private UiStyles.TernarySegmentHandle resSegment;
@@ -255,6 +266,11 @@ public class Camera360TabBuilder {
         root.addView(recordView, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
+        advancedView = buildAdvancedView();
+        advancedView.setVisibility(View.GONE);
+        root.addView(advancedView, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+
         autoView = new Camera360AutoView(ui, dvr, this::enterMenu, this::enterViewer);
         autoRoot = autoView.build();
         autoRoot.setVisibility(View.GONE);
@@ -320,6 +336,9 @@ public class Camera360TabBuilder {
             case VIEWER:
                 showOnly(viewerRoot);
                 break;
+            case ADVANCED:
+                showOnly(advancedView);
+                break;
             default:
                 showOnly(menuView);
                 break;
@@ -337,7 +356,7 @@ public class Camera360TabBuilder {
     }
 
     private void showOnly(View visible) {
-        View[] all = {menuView, previewView, recordView, autoRoot, viewerRoot};
+        View[] all = {menuView, previewView, recordView, autoRoot, viewerRoot, advancedView};
         for (View v : all) {
             if (v != null) v.setVisibility(v == visible ? View.VISIBLE : View.GONE);
         }
@@ -519,6 +538,17 @@ public class Camera360TabBuilder {
                 iconBadge(R.drawable.ic_mdi_view_grid, accent, withAlpha(accent, 0x2A), 68, 36, true),
                 R.string.camera360_menu_viewer, R.string.camera360_menu_viewer_sub,
                 v -> enterViewer()));
+
+        LinearLayout cards3 = new LinearLayout(context);
+        cards3.setOrientation(LinearLayout.HORIZONTAL);
+        cards3.setGravity(Gravity.CENTER);
+        menu.addView(cards3, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        cards3.addView(makeMenuCard(
+                iconBadge(R.drawable.ic_mdi_cog, accent, withAlpha(accent, 0x2A), 68, 36, true),
+                R.string.camera360_adv_title, R.string.camera360_adv_menu_sub,
+                v -> enterAdvanced()));
+        menuAdvancedSub = lastMenuCardSub;
 
         LinearLayout.LayoutParams turnP = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -970,6 +1000,7 @@ public class Camera360TabBuilder {
         signalsRefresh.setOnLongClickListener(v -> {
             boolean enable = !dvr.isCameraFastReadEnabled();
             dvr.setCameraFastReadEnabled(enable);
+            refreshAdvancedUi();
             android.widget.Toast.makeText(context, enable ? R.string.camera360_fast_read_on
                     : R.string.camera360_fast_read_off, android.widget.Toast.LENGTH_LONG).show();
             return true;
@@ -1416,6 +1447,200 @@ public class Camera360TabBuilder {
         return card;
     }
 
+    // ---------- Gelismis ayarlar ----------
+
+    /**
+     * Katlanir "Gelismis ayarlar": USB kayit duzeni (tek tuval / ayri dosyalar), ayri kayitta
+     * kaydedilecek kameralar (tek kamera da secilebilir), kayit isleme yolu (GPU / CPU) ve
+     * kamera hizli okuma. Kayit surerken kilitlidir; degisiklik sonraki kayitta gecerlidir.
+     */
+    private View buildAdvancedView() {
+        ScrollView scroll = new ScrollView(context);
+        scroll.setFillViewport(true);
+        scroll.setVerticalScrollBarEnabled(false);
+        LinearLayout root = new LinearLayout(context);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(0, 0, 0, dp(12));
+        scroll.addView(root, new ScrollView.LayoutParams(
+                ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT));
+        LinearLayout header = buildHeader(R.string.camera360_adv_title);
+        LinearLayout.LayoutParams headerP = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        headerP.bottomMargin = dp(12);
+        root.addView(header, headerP);
+
+        LinearLayout card = card();
+        card.setPadding(dp(2), dp(16), dp(2), dp(16));
+        root.addView(card, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        int inset = UiStyles.dimenPx(context, R.dimen.spacing_medium);
+        advancedLockNote = new TextView(context);
+        advancedLockNote.setText(R.string.camera360_adv_locked);
+        advancedLockNote.setTextSize(13);
+        UiStyles.setFontStyle(advancedLockNote, Typeface.BOLD);
+        advancedLockNote.setGravity(Gravity.CENTER);
+        advancedLockNote.setTextColor(COLOR_WAIT);
+        advancedLockNote.setPadding(dp(12), dp(8), dp(12), dp(8));
+        advancedLockNote.setBackground(roundRect(withAlpha(COLOR_WAIT, 0x1F), 12));
+        advancedLockNote.setVisibility(View.GONE);
+        LinearLayout.LayoutParams lockP = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lockP.setMargins(inset, 0, inset, dp(8));
+        card.addView(advancedLockNote, lockP);
+        buildAdvancedSection(card, inset);
+        return scroll;
+    }
+
+    private void buildAdvancedSection(LinearLayout card, int inset) {
+        advancedColumn = card;
+
+        layoutSegment = UiStyles.addSegmentedControl(context, advancedColumn,
+                context.getString(R.string.camera360_adv_layout),
+                new String[]{context.getString(R.string.camera360_adv_layout_mosaic),
+                        context.getString(R.string.camera360_adv_layout_separate)},
+                new String[]{"", ""},
+                new int[]{0, 1},
+                dvr.isUsbSeparate() ? 1 : 0,
+                mode -> {
+                    if (usbActive() || recordStartPending) {
+                        layoutSegment.syncVisualFromModeId(dvr.isUsbSeparate() ? 1 : 0);
+                        return;
+                    }
+                    dvr.setUsbSeparate(mode == 1);
+                    refreshAdvancedUi();
+                    updateResolutionUi();
+                    refreshUsbInfo();
+                });
+        hideSegmentHelp(advancedColumn);
+
+        TextView camsLabel = new TextView(context);
+        camsLabel.setText(R.string.camera360_adv_cams);
+        camsLabel.setTextSize(13);
+        camsLabel.setTextColor(themeColor(R.color.textSecondaryCool));
+        camsLabel.setPadding(inset, dp(10), inset, dp(6));
+        advancedColumn.addView(camsLabel);
+        camChipRow = new LinearLayout(context);
+        camChipRow.setOrientation(LinearLayout.HORIZONTAL);
+        camChipRow.setPadding(inset, 0, inset, 0);
+        advancedColumn.addView(camChipRow, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        int[] order = {0, 3, 2, 1}; // On, Arka, Sol, Sag (kamera listesindeki sira)
+        for (int k = 0; k < order.length; k++) {
+            final int cam = order[k];
+            TextView chip = new TextView(context);
+            chip.setText(camShortName(cam));
+            chip.setTextSize(15);
+            UiStyles.setFontStyle(chip, Typeface.BOLD);
+            chip.setGravity(Gravity.CENTER);
+            chip.setMinHeight(dp(52));
+            chip.setOnClickListener(v -> toggleCam(cam));
+            LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            if (k > 0) cp.setMarginStart(dp(8));
+            camChipRow.addView(chip, cp);
+            camChips[cam] = chip;
+        }
+        TextView camsNote = new TextView(context);
+        camsNote.setText(R.string.camera360_adv_cams_note);
+        camsNote.setTextSize(12);
+        camsNote.setTextColor(themeColor(R.color.textSecondaryCool));
+        camsNote.setPadding(inset, dp(6), inset, 0);
+        advancedColumn.addView(camsNote);
+
+        renderSegment = UiStyles.addSegmentedControl(context, advancedColumn,
+                context.getString(R.string.camera360_adv_render),
+                new String[]{context.getString(R.string.camera360_adv_render_gpu),
+                        context.getString(R.string.camera360_adv_render_cpu)},
+                new String[]{context.getString(R.string.camera360_adv_render_gpu_help),
+                        context.getString(R.string.camera360_adv_render_cpu_help)},
+                new int[]{0, 1},
+                dvr.isCpuRender() ? 1 : 0,
+                mode -> {
+                    if (usbActive() || recordStartPending) {
+                        renderSegment.syncVisualFromModeId(dvr.isCpuRender() ? 1 : 0);
+                        return;
+                    }
+                    dvr.setCpuRender(mode == 1);
+                });
+
+        fastReadSegment = UiStyles.addBinarySegmentedControl(context, advancedColumn,
+                context.getString(R.string.camera360_adv_fast_read),
+                context.getString(R.string.common_yes), context.getString(R.string.common_no),
+                context.getString(R.string.camera360_adv_fast_read_help),
+                context.getString(R.string.camera360_adv_fast_read_help),
+                dvr.isCameraFastReadEnabled(),
+                on -> {
+                    if (dvr.isRecording() || recordStartPending) {
+                        fastReadSegment.syncVisualWithoutCommit(dvr.isCameraFastReadEnabled());
+                        return;
+                    }
+                    dvr.setCameraFastReadEnabled(on);
+                });
+        refreshAdvancedUi();
+    }
+
+    /** Kamerayi ayri kayit secimine ekler/cikarir; son kamera cikarilamaz. */
+    private void toggleCam(int cam) {
+        if (usbActive() || recordStartPending || !dvr.isUsbSeparate()) return;
+        int mask = dvr.getUsbCamMask() ^ (1 << cam);
+        if (mask == 0) {
+            android.widget.Toast.makeText(context, R.string.camera360_adv_cams_min, android.widget.Toast.LENGTH_SHORT).show();
+            return;
+        }
+        dvr.setUsbCamMask(mask);
+        refreshAdvancedUi();
+        updateResolutionUi();
+        refreshUsbInfo();
+    }
+
+    /** Gelismis ayar kontrollerini kayitli degerlere ve kilit durumuna esitler. */
+    private void refreshAdvancedUi() {
+        if (advancedColumn == null) return;
+        boolean locked = usbActive() || recordStartPending;
+        boolean separate = dvr.isUsbSeparate();
+        layoutSegment.syncVisualFromModeId(separate ? 1 : 0);
+        layoutSegment.setInteractionEnabled(!locked);
+        renderSegment.syncVisualFromModeId(dvr.isCpuRender() ? 1 : 0);
+        renderSegment.setInteractionEnabled(!locked);
+        fastReadSegment.syncVisualWithoutCommit(dvr.isCameraFastReadEnabled());
+        fastReadSegment.setInteractionEnabled(!(dvr.isRecording() || recordStartPending));
+        int mask = dvr.getUsbCamMask();
+        int accent = themeColor(R.color.oemAccent);
+        for (int cam = 0; cam < camChips.length; cam++) {
+            TextView chip = camChips[cam];
+            if (chip == null) continue;
+            boolean on = (mask & (1 << cam)) != 0;
+            chip.setText(on ? "\u2713 " + camShortName(cam) : camShortName(cam));
+            chip.setBackground(roundRect(on ? withAlpha(accent, 0xB0) : themeColor(R.color.surfaceCardInner), 14));
+            chip.setTextColor(on ? 0xFFFFFFFF : themeColor(R.color.textSecondaryCool));
+            chip.setEnabled(separate && !locked);
+        }
+        camChipRow.setAlpha(separate && !locked ? 1f : 0.45f);
+        if (advancedLockNote != null) advancedLockNote.setVisibility(locked ? View.VISIBLE : View.GONE);
+        if (menuAdvancedSub != null) menuAdvancedSub.setText(advancedSummary());
+    }
+
+    /** Menu kartinin alt yazisi: "Tek tuval • GPU" ya da "Ayri: On, Arka • CPU". */
+    private String advancedSummary() {
+        StringBuilder sb = new StringBuilder();
+        int[] cams = dvr.usbRecordCams();
+        if (cams == null) {
+            sb.append(context.getString(R.string.camera360_adv_layout_mosaic));
+        } else {
+            sb.append(context.getString(R.string.camera360_adv_layout_separate)).append(": ");
+            int mask = dvr.getUsbCamMask();
+            boolean first = true;
+            for (int cam : new int[]{0, 3, 2, 1}) { // dugmelerle ayni sira: On, Arka, Sol, Sag
+                if ((mask & (1 << cam)) == 0) continue;
+                if (!first) sb.append(", ");
+                sb.append(camShortName(cam));
+                first = false;
+            }
+        }
+        sb.append(" \u2022 ").append(context.getString(dvr.isCpuRender()
+                ? R.string.camera360_adv_render_cpu : R.string.camera360_adv_render_gpu));
+        return sb.toString();
+    }
+
     /** USB otomatik kayit secenegi: arac ici mod acikken devre disi. */
     private void refreshUsbAutoUi() {
         if (usbAutoSegment == null) return;
@@ -1596,7 +1821,7 @@ public class Camera360TabBuilder {
             resSegment.syncVisualFromModeId(selectedResIndex);
         }
         if (estimateView != null) {
-            long bpm = CameraRecorder.bytesPerMinute(selectedWidth(), selectedHeight(), false);
+            long bpm = CameraRecorder.bytesPerMinute(selectedWidth(), selectedHeight(), dvr.usbStreamCount());
             estimateView.setText(context.getString(R.string.camera360_estimate,
                     formatSize(bpm), formatSize(bpm * 60)));
         }
@@ -1607,6 +1832,7 @@ public class Camera360TabBuilder {
         boolean locked = usbActive() || recordStartPending;
         if (resSegment != null) resSegment.setInteractionEnabled(!locked);
         if (settingsContainer != null) settingsContainer.setAlpha(locked ? 0.6f : 1f);
+        refreshAdvancedUi();
     }
 
     /**
@@ -1726,6 +1952,14 @@ public class Camera360TabBuilder {
             autoView.onShow();
             startAutoTicker();
         }
+    }
+
+    private void enterAdvanced() {
+        leaveCurrentMode();
+        mode = Mode.ADVANCED;
+        showOnly(advancedView);
+        refreshAdvancedUi();
+        notifySubpage(true, context.getString(R.string.camera360_adv_title));
     }
 
     private void enterViewer() {
@@ -1936,7 +2170,7 @@ public class Camera360TabBuilder {
             long reclaimable = DvrClipStore.reclaimableBytes(
                     new File(usbRoot, DvrController.USB_DIR_NAME), dvr.activeBases());
             long fit = CameraRecorder.estimateFitMinutes(free + reclaimable,
-                    selectedWidth(), selectedHeight(), false);
+                    selectedWidth(), selectedHeight(), dvr.usbStreamCount());
             if (fit < MIN_FIT_MINUTES) {
                 usbFitView.setText("< " + formatDuration(MIN_FIT_MINUTES));
                 usbFitView.setTextColor(COLOR_REC);

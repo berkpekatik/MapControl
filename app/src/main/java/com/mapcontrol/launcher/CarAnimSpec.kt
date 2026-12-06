@@ -47,7 +47,26 @@ enum class CarColor(val key: String, @StringRes val label: Int, val swatch: Int)
     BEYAZ("beyaz", R.string.car_color_beyaz, 0xFFE9E7E1.toInt()),
     GUMUS("gumus", R.string.car_color_gumus, 0xFFAEB2B8.toInt()),
     KIRMIZI("kirmizi", R.string.car_color_kirmizi, 0xFFA9232A.toInt()),
-    MAVI("mavi", R.string.car_color_mavi, 0xFF27479A.toInt());
+    MAVI("mavi", R.string.car_color_mavi, 0xFF27479A.toInt()),
+    BAMBU("bambu", R.string.car_color_bambu, 0xFF6C736E.toInt()),
+    BEYAZ_SIYAH("beyaz_siyah", R.string.car_color_beyaz_siyah, 0xFFE9E7E1.toInt()),
+    TEKNOLOJI_GRI("teknoloji_gri", R.string.car_color_teknoloji_gri, 0xFFAAB7BB.toInt()),
+    GOLGE_GRI("golge_gri", R.string.car_color_golge_gri, 0xFF868788.toInt()),
+    KIRMIZI_SIYAH("kirmizi_siyah", R.string.car_color_kirmizi_siyah, 0xFFDB0005.toInt()),
+    KUZEY_YESILI("kuzey_yesili", R.string.car_color_kuzey_yesili, 0xFF36564B.toInt()),
+    KUM_GRI("kum_gri", R.string.car_color_kum_gri, 0xFFAAA9A5.toInt());
+
+    /** The additional 3D paint has no raster artwork; details and fallback views use graphite. */
+    val rasterColor: CarColor get() = when (this) {
+        BAMBU -> GRAFIT
+        BEYAZ_SIYAH -> BEYAZ
+        TEKNOLOJI_GRI -> GUMUS
+        GOLGE_GRI -> GRAFIT
+        KIRMIZI_SIYAH -> KIRMIZI
+        KUZEY_YESILI -> GRAFIT
+        KUM_GRI -> GUMUS
+        else -> this
+    }
 
     companion object {
         fun fromKey(key: String?): CarColor = values().firstOrNull { it.key == key } ?: GRAFIT
@@ -59,11 +78,26 @@ object CarColorPrefs {
     const val PREFS_NAME = "launcher_settings"
     const val KEY = "car_color"
 
-    fun get(context: Context): CarColor =
-        CarColor.fromKey(context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getString(KEY, null))
+    fun key(model: CarModel): String = "${KEY}_${model.key}"
+
+    fun affects(model: CarModel, changedKey: String?): Boolean = changedKey == KEY || changedKey == key(model)
+
+    fun get(context: Context): CarColor = get(context, CarModel.compute(context))
+
+    fun get(context: Context, model: CarModel): CarColor {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val saved = prefs.getString(key(model), null) ?: prefs.getString(KEY, null)
+        val color = CarPaintPalette.normalize(model, CarColor.fromKey(saved))
+        if (prefs.contains(key(model)) && saved != color.key) {
+            prefs.edit().putString(key(model), color.key).apply()
+        }
+        return color
+    }
 
     fun set(context: Context, color: CarColor) {
-        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().putString(KEY, color.key).apply()
+        val model = CarModel.compute(context)
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+            .putString(key(model), CarPaintPalette.normalize(model, color).key).apply()
     }
 }
 
@@ -401,6 +435,10 @@ data class CarLights(
     val right: Boolean = false,
     /** Dörtlü anahtarı açık: iki taraf birlikte yanıp söner. */
     val hazard: Boolean = false,
+    /** Start time from the vehicle notification, shared by all light renderers. */
+    val turnEpochMs: Long = 0L,
+    val leftLampOn: Boolean? = null,
+    val rightLampOn: Boolean? = null,
 ) {
     val blinkLeft: Boolean get() = left || hazard
     val blinkRight: Boolean get() = right || hazard

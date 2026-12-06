@@ -44,18 +44,24 @@ class SahneStage(private val activity: Activity, private val portraitLayout: Boo
 
     private val floor = FloorView(activity)
     private val ambient = arrayOf(AmbientView(activity), AmbientView(activity))
-    /** Araç ve açılan parçaları (kapı/bagaj/kaput animasyonu); görünüm gövdenin dışına taşan açık parçaları da kapsar. */
-    private val car = CarStageView(activity).apply {
+    /** Araç ve açılan parçaları (Tiggo 7/8 3D Filament sahnesi veya klasik 2D görünüm). */
+    private val car = LauncherCarView(activity).apply {
         contentDescription = activity.getString(R.string.launcher_sahne_car)
         // Kapı hareketi sürerken her kare yeniden çizilir; arkadaki statik zemin bu sürede donanım katmanından tek doku
         // olarak basılır, hareket bitince katman bırakılır.
         onAnimatingChanged = { on -> floor.setLayerType(if (on) View.LAYER_TYPE_HARDWARE else View.LAYER_TYPE_NONE, null) }
+        onFallbackToRaster = { floor.visibility = View.VISIBLE }
         // Dokununca araç detayı. Uzun basma yok; düzenleme modunda sahne dokunuşu zaten keser ([locked]).
         isClickable = true
         isLongClickable = false
         pressFeedback()
         setOnClickListener { openDetail() }
         setFloorReflection(true)
+    }
+
+    init {
+        // 3D sahnenin kendi platformu ve ışığı var; 2D zemin halesi kenarda kesilmesin diye gizlenir.
+        if (car.is3d) floor.visibility = View.GONE
     }
 
     /** Açık araç detayı sayfası (yoksa null); yeni veriyle yerinde tazelenir. */
@@ -170,8 +176,11 @@ class SahneStage(private val activity: Activity, private val portraitLayout: Boo
     private var visibleNow = false
     private val tripListener = TripSource.Listener {
         if (it == trip) return@Listener
+        val previous = trip
         trip = it
-        if (!welcome) car.setLights(it.lights)
+        if (!welcome && it.lights != previous.lights) car.setLights(it.lights)
+        car.setSpeed(it.speedKmh)
+        if (it.copy(lights = previous.lights) == previous) return@Listener
         bindPartAlerts()
         bindStrip()
         refreshDetail()
@@ -349,6 +358,7 @@ class SahneStage(private val activity: Activity, private val portraitLayout: Boo
         if (SahneCover.playingListener === playingListener) SahneCover.playingListener = null
         visibleNow = false
         car.setActive(false)
+        car.destroy()
         ambientAnim?.cancel()
         main.removeCallbacks(lightsIgnite)
         main.removeCallbacks(brakeSettle)
@@ -398,7 +408,7 @@ class SahneStage(private val activity: Activity, private val portraitLayout: Boo
         car.setOpen(o?.carParts() ?: s?.openParts.orEmpty(), animate = carSeeded)
         car.setGlass(o?.windows.orEmpty(), o?.sunroof == true, animate = carSeeded)
         car.setRoof(o?.roof, animate = carSeeded)
-        car.setTireAlert(if (s?.tireAlert == true) s.tireLow?.wheel else null)
+        car.setTireAlerts(if (s?.tireAlert == true) s.tireAlertWheels.ifEmpty { setOfNotNull(s.tireLow?.wheel) } else emptySet())
         lastParts = o?.carParts() ?: s?.openParts.orEmpty()
         setTrunkOpen(CarPart.TRUNK in lastParts, animate = carSeeded && visibleNow)
         lastWindows = o?.windows.orEmpty()
@@ -969,9 +979,12 @@ class SahneStage(private val activity: Activity, private val portraitLayout: Boo
             fun xx(v: Float) = box.left + (v - CAR_X_DESIGN) * k
             fun yy(v: Float) = box.top + (v - CAR_Y_DESIGN) * k
             val cx = xx(480f)
-            cone.shader = SahneGround.ellipse(cx, yy(40f + 216f), 350f * k, 180f * k, Sahne.CONE, 1f)
-            pool.shader = SahneGround.ellipse(cx, yy(270f), 400f * k, 150f * k, Sahne.FLOOR_INNER, 0.72f)
-            poolOuter.shader = SahneGround.ellipse(cx, yy(270f), 560f * k, 210f * k, Sahne.FLOOR_OUTER, if (LauncherTheme.night) 0.72f else 0.74f)
+            val maxEdgeX = minOf(cx, w - cx).coerceAtLeast(1f) * 0.96f
+            fun fitRx(rx: Float, stop: Float): Float = minOf(rx, maxEdgeX / stop)
+            val outerStop = if (LauncherTheme.night) 0.72f else 0.74f
+            cone.shader = SahneGround.ellipse(cx, yy(40f + 216f), fitRx(350f * k, 1f), 180f * k, Sahne.CONE, 1f)
+            pool.shader = SahneGround.ellipse(cx, yy(270f), fitRx(400f * k, 0.72f), 150f * k, Sahne.FLOOR_INNER, 0.72f)
+            poolOuter.shader = SahneGround.ellipse(cx, yy(270f), fitRx(560f * k, outerStop), 210f * k, Sahne.FLOOR_OUTER, outerStop)
             shadow.shader = SahneGround.ellipse(cx, yy(292f), 290f * k, 78f * k, Sahne.CAR_SHADOW, 1f)
             contact.shader = SahneGround.ellipse(cx, yy(270f), 250f * k, 58f * k, Sahne.CAR_CONTACT, 1f)
             // Burun sağda: farlar sağda (soğuk beyaz), stoplar solda (kırmızı); yalnızca gece.

@@ -397,6 +397,31 @@ public class SplitScreenTabBuilder {
         int h = UiStyles.dimenPx(context, R.dimen.spacing_medium);
         lp.setMargins(h, 0, h, UiStyles.dimenPx(context, R.dimen.spacing_small));
         parent.addView(startButton, lp);
+        // Yatay ekranda pencerelerin kendi başlık X'i var; kapatma düğmesi yalnız mod 6 (başlıksız) çiftinde gerekir.
+        if (SplitScreenLauncher.isMultiWindowScreen(context)) {
+            addCloseButton(parent, h);
+        }
+    }
+
+    /** Bölmeyi kapatır; ekrandaki yüzen düğme yoksa (izin kapalı, süreç yeniden başladı) çıkış yolu burasıdır. */
+    private void addCloseButton(LinearLayout parent, int sideMargin) {
+        Button close = new Button(context);
+        close.setText(R.string.split_close);
+        close.setAllCaps(false);
+        close.setTextSize(17);
+        close.setTextColor(UiStyles.color(context, R.color.textPrimary));
+        UiStyles.styleOemButton(close, UiStyles.color(context, R.color.buttonPrimary));
+        close.setOnClickListener(v -> SplitScreenLauncher.close(context, result -> {
+            callback.log("Bölünmüş ekran kapatma sonucu: " + result);
+            if (result != SplitScreenLauncher.Result.STARTED) {
+                Toast.makeText(context, R.string.split_close_none, Toast.LENGTH_SHORT).show();
+            }
+        }));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                UiStyles.dimenPx(context, R.dimen.button_height) * 5 / 4);
+        lp.setMargins(sideMargin, 0, sideMargin, UiStyles.dimenPx(context, R.dimen.spacing_small));
+        parent.addView(close, lp);
     }
 
     private void onStartClicked() {

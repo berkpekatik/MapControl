@@ -135,18 +135,26 @@ public final class CameraGlEngine implements CameraHub.FrameListener {
         void onFps(int cam, int fps);
     }
 
-    /** Kayit hedefi: ayri modda 4 yuzey (kamera sirasi), mozaikte 1. */
+    /** Kayit hedefi: ayri modda secili kamera basina bir yuzey ({@link #cams} sirasiyla), mozaikte 1. */
     public static final class RecordConfig {
         final Surface[] surfaces;
         final int width;
         final int height;
         final boolean separate;
+        /** Ayri modda surfaces[i]'nin kamerasi; mozaikte kullanilmaz. */
+        final int[] cams;
         final String[] labels;
         final CameraRecorder.OverlayProvider overlay;
 
         /** labels: kamera sirasiyla (0=On,1=Sag,2=Sol,3=Arka) etiketler. */
         public RecordConfig(Surface[] surfaces, int width, int height, boolean separate,
                             String[] labels, CameraRecorder.OverlayProvider overlay) {
+            this(surfaces, width, height, separate, CameraRecorder.ALL_CAMS, labels, overlay);
+        }
+
+        public RecordConfig(Surface[] surfaces, int width, int height, boolean separate, int[] cams,
+                            String[] labels, CameraRecorder.OverlayProvider overlay) {
+            this.cams = cams != null ? cams : CameraRecorder.ALL_CAMS;
             this.surfaces = surfaces;
             this.width = width;
             this.height = height;
@@ -972,7 +980,7 @@ public final class CameraGlEngine implements CameraHub.FrameListener {
                 if (previewMode != HabNative.COPY_FULL) previewMode = auxMode;
             }
             int recordMode = HabNative.COPY_NONE;
-            if (record != null) {
+            if (record != null && !(record.separate && !CameraRecorder.contains(record.cams, cam))) {
                 recordMode = record.separate && record.height > hub.getFrameHeight(cam) / 2
                         ? HabNative.COPY_FULL : HabNative.COPY_HALF;
             }
@@ -1136,11 +1144,11 @@ public final class CameraGlEngine implements CameraHub.FrameListener {
         }
         long ptsNs = recordStartNs + recordFrameIndex * RECORD_FRAME_NS;
         if (r.separate) {
-            for (int i = 0; i < recordEgl.length && i < CAM_COUNT; i++) {
-                renderRecordTarget(r, i, ptsNs);
+            for (int i = 0; i < recordEgl.length && i < r.cams.length; i++) {
+                renderRecordTarget(r, i, r.cams[i], ptsNs);
             }
         } else {
-            renderRecordTarget(r, -1, ptsNs);
+            renderRecordTarget(r, 0, -1, ptsNs);
         }
         recordFrameIndex++;
         nextRecordNs += RECORD_FRAME_NS;
@@ -1150,9 +1158,9 @@ public final class CameraGlEngine implements CameraHub.FrameListener {
         }
     }
 
-    /** cam >= 0: ayri kayit (yuzey = kamera); cam < 0: mozaik (tek yuzey). */
-    private void renderRecordTarget(RecordConfig r, int cam, long ptsNs) {
-        EGLSurface surface = recordEgl[cam >= 0 ? cam : 0];
+    /** cam >= 0: ayri kayit (surfaceIdx yuzeyine o kamera); cam < 0: mozaik (tek yuzey). */
+    private void renderRecordTarget(RecordConfig r, int surfaceIdx, int cam, long ptsNs) {
+        EGLSurface surface = recordEgl[surfaceIdx];
         if (surface == null || !egl.makeCurrent(surface)) {
             return;
         }

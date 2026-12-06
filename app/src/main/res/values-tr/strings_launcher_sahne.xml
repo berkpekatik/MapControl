@@ -19,6 +19,7 @@
     <string name="car_color_gumus">Gümüş</string>
     <string name="car_color_kirmizi">Kırmızı</string>
     <string name="car_color_mavi">Mavi</string>
+    <string name="car_color_bambu">Bambu Gri</string>
     <string name="launcher_sahne_psi" formatted="true">%1$d psi</string>
     <string name="launcher_notice_more" formatted="true">+%1$d</string>
     <string name="launcher_notice_more_desc" formatted="true">%1$d bildirim daha</string>
@@ -54,4 +55,16 @@
     <string name="launcher_strip_service">Bakım yaklaştı</string>
     <string name="launcher_strip_service_km" formatted="true">Bakıma %1$d km</string>
     <string name="launcher_strip_service_overdue">Bakım zamanı geçti</string>
+    <string name="car_color_beyaz_siyah">İnci Beyaz / Siyah</string>
+    <string name="car_color_teknoloji_gri">Teknoloji Gri</string>
+    <string name="car_color_golge_gri">Gölge Gri</string>
+    <string name="car_color_kirmizi_siyah">Kırmızı / Siyah</string>
+    <string name="car_color_gece_siyahi">Gece Siyahı</string>
+    <string name="car_color_inci_beyazi">İnci Beyaz</string>
+    <string name="car_color_gumus_gri">Gümüş Gri</string>
+    <string name="launcher_plate_short">Plaka</string>
+    <string name="car_color_kuzey_yesili">Kuzey Yeşili</string>
+    <string name="car_color_kum_gri">Kum Gri</string>
+    <string name="car_color_karbon_siyah">Karbon Siyah</string>
+    <string name="car_color_tas_beyaz">Taş Beyaz</string>
 </resources>

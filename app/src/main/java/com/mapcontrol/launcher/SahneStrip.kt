@@ -320,7 +320,7 @@ internal class StripItemView(
 
     /** Bagaj görseli araç rengini izler: renk ayarı değişince yeniden çizilir. */
     private val colorListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, k ->
-        if (k == CarColorPrefs.KEY) last?.let { st -> last = null; artKey = null; bind(st) }
+        if (CarColorPrefs.affects(CarModel.active, k)) last?.let { st -> last = null; artKey = null; bind(st) }
     }
 
     override fun onAttachedToWindow() {

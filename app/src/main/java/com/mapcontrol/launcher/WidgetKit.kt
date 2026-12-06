@@ -44,6 +44,8 @@ enum class WidgetType(val key: String, @StringRes val label: Int, @DrawableRes v
     AUTOMATION("automation", R.string.launcher_widget_automation, R.drawable.ic_mdi_restart, listOf(Span(2, 2), Span(4, 4))),
     SPLIT_SCREEN("split_screen", R.string.launcher_widget_split_screen, R.drawable.ic_mdi_view_split, listOf(Span(2, 2), Span(4, 2), Span(4, 4))),
     CLUSTER_MIRROR("cluster_mirror", R.string.launcher_widget_cluster_mirror, R.drawable.ic_mdi_speedometer, listOf(Span(2, 2), Span(4, 2), Span(4, 4))),
+    // Elle USB kamera kaydı ([UsbRecordTile]): kontakla otomatik yerine kaydı elle başlatıp durdurur.
+    USB_RECORD("usb_record", R.string.launcher_widget_usb_record, R.drawable.ic_mdi_usb, listOf(Span(2, 2), Span(4, 2), Span(4, 4))),
     // Yandex bildiriminden sonraki dönüş ve varış ([NavigationPanel]). Anahtar "nav_turn": eski, kaldırılmış "navigation"
     // kutucuğunun kayıtları bu türe dönüşmesin (o anahtar yüklemede düşer).
     NAVIGATION("nav_turn", R.string.launcher_widget_navigation, R.drawable.ic_sahne_nav, listOf(Span(4, 4))),
@@ -112,6 +114,7 @@ object WidgetFactory {
         WidgetType.AUTOMATION -> AutomationTile(activity)
         WidgetType.SPLIT_SCREEN -> SplitScreenTile(activity)
         WidgetType.CLUSTER_MIRROR -> ClusterMirrorTile(activity)
+        WidgetType.USB_RECORD -> UsbRecordTile(activity)
         WidgetType.NAVIGATION -> NavigationPanel(activity)
         WidgetType.PHONE -> PhonePanel(activity)
         WidgetType.STEER_HEAT -> SteerHeatTile(activity)

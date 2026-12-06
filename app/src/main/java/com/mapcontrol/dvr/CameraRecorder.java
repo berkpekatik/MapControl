@@ -40,6 +40,8 @@ public class CameraRecorder {
     public static final int[][] RESOLUTIONS = {{1280, 800}, {960, 600}, {640, 400}};
     /** Kamera sirasiyla video etiketleri (0=On,1=Sag,2=Sol,3=Arka). */
     public static final String[] CAM_SUFFIX = {"ON", "SAG", "SOL", "ARKA"};
+    /** Tum kameralar, kamera sirasiyla. */
+    public static final int[] ALL_CAMS = {0, 1, 2, 3};
     /** Ayri kayitta dosya oneki: aci harfi + "_m_" (f_m_, r_m_, l_m_, b_m_). */
     public static final String[] CAM_FILE_TAG = {"f", "r", "l", "b"};
     public static final String MULTI_TAG = "_m_";
@@ -78,6 +80,10 @@ public class CameraRecorder {
     private int recWidth = WIDTH;
     private int recHeight = HEIGHT;
     private boolean separateMode;
+    /** Ayri kayitta kaydedilen kameralar (kamera sirasi 0=On,1=Sag,2=Sol,3=Arka); her biri bir dosya. */
+    private int[] recCams = ALL_CAMS;
+    /** true: GPU yuzey yolu denenmez, dogrudan CPU yoluyla kodlanir (Gelismis ayarlar). */
+    private boolean forceCpu;
     private File outDir;
     /** 0: tek dosya; >0: bu surede bir sonraki anahtar karede yeni dosyaya gecilir. */
     private long segmentMs;
@@ -142,17 +148,27 @@ public class CameraRecorder {
 
     /** Yapilandirmaya gore dakikada yaklasik toplam boyut (bayt). */
     public static long bytesPerMinute(int width, int height, boolean separate) {
+        return bytesPerMinute(width, height, separate ? ALL_CAMS.length : 1);
+    }
+
+    /** streams: es zamanli kodlanan dosya sayisi (mozaik 1, ayri kayitta secili kamera sayisi). */
+    public static long bytesPerMinute(int width, int height, int streams) {
         long perStream = bitrateFor(width, height) / 8L * 60L;
-        return separate ? perStream * 4L : perStream;
+        return perStream * Math.max(1, streams);
     }
 
     /** Suren (veya son) kaydin yapilandirmasina gore dakikada yaklasik boyut. */
     public long currentBytesPerMinute() {
-        return bytesPerMinute(recWidth, recHeight, separateMode);
+        return bytesPerMinute(recWidth, recHeight, separateMode ? recCams.length : 1);
     }
 
     public static long estimateFitMinutes(long freeBytes, int width, int height, boolean separate) {
         long bpm = bytesPerMinute(width, height, separate);
+        return bpm > 0 ? freeBytes / bpm : 0;
+    }
+
+    public static long estimateFitMinutes(long freeBytes, int width, int height, int streams) {
+        long bpm = bytesPerMinute(width, height, streams);
         return bpm > 0 ? freeBytes / bpm : 0;
     }
 
@@ -183,6 +199,17 @@ public class CameraRecorder {
      */
     public void start(File outDir, Listener listener, int width, int height, boolean separate,
                       long segmentMs, boolean sequentialIds) {
+        start(outDir, listener, width, height, separate ? ALL_CAMS : null, segmentMs, sequentialIds, false);
+    }
+
+    /**
+     * @param cams null ise tek tuval (mozaik, 4 kamera tek dosyada); aksi halde her secili kamera
+     *             ayri dosyaya (tek kamera da secilebilir).
+     * @param cpuOnly true ise GPU yuzey yolu denenmez.
+     */
+    public void start(File outDir, Listener listener, int width, int height, int[] cams,
+                      long segmentMs, boolean sequentialIds, boolean cpuOnly) {
+        boolean separate = cams != null && cams.length > 0;
         if (recording || stopping) {
             return;
         }
@@ -193,6 +220,8 @@ public class CameraRecorder {
         recWidth = width;
         recHeight = height;
         separateMode = separate;
+        recCams = separate ? cams.clone() : ALL_CAMS;
+        forceCpu = cpuOnly;
         this.outDir = outDir;
         this.segmentMs = Math.max(0, segmentMs);
         this.sequentialIds = sequentialIds;
@@ -221,13 +250,21 @@ public class CameraRecorder {
         }
         List<File> files = new ArrayList<>();
         if (separateMode) {
-            for (String tag : CAM_FILE_TAG) {
-                files.add(new File(outDir, tag + MULTI_TAG + time + ".mp4"));
+            for (int cam : recCams) {
+                files.add(new File(outDir, CAM_FILE_TAG[cam] + MULTI_TAG + time + ".mp4"));
             }
         } else {
             files.add(new File(outDir, SINGLE_PREFIX + time + ".mp4"));
         }
         return files;
+    }
+
+    static boolean contains(int[] cams, int cam) {
+        if (cams == null) return false;
+        for (int c : cams) {
+            if (c == cam) return true;
+        }
+        return false;
     }
 
     /** Kaydi durdurur; dosya kapaninca listener cagrilir. */
@@ -288,6 +325,9 @@ public class CameraRecorder {
         try {
             List<File> files = getOutFiles();
             try {
+                if (forceCpu) {
+                    throw new IllegalStateException("CPU yolu secili (Gelismis ayarlar)");
+                }
                 for (File f : files) {
                     sinks.add(createSink(f, true));
                 }
@@ -296,9 +336,10 @@ public class CameraRecorder {
                     surfaces[i] = sinks.get(i).inputSurface;
                 }
                 glPath = engine.startRecording(new CameraGlEngine.RecordConfig(surfaces,
-                        recWidth, recHeight, separateMode, CAM_SUFFIX, overlayProvider));
+                        recWidth, recHeight, separateMode, recCams, CAM_SUFFIX, overlayProvider));
             } catch (Exception e) {
-                Log.w(TAG, "yuzey encoder kurulamadi", e);
+                if (forceCpu) Log.i(TAG, e.getMessage());
+                else Log.w(TAG, "yuzey encoder kurulamadi", e);
             }
             if (!glPath) {
                 Log.w(TAG, "GL kayit yolu yok, CPU yoluna geciliyor");
@@ -309,7 +350,7 @@ public class CameraRecorder {
                 }
             }
             Log.i(TAG, "kayit basladi (" + (glPath ? "GL yuzey" : "CPU") + ", "
-                    + recWidth + "x" + recHeight + (separateMode ? ", ayri" : ", mozaik") + ")");
+                    + recWidth + "x" + recHeight + (separateMode ? ", ayri " + java.util.Arrays.toString(recCams) : ", mozaik") + ")");
             if (listener != null) {
                 mainHandler.post(() -> listener.onStarted(outFile));
             }
@@ -519,8 +560,13 @@ public class CameraRecorder {
      */
     private void updateCopyDemand(int[] last) {
         for (int cam = 0; cam < CameraHub.CAM_COUNT; cam++) {
-            int mode = separateMode && recHeight > hub.getFrameHeight(cam) / 2
-                    ? HabNative.COPY_FULL : HabNative.COPY_HALF;
+            int mode;
+            if (separateMode && !contains(recCams, cam)) {
+                mode = HabNative.COPY_NONE; // kaydedilmeyen kamera kopyalanmaz
+            } else {
+                mode = separateMode && recHeight > hub.getFrameHeight(cam) / 2
+                        ? HabNative.COPY_FULL : HabNative.COPY_HALF;
+            }
             if (last[cam] != mode) {
                 hub.setDemand(HUB_TAG, cam, mode, false);
                 last[cam] = mode;
@@ -573,8 +619,9 @@ public class CameraRecorder {
                     if (separateMode) {
                         for (int i = 0; i < targets.length; i++) {
                             if (targets[i] == null) continue;
-                            HabNative.convertSingle(frames[i], widths[i], heights[i], targets[i],
-                                    recWidth, recHeight, CAM_SUFFIX[i], line1, line2);
+                            int c = recCams[i];
+                            HabNative.convertSingle(frames[c], widths[c], heights[c], targets[i],
+                                    recWidth, recHeight, CAM_SUFFIX[c], line1, line2);
                         }
                     } else if (targets[0] != null) {
                         HabNative.composeMosaic(frames, widths, heights, targets[0],

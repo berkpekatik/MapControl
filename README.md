@@ -25,19 +25,20 @@ Launcher, sürüş hafızası, otomasyon, gösterge ekranı ve daha fazlası, te
 
 | | |
 |---|---|
-| 🏠 **Launcher** | Tam ekran ana sayfa: saat, hava durumu, araç ölçümleri, müzik, kısayollar |
+| 🏠 **Launcher** | Tam ekran ana sayfa: saat, hava durumu, araç ölçümleri, müzik, kısayollar; Tiggo 8'de döndürülebilir 3D araç (isteğe bağlı 2D), plaka ve arka plan rengi |
 | ❄️ **Alt bar klima tuşları** | Tiggo 7 ve Jaecoo dikey ekran alt barına isteğe bağlı klima/hava akışı tuşları |
 | 🚗 **Sürüş hafızası** | Eco, Normal, Sport, Snow, Mud, Offroad, Sand ve sürücü yardımları araç açılınca otomatik uygulanır |
 | 🙂 **Yüz tanıma** | DMS kamerasıyla sürücüyü tanır, kayıtlı koltuk hafızasını uygular |
 | 🌡️ **Otomasyon** | Dış sıcaklığa göre klima, koltuk ısıtma/havalandırma, direksiyon ısıtması |
 | ☀️ **Cam tavan** | Açma, perde konumu, hızda veya yağmurda otomatik kapanma |
 | 🧭 **Gösterge ekranı** | Navigasyonu cluster'a taşır; Yandex ve Google Maps yol bilgisi kart olarak görünür |
-| 📷 **Kamera 360** | Çevre kameraları ve kayıtlar; sinyal verilince ilgili yan kamera otomatik açılır |
-| 🪟 **Bölünmüş ekran** | İki uygulama yan yana |
+| 📷 **Kamera 360** | Çevre kameraları ve kayıtlar; sinyal verilince ilgili yan kamera otomatik açılır; USB belleğe elle kayıt (tek tuval veya kamera başına ayrı dosya) |
+| 🪟 **Bölünmüş ekran** | İki uygulama yan yana; Jaecoo dikey ekranda alt alta, "Bölmeyi kapat" düğmesiyle |
 | 📲 **Aktar** | Aynı ağdaki telefon/bilgisayardan dosya yükleme ve APK kurma (QR ile erişim) |
 | 🗂️ **Dosyalar** | USB ve dahili depolamada gezinme; APK yükleme, silme, İndirilenler'e kopyalama |
 | 🔊 **Karşılama ve ses** | Açılış sesi/ekranı, ekolayzer |
-| 📦 **Uygulamalar, Wi-Fi ve Bluetooth** | Uygulama yönetimi ve uygulama izinlerini araç ekranından açıp kapatma, ağ tarama ve bağlanma, araç çalışınca son telefona otomatik bağlanma |
+| 🖼️ **Duvar kağıtları** | Hesaptaki görseller ve üyelerin paylaştığı herkese açık duvar kağıtları (beğeni ile sıralama) |
+| 📦 **Uygulamalar, Wi-Fi ve Bluetooth** | Uygulama yönetimi, test edilmemiş uygulamalar için uyarılı public liste ve uygulama izinlerini araç ekranından açıp kapatma, ağ tarama ve bağlanma, araç çalışınca son telefona otomatik bağlanma |
 | 🔙 **Yüzen menü** | Başka uygulama öndeyken sürüklenebilir geri tuşu; göstergeye yansıtma ve açık uygulamaları kapatma |
 | 🧩 **Menü kurulumu** | İlk açılışta hangi özelliklerin menüde görüneceğini seçtiren kurulum sihirbazı *(beta)* |
 | 📱 **Telefon eşleme** | Yolculuk ve araç verisini telefon uygulamasına aktarır *(şu an yalnızca test kullanıcılarına açık)* |

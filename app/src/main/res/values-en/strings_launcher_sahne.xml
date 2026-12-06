@@ -19,6 +19,7 @@
     <string name="car_color_gumus">Silver</string>
     <string name="car_color_kirmizi">Red</string>
     <string name="car_color_mavi">Blue</string>
+    <string name="car_color_bambu">Bamboo Grey</string>
     <string name="launcher_sahne_psi" formatted="true">%1$d psi</string>
     <string name="launcher_notice_more" formatted="true">+%1$d</string>
     <string name="launcher_notice_more_desc" formatted="true">%1$d more alerts</string>
@@ -54,4 +55,16 @@
     <string name="launcher_strip_service">Service due soon</string>
     <string name="launcher_strip_service_km" formatted="true">Service in %1$d km</string>
     <string name="launcher_strip_service_overdue">Service overdue</string>
+    <string name="car_color_beyaz_siyah">Pearl White / Black</string>
+    <string name="car_color_teknoloji_gri">Technology Grey</string>
+    <string name="car_color_golge_gri">Phantom Grey</string>
+    <string name="car_color_kirmizi_siyah">Red / Black</string>
+    <string name="car_color_gece_siyahi">Midnight Black</string>
+    <string name="car_color_inci_beyazi">Pearl White</string>
+    <string name="car_color_gumus_gri">Silver Grey</string>
+    <string name="launcher_plate_short">Plate</string>
+    <string name="car_color_kuzey_yesili">Northern Green</string>
+    <string name="car_color_kum_gri">Sand Grey</string>
+    <string name="car_color_karbon_siyah">Carbon Black</string>
+    <string name="car_color_tas_beyaz">Stone White</string>
 </resources>

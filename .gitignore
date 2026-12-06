@@ -10,6 +10,10 @@ build/
 outputs/
 output/
 
+# Local model preparation and private verification artifacts
+/tools/
+/reports/
+
 # Documentation & UI Previews
 /docs/*
 !/docs/ui/

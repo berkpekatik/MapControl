@@ -40,4 +40,12 @@
     <string name="launcher_fn_split_clear">Boşalt</string>
     <string name="launcher_fn_split_loading">Uygulamalar yükleniyor…</string>
     <string name="launcher_fn_split_empty">Seçilebilir uygulama bulunamadı.</string>
+    <string name="launcher_widget_usb_record">USB kayıt</string>
+    <string name="launcher_fn_rec_recording">Kayıtta</string>
+    <string name="launcher_fn_rec_starting">Başlatılıyor…</string>
+    <string name="launcher_fn_rec_internal">Araç içi kayıt</string>
+    <string name="launcher_fn_rec_usb_ready">USB bellek hazır</string>
+    <string name="launcher_fn_rec_no_usb">USB bellek takılı değil</string>
+    <string name="launcher_fn_rec_blocked">Araç içi otomatik kayıt açık</string>
+    <string name="launcher_fn_rec_busy">Kayıt zaten başlıyor</string>
 </resources>
