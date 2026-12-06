@@ -178,7 +178,7 @@ class SahneStage(private val activity: Activity, private val portraitLayout: Boo
         if (it == trip) return@Listener
         val previous = trip
         trip = it
-        if (!welcome) car.setLights(it.lights)
+        if (!welcome && it.lights != previous.lights) car.setLights(it.lights)
         car.setSpeed(it.speedKmh)
         if (it.copy(lights = previous.lights) == previous) return@Listener
         bindPartAlerts()

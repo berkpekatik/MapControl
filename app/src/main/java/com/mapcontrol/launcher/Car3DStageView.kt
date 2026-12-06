@@ -182,6 +182,7 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
     private var speedKmh = 0
     private var wheelAngleDeg = 0f
     private var lastFrameNs = 0L
+    private val framePacer = CarFramePacer()
     private var roofShadeCurrent = 0f
     private val shadeMotion = RoofFollower()
     private var previousRoof: RoofState? = null
@@ -222,13 +223,14 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
     }
 
 
-    /** Akıllı On-Demand Render: yalnızca animasyon, sinyal, dönüş veya değişiklik varken VSync ister; boşta %0 GPU/CPU. */
+    /** Only render while changing; active scenes are capped at 30 FPS and retain their GPU resources when idle. */
     private fun requestRender(frames: Int = 3) {
         if (frames > dirtyFrames) dirtyFrames = frames
         if (active && !destroyed && !frameScheduled) {
             frameScheduled = true
             setRendering(true)
             lastFrameNs = 0L
+            framePacer.reset()
             Choreographer.getInstance().postFrameCallback(frameCallback)
         }
     }
@@ -237,7 +239,8 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
         override fun doFrame(frameTimeNanos: Long) {
             frameScheduled = false
             if (!active || destroyed) { setRendering(false); return }
-            val keepGoing = renderFrame(frameTimeNanos)
+            // Skip both scene updates and GPU submission on intermediate display refreshes.
+            val keepGoing = if (framePacer.shouldRender(frameTimeNanos)) renderFrame(frameTimeNanos) else true
             if (keepGoing && active && !destroyed && !frameScheduled) {
                 frameScheduled = true
                 Choreographer.getInstance().postFrameCallback(this)
