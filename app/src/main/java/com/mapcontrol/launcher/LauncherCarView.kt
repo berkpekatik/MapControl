@@ -4,7 +4,7 @@ import android.content.Context
 import android.view.View
 import android.widget.FrameLayout
 
-/** Keeps the existing 2D models; the Tiggo 8 alone uses its 3D scene and editable plates. */
+/** Shared Tiggo 7/8 3D scene, with a raster fallback and independent model preferences. */
 internal class LauncherCarView(context: Context) : FrameLayout(context) {
     val model = CarModel.active
     val is3d: Boolean get() = scene != null
@@ -25,7 +25,7 @@ internal class LauncherCarView(context: Context) : FrameLayout(context) {
     init {
         clipChildren = false
         clipToPadding = false
-        if (model == CarModel.TIGGO8 && HomeScreenPrefs.tiggo8Model3d(context)) {
+        if (HomeScreenPrefs.model3d(context, model)) {
             try {
                 scene = Car3DStageView(context).also { it.onLoadFailed = { showRasterFallback() } }
             } catch (error: LinkageError) {

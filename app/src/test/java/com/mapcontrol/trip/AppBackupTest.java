@@ -46,6 +46,36 @@ public class AppBackupTest {
     }
 
     @Test
+    public void platesAreFormattedAndInvalidBackupPlatesWriteNothing() throws Exception {
+        AppBackup.Plan good = plan("{\"home\":{\"licensePlate\":\"01ABC01\"}}");
+        assertTrue(good.errors.toString(), good.ok());
+        good.commit();
+        assertEquals("01 ABC 01", other.prefs(AppBackup.FILE_LAUNCHER).getString("license_plate_number", ""));
+        for (String invalid : new String[]{"82ABC123", "01ABC12345", "34-AB-123", "free text"}) {
+            AppBackup.Plan bad = plan("{\"home\":{\"licensePlate\":\"" + invalid + "\"},\"power\":{\"mode\":1}}");
+            assertFalse(invalid, bad.ok());
+            bad.commit();
+            assertEquals("01 ABC 01", other.prefs(AppBackup.FILE_LAUNCHER).getString("license_plate_number", ""));
+            assertFalse(other.main().contains("powerModeSetting"));
+        }
+        AppBackup.Plan reset = plan("{\"home\":{\"licensePlate\":\"\"}}");
+        assertTrue(reset.ok());
+        reset.commit();
+        assertEquals("", other.prefs(AppBackup.FILE_LAUNCHER).getString("license_plate_number", "missing"));
+    }
+
+    @Test
+    public void threeLetterFourDigitPlatesCanBeRestoredAndExported() throws Exception {
+        for (String[] plate : new String[][]{{"01ABC1234", "01 ABC 1234"}, {"01abc0001", "01 ABC 0001"}}) {
+            AppBackup.Plan restored = plan("{\"home\":{\"licensePlate\":\"" + plate[0] + "\"}}");
+            assertTrue(restored.errors.toString(), restored.ok());
+            restored.commit();
+            assertEquals(plate[1], other.prefs(AppBackup.FILE_LAUNCHER).getString("license_plate_number", ""));
+            assertEquals(plate[1], AppBackup.export(other).getJSONObject("home").getString("licensePlate"));
+        }
+    }
+
+    @Test
     public void freshCarExportsOnlyScreenAndHasNothingConfigured() throws Exception {
         JSONObject doc = AppBackup.export(car);
         assertEquals(1, doc.length());

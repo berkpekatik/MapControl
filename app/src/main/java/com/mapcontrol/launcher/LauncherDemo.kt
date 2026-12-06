@@ -48,6 +48,10 @@ internal object LauncherDemo {
         if (intent?.hasExtra(EXTRA) != true) return
         val debuggable = activity.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
         enabled = debuggable && intent.getBooleanExtra(EXTRA, false)
+        if (!enabled) {
+            CarModel.demoOverride = null
+            VehicleProfile.demoOverride = null
+        }
         if (!enabled) main.removeCallbacks(cycle)
         if (!enabled) main.removeCallbacks(roofSim)
         if (!enabled) NavigationSource.setDemo(false)

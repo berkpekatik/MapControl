@@ -44,7 +44,7 @@ class SahneStage(private val activity: Activity, private val portraitLayout: Boo
 
     private val floor = FloorView(activity)
     private val ambient = arrayOf(AmbientView(activity), AmbientView(activity))
-    /** Araç ve açılan parçaları (Tiggo 8 3D Filament sahnesi veya klasik 2D görünüm). */
+    /** Araç ve açılan parçaları (Tiggo 7/8 3D Filament sahnesi veya klasik 2D görünüm). */
     private val car = LauncherCarView(activity).apply {
         contentDescription = activity.getString(R.string.launcher_sahne_car)
         // Kapı hareketi sürerken her kare yeniden çizilir; arkadaki statik zemin bu sürede donanım katmanından tek doku
@@ -178,7 +178,7 @@ class SahneStage(private val activity: Activity, private val portraitLayout: Boo
         if (it == trip) return@Listener
         val previous = trip
         trip = it
-        if (!welcome) car.setLights(it.lights)
+        if (!welcome && it.lights != previous.lights) car.setLights(it.lights)
         car.setSpeed(it.speedKmh)
         if (it.copy(lights = previous.lights) == previous) return@Listener
         bindPartAlerts()
