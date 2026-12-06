@@ -3,7 +3,7 @@ package com.mapcontrol.launcher
 import java.util.Locale
 
 /**
- * Standard Turkish passenger-car plate groups; leading zeroes stay intact.
+ * Turkish province / letter / number input groups; leading zeroes stay intact.
  *
  * @author Eray Burak CAKIR
  */
@@ -21,7 +21,7 @@ object TurkishPlateFormat {
         val match = groups.matchEntire(text.uppercase(Locale.ROOT)) ?: return Result(error = Error.FORMAT)
         val (province, letters, digits) = match.destructured
         if (province.toInt() !in 1..81) return Result(error = Error.PROVINCE)
-        val lengths = when (letters.length) { 1 -> 4..5; 2 -> 2..4; else -> 2..3 }
+        val lengths = when (letters.length) { 1 -> 4..5; else -> 2..4 }
         if (digits.length !in lengths) return Result(error = Error.LENGTH)
         return Result(number = "$province $letters $digits")
     }
