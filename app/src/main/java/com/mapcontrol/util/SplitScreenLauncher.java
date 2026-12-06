@@ -28,11 +28,12 @@ import com.mapcontrol.admin.MapControlDeviceAdminReceiver;
 
 /**
  * Ekranı iki bitişik pencereye böler. Android'in hazır split API'si kullanılmaz; kullanılabilir alan
- * iki dikdörtgene ayrılır ve her uygulama {@code WINDOWING_MODE_FREEFORM} (5) ile kendi
- * dikdörtgeninde açılır.
+ * iki dikdörtgene ayrılır ve her uygulama kendi dikdörtgeninde açılır.
  *
- * <p>Mode 6 (Desay launcher oturumu) bilerek taşınmadı: hidden API muafiyeti ve launcher
- * sözleşmesi gerektirir, her araç imajında yoktur.
+ * <p>Pencere modu ekran yönüne bağlıdır ({@link #usesMultiWindowPair}). Yatay ekranda çift {@code WINDOWING_MODE_FREEFORM} (5)
+ * ile açılır. Dikey ekranda (Jaecoo) {@code WINDOWING_MODE_MULTI_WINDOW} (6) kullanılır: bu ROM'da iki pencere de serbest
+ * pencere olunca sistem alttakini gizliyor, mod 6 bu kurala tabi değil. Tek pencere yerleştirmeleri
+ * ({@link #openFullScreen}, {@link #restoreStaleMap}) her ekranda mod 5'te kalır.
  */
 public final class SplitScreenLauncher {
 
@@ -44,6 +45,8 @@ public final class SplitScreenLauncher {
 
     /** {@code ActivityOptions.WINDOWING_MODE_FREEFORM}. */
     private static final int WINDOWING_MODE_FREEFORM = 5;
+    /** {@code ActivityOptions.WINDOWING_MODE_MULTI_WINDOW}: pencere çiftinin görünmezlik kuralına takılmayan modu. */
+    private static final int WINDOWING_MODE_MULTI_WINDOW = 6;
     /** Süreç düşürüldükten sonra beklenen süre. */
     private static final long RECYCLE_WAIT_MS = 600L;
     /** NEW_TASK | RESET_TASK_IF_NEEDED | REORDER_TO_FRONT. */
@@ -53,6 +56,9 @@ public final class SplitScreenLauncher {
 
     private SplitScreenLauncher() {
     }
+
+    /** Açma ve kapatma sırayla çalışır: süren bir açılış, kapatmadan sonra pencereleri yeniden yerleştirmesin. */
+    private static final Object PAIR_LOCK = new Object();
 
     /** İlk uygulamanın ekrandaki payı. */
     public enum Ratio {
@@ -186,7 +192,9 @@ public final class SplitScreenLauncher {
         new Thread(() -> {
             Result result;
             try {
-                result = startBlocking(app, pkg1, pkg2, ratio);
+                synchronized (PAIR_LOCK) {
+                    result = startBlocking(app, pkg1, pkg2, ratio);
+                }
             } catch (Exception e) {
                 Log.w(TAG, "split start failed", e);
                 result = Result.LAUNCH_FAILED;
@@ -230,14 +238,20 @@ public final class SplitScreenLauncher {
         }
         // Kullanıcının bölme yönü (Otomatik / Sol-sağ / Üst-alt).
         Rect[] parts = split(usable, ratio, SplitScreenStore.getAxis(app));
+        boolean multiWindow = isMultiWindowScreen(app);
+        int mode = multiWindow ? WINDOWING_MODE_MULTI_WINDOW : WINDOWING_MODE_FREEFORM;
         // Serbest pencere başlığı (küçült/kapat, ~42 px) pencerenin içinde çizilir; üst kenarı kullanılabilir alanın üstüne
         // değen yarılar başlık kadar yukarı alınır ki başlık durum çubuğunun altında kalsın ve içerik tam yarıyı alsın.
-        int caption = captionHeightPx(app);
-        for (Rect part : parts) {
-            part.top = tuckedTop(part.top, usable.top, caption);
+        // Dikey ekranda yapılmaz: Android 11 yukarı taşan pencereyi boyunu koruyarak aşağı iter
+        // (Task.resolveLeafOnlyOverrideConfigs), üst yarı diğerinin üstüne biniyordu.
+        if (!multiWindow) {
+            int caption = captionHeightPx(app);
+            for (Rect part : parts) {
+                part.top = tuckedTop(part.top, usable.top, caption);
+            }
         }
-        boolean first = launchFreeform(app, pkg1, parts[0]);
-        boolean second = launchFreeform(app, pkg2, parts[1]);
+        boolean first = launchSplitWindow(app, pkg1, parts[0], mode);
+        boolean second = launchSplitWindow(app, pkg2, parts[1], mode);
         Log.d(TAG, "first=" + first + " second=" + second + " usable=" + usable);
         if (first && second) {
             // Başka uygulamanın önceden açık görevi açılış sınırlarını almaz (eski yerinde öne gelir): görev kimliği olay
@@ -245,10 +259,68 @@ public final class SplitScreenLauncher {
             Thread.sleep(PLACE_WAIT_MS);
             String[] slots = {pkg1, pkg2};
             for (int i = 0; i < slots.length; i++) {
-                placeExistingTask(app, SplitSlot.packageOf(slots[i]), parts[i]);
+                placeExistingTask(app, SplitSlot.packageOf(slots[i]), parts[i], mode);
             }
         }
+        if (multiWindow && (first || second)) {
+            // Mod 6 pencerelerinde başlık/X yok, ana ekran da onları kapatmıyor: çıkış yolu ekranda dursun.
+            openPair = new String[]{SplitSlot.packageOf(pkg1), SplitSlot.packageOf(pkg2)};
+            SplitCloseButton.show(app, parts[0], sideBySide(SplitScreenStore.getAxis(app), usable.width(), usable.height()));
+        }
         return first && second ? Result.STARTED : Result.LAUNCH_FAILED;
+    }
+
+    /** Son açılan bölme çifti (paket adları); süreç yeniden başladıysa null, kayıtlı seçim kullanılır. */
+    private static volatile String[] openPair;
+
+    /**
+     * Bölmeyi kapatır: iki görev de tam ekran moduna döner, ilk uygulama (genelde harita) üstte kalır. Sistem pencere
+     * modunu yalnız seçeneklerde açılış sınırı da varsa değiştirdiği için ekranın tamamı sınır olarak verilir.
+     * {@link Result#STARTED}: en az bir görev tam ekrana alındı.
+     */
+    public static void close(@NonNull Context context, @Nullable Callback callback) {
+        final Context app = context.getApplicationContext();
+        final Handler main = new Handler(Looper.getMainLooper());
+        new Thread(() -> {
+            final Result result;
+            synchronized (PAIR_LOCK) {
+                result = closeBlocking(app);
+            }
+            if (callback != null) {
+                main.post(() -> callback.onResult(result));
+            }
+        }, "split-close").start();
+    }
+
+    /** Hiçbir görev tam ekrana alınamazsa yüzen düğme kalır: ekrandaki çıkış yolu kaybolmasın. */
+    private static Result closeBlocking(Context app) {
+        String[] pair = openPair != null ? openPair : new String[]{
+                SplitScreenStore.getPkg1(app), SplitScreenStore.getPkg2(app)};
+        boolean moved = false;
+        ActivityManager am = (ActivityManager) app.getSystemService(Context.ACTIVITY_SERVICE);
+        for (int i = pair.length - 1; i >= 0; i--) {
+            if (am == null || pair[i] == null) {
+                continue;
+            }
+            int taskId = findTaskId(SplitSlot.packageOf(pair[i]));
+            if (taskId <= 0) {
+                Log.w(TAG, "close: no task id for " + pair[i]);
+                continue;
+            }
+            try {
+                am.moveTaskToFront(taskId, 0, windowingOptions(displayBounds(app), WINDOWING_MODE_FULLSCREEN));
+                moved = true;
+                Thread.sleep(PLACE_AGAIN_MS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            } catch (RuntimeException e) {
+                Log.w(TAG, "close: moveTaskToFront failed for " + pair[i] + ": " + e.getClass().getSimpleName());
+            }
+        }
+        if (moved) {
+            SplitCloseButton.hide();
+        }
+        return moved ? Result.STARTED : Result.LAUNCH_FAILED;
     }
 
     /** Açılıştan sonra görevin olay günlüğüne düşmesi için beklenen süre. */
@@ -285,7 +357,7 @@ public final class SplitScreenLauncher {
      * [pkg]'nin görevini ([SplitTaskFinder] ile olay günlüğünden) bulup {@code moveTaskToFront} ile [bounds]'a yerleştirir.
      * Yeni açılmış görevde zararsızdır (sınırlar zaten aynı). READ_LOGS yoksa ya da görev bulunamazsa yalnız loglanır.
      */
-    private static void placeExistingTask(Context context, String pkg, Rect bounds) {
+    private static void placeExistingTask(Context context, String pkg, Rect bounds, int mode) {
         int taskId = findTaskId(pkg);
         if (taskId < 0) {
             Log.w(TAG, "place: no task id for " + pkg);
@@ -296,16 +368,16 @@ public final class SplitScreenLauncher {
             if (am == null) {
                 return;
             }
-            am.moveTaskToFront(taskId, 0, freeformOptions(bounds));
-            // Tam ekran görev (ör. harita ana ekrandan açılmıştı) ilk çağrıda serbest pencereye geçer ama sınır olarak kendi "son serbest
-            // pencere" yerini alır (öykünücü, 7 Kasım: 0,24-1920,744); ikinci çağrı artık serbest pencere görevini [bounds]'a taşır.
-            // Zaten serbest pencereyse zararsız (aynı sınır).
+            am.moveTaskToFront(taskId, 0, windowingOptions(bounds, mode));
+            // Tam ekran görev (ör. harita ana ekrandan açılmıştı) ilk çağrıda pencere moduna geçer ama sınır olarak kendi "son"
+            // yerini alır (öykünücü, 7 Kasım: 0,24-1920,744); ikinci çağrı artık görevi [bounds]'a taşır. Zaten o moddaysa zararsız
+            // (aynı sınır).
             try {
                 Thread.sleep(PLACE_AGAIN_MS);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             }
-            am.moveTaskToFront(taskId, 0, freeformOptions(bounds));
+            am.moveTaskToFront(taskId, 0, windowingOptions(bounds, mode));
             Log.i(TAG, "place: task " + taskId + " (" + pkg + ") -> " + bounds);
         } catch (RuntimeException e) {
             Log.w(TAG, "place: moveTaskToFront failed for " + pkg + ": " + e.getClass().getSimpleName() + ": " + e.getMessage());
@@ -370,6 +442,17 @@ public final class SplitScreenLauncher {
             return partTop;
         }
         return partTop - captionPx;
+    }
+
+    /** Saf kural (birim testlenir): bölme çifti mod 6 ile yalnız dikey ekranda (Jaecoo) açılır. */
+    static boolean usesMultiWindowPair(int width, int height) {
+        return width > 0 && width < height;
+    }
+
+    /** Ekran okunamazsa false (serbest pencere yolu). */
+    public static boolean isMultiWindowScreen(@NonNull Context context) {
+        Rect display = displayBounds(context);
+        return display != null && usesMultiWindowPair(display.width(), display.height());
     }
 
     /** Sistem çubukları ve kesim düşülmüş kullanılabilir alan. */
@@ -535,8 +618,8 @@ public final class SplitScreenLauncher {
         return bundle;
     }
 
-    /** Pencere modu, sınırlar ve ekran 0; kutunun başlatıcı intent'i açılır. */
-    private static boolean launchFreeform(Context context, String packageName, Rect bounds) {
+    /** Pencere modu [mode], [bounds] ve ekran 0; kutunun başlatıcı intent'i açılır (bölünmüş ekran çifti). */
+    private static boolean launchSplitWindow(Context context, String packageName, Rect bounds, int mode) {
         try {
             Intent intent = launchIntent(context, packageName);
             if (intent == null) {
@@ -544,7 +627,7 @@ public final class SplitScreenLauncher {
             }
             intent.addCategory(Intent.CATEGORY_LAUNCHER);
             intent.setFlags(LAUNCH_FLAGS);
-            context.startActivity(intent, freeformOptions(bounds));
+            context.startActivity(intent, windowingOptions(bounds, mode));
             return true;
         } catch (Exception e) {
             Log.e(TAG, "launch failed: " + packageName, e);

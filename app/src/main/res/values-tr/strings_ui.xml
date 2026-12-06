@@ -922,6 +922,9 @@
     <string name="split_ratio_help_c">Uygulama 1 ekranın üçte ikisini, uygulama 2 kalanını kaplar.</string>
     <string name="split_start">Böl ve aç</string>
     <string name="split_starting">Başlatılıyor…</string>
+    <string name="split_close">Bölmeyi kapat</string>
+    <string name="split_close_overlay">✕ Bölmeyi kapat</string>
+    <string name="split_close_none">Kapatılacak bölme penceresi bulunamadı</string>
     <string name="split_select_both">Lütfen önce iki uygulamayı da seçin</string>
     <string name="split_same_app">İki farklı uygulama seçin</string>
     <string name="split_started">Bölünmüş ekran başlatıldı</string>
