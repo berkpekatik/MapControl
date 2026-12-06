@@ -36,6 +36,15 @@ internal interface MapControlFeatures {
     /** Kayıt başlayıp bitince [onChange]; dönen işlev dinlemeyi bırakır. */
     fun watchRecording(onChange: () -> Unit): () -> Unit
 
+    /** Elle USB kaydı kısayolu: kayıt, USB ve araç içi otomatik kayıt durumu (USB yoklaması G/Ç yapar). */
+    fun readUsbRecord(): UsbRecordState
+
+    /**
+     * Kamera 360 sekmesindeki "Kaydı Başlat/Durdur" ile aynı elle USB kaydı. [on] false: süren kayıt (elle ya da otomatik USB)
+     * kullanıcı durdurmuş sayılır. [done] ana iş parçacığında: null = istek yerine getirildi, yoksa kısa neden.
+     */
+    fun setUsbRecording(on: Boolean, done: (String?) -> Unit)
+
     /** Telefon eşleşme adresi (QR içeriği, anahtarı taşır); sunucu kapalıysa ya da araç bir ağda değilse null. */
     fun readPairingUri(): String?
 
@@ -95,6 +104,8 @@ internal interface MapControlFeatures {
             override fun watchWebPanel(onChange: () -> Unit): () -> Unit = {}
             override fun isRecording() = false
             override fun watchRecording(onChange: () -> Unit): () -> Unit = {}
+            override fun readUsbRecord() = UsbRecordState(recordingUsb = false, recordingInternal = false, usbPresent = false, blockedByInternal = false)
+            override fun setUsbRecording(on: Boolean, done: (String?) -> Unit) = Unit
             override fun readPairingUri(): String? = null
             override fun qr(text: String): QrMatrix? = null
             override fun readEqualizer() = EqState(supported = false, enabled = false, preset = "", presets = emptyList())
@@ -120,6 +131,12 @@ enum class MapControlTab { CAMERA_360, WEB,EQUALIZER, CLIMATE_AUTOMATION, SUNROO
 
 /** [url]: sunucu açıkken MapControl'ın gösterdiği "http://ip:port"; [reachable] false ise adres yalnızca yerel (127.x). */
 data class WebPanelState(val running: Boolean, val url: String?, val reachable: Boolean)
+
+/**
+ * [recordingUsb]: USB'ye kayıt sürüyor (elle ya da otomatik); [recordingInternal]: araç içi otomatik kayıt sürüyor;
+ * [blockedByInternal]: araç içi otomatik kayıt açık, USB kaydı başlatılamaz (Kamera 360 sekmesindeki kuralla aynı).
+ */
+data class UsbRecordState(val recordingUsb: Boolean, val recordingInternal: Boolean, val usbPresent: Boolean, val blockedByInternal: Boolean)
 
 /** [preset]: kayıtlı hazır ayar kimliği ("flat", "bass", … ya da elle ayar için "custom"). */
 data class EqState(val supported: Boolean, val enabled: Boolean, val preset: String, val presets: List<String>)

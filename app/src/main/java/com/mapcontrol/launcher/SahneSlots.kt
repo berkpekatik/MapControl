@@ -65,7 +65,7 @@ object SahneForm {
         WidgetType.SEAT_DRIVER, WidgetType.SEAT_PASSENGER, WidgetType.TRUNK, WidgetType.APP, WidgetType.REAR_SPEAKER,
         WidgetType.DRIVE_MODE, WidgetType.BREAK_REMINDER, WidgetType.SCREEN_OFF, WidgetType.PHONE_REMINDER,
         WidgetType.CONSUMPTION, WidgetType.WEB_PANEL, WidgetType.EQUALIZER, WidgetType.AUTOMATION, WidgetType.SPLIT_SCREEN,
-        WidgetType.CLUSTER_MIRROR, WidgetType.STEER_HEAT,
+        WidgetType.CLUSTER_MIRROR, WidgetType.STEER_HEAT, WidgetType.USB_RECORD,
     )
 
     /**

@@ -61,6 +61,8 @@ import com.mapcontrol.util.NetworkWifiHelper;
 public class AppsTabBuilder {
 
     private static final String SERVER_LIST_URL = CloudApi.API_ROOT + "/api/catalog";
+    /** Üyelerin önerdiği public liste (hesapsız, aynı biçim). */
+    private static final String PUBLIC_LIST_URL = CloudApi.API_ROOT + "/api/public/apks";
     /** Kurulum sonuc vermezse kameralar bu sure sonunda geri acilir (onay ekrani icin genis). */
     private static final long SELF_INSTALL_AUTO_RESUME_MS = 120_000L;
     private static final long SERVER_RETRY_INITIAL_MS = 2_000L;
@@ -81,6 +83,12 @@ public class AppsTabBuilder {
     private LinearLayout tabContent;
     private LinearLayout appsListContainer;
     private boolean isLocalMode = false; // false = Sunucu, true = Yerel
+    /**
+     * Sunucu modunda hangi liste: false = bizim katalog ({@code /api/catalog}), true = public liste
+     * ({@code /api/public/apks}). İkisi de hesapsızdır (telefon eşleşmesi gerekmez) ve yanıt biçimi aynıdır.
+     */
+    private boolean publicListMode = false;
+    private Button btnPublicToggle;
     /** Açık "İndirilen Dosyalar" diyaloğu; yenilemeden önce kapatılır (üst üste binmeyi önler). */
     private AlertDialog downloadedFilesDialog;
 
@@ -299,6 +307,7 @@ public class AppsTabBuilder {
         btnModeToggle.setOnClickListener(v -> {
             isLocalMode = !isLocalMode;
             updateModeToggleButton(btnModeToggle);
+            updatePublicToggleButton();
             if (isLocalMode) {
                 cancelServerAutoRetry();
                 loadLocalApps();
@@ -311,6 +320,22 @@ public class AppsTabBuilder {
                 LinearLayout.LayoutParams.WRAP_CONTENT);
         toggleParams.setMargins(0, 0, 4, 0);
         container.addView(btnModeToggle, toggleParams);
+
+        btnPublicToggle = new Button(ctx);
+        UiStyles.setTextSize(btnPublicToggle, R.dimen.text_size_normal);
+        btnPublicToggle.setAllCaps(false);
+        btnPublicToggle.setTextColor(UiStyles.color(ctx, R.color.textPrimary));
+        btnPublicToggle.setBackgroundColor(UiStyles.color(ctx, R.color.transparent));
+        btnPublicToggle.setPadding(12, 12, 12, 12);
+        btnPublicToggle.setOnClickListener(v -> {
+            publicListMode = !publicListMode;
+            lastServerList = null;
+            lastServerGroups = null;
+            updatePublicToggleButton();
+            loadAppsFromServer();
+        });
+        container.addView(btnPublicToggle, pageActionParams());
+        updatePublicToggleButton();
 
         int destructive = UiStyles.color(ctx, R.color.textDestructive);
         int iconGap = UiStyles.dimenPx(ctx, R.dimen.spacing_small);
@@ -357,6 +382,16 @@ public class AppsTabBuilder {
                 .setPositiveButton(R.string.dialog_delete, (d, which) -> deleteSelfApp())
                 .setNegativeButton(R.string.wifi_cancel, null)
                 .show();
+    }
+
+    private void updatePublicToggleButton() {
+        if (btnPublicToggle == null) return;
+        btnPublicToggle.setVisibility(isLocalMode ? android.view.View.GONE : android.view.View.VISIBLE);
+        btnPublicToggle.setText(publicListMode ? R.string.apps_list_ours : R.string.apps_list_public);
+        UiStyles.setButtonStartIconTinted(btnPublicToggle,
+                publicListMode ? R.drawable.ic_mdi_package_variant : R.drawable.ic_mdi_web,
+                UiStyles.color(context, R.color.textPrimary),
+                UiStyles.dimenPx(context, R.dimen.spacing_small));
     }
 
     private void updateModeToggleButton(Button btnModeToggle) {
@@ -665,7 +700,7 @@ public class AppsTabBuilder {
                     showServerLoadingState(serverLoadNeedsRetry);
                 });
 
-                URL url = new URL(SERVER_LIST_URL);
+                URL url = new URL(publicListMode ? PUBLIC_LIST_URL : SERVER_LIST_URL);
                 HttpURLConnection connection = (HttpURLConnection) url.openConnection();
                 connection.setRequestMethod("GET");
                 connection.setConnectTimeout(10000);
@@ -801,6 +836,9 @@ public class AppsTabBuilder {
         try {
             PackageManager pm = context.getPackageManager();
             rebuildCatalog(listArray);
+            if (publicListMode) {
+                addPublicListNotice();
+            }
 
             Set<String> renderedGroups = new HashSet<>();
             for (int i = 0; i < listArray.length(); i++) {
@@ -991,6 +1029,21 @@ public class AppsTabBuilder {
         statusParams.setMargins(0, 4, 0, 0);
         infoContainer.addView(statusText, statusParams);
 
+        String description = appObj.optString("description", "").trim();
+        if (!description.isEmpty() && !"null".equals(description)) {
+            TextView descText = new TextView(context);
+            descText.setText(description);
+            descText.setMaxLines(2);
+            descText.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            descText.setTextColor(UiStyles.color(context, R.color.textMuted));
+            UiStyles.setTextSize(descText, R.dimen.text_size_small);
+            LinearLayout.LayoutParams descParams = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT);
+            descParams.setMargins(0, 2, 0, 0);
+            infoContainer.addView(descText, descParams);
+        }
+
         String companionNote = missingCompanionLabel(appObj);
         if (companionNote != null) {
             TextView companionText = new TextView(context);
@@ -1027,12 +1080,12 @@ public class AppsTabBuilder {
                 if (isLocked) {
                     confirmSelfUpdate(() -> {
                         callback.log(displayName + " güncelleniyor...");
-                        requestInstall(packageName, displayName, downloadUrl, null);
+                        requestInstallChecked(packageName, displayName, downloadUrl, null);
                     });
                     return;
                 }
                 callback.log(displayName + " güncelleniyor...");
-                requestInstall(packageName, displayName, downloadUrl, null);
+                requestInstallChecked(packageName, displayName, downloadUrl, null);
             });
         } else if (isInstalled && !isLocked) {
             actionButton.setText(R.string.apps_action_open);
@@ -1050,7 +1103,7 @@ public class AppsTabBuilder {
             actionButton.setText(R.string.apps_action_install);
             actionButton.setTextColor(UiStyles.color(context, R.color.textPrimary));
             UiStyles.styleOemButton(actionButton, UiStyles.color(context, R.color.buttonCta));
-            actionButton.setOnClickListener(v -> requestInstall(packageName, displayName, downloadUrl, null));
+            actionButton.setOnClickListener(v -> requestInstallChecked(packageName, displayName, downloadUrl, null));
         }
 
         appRows.put(packageName, new AppRow(actionButton, statusText, displayName));
@@ -1164,6 +1217,40 @@ public class AppsTabBuilder {
             CatalogApp required = catalogApps.get(req);
             if (required != null) missing.add(required);
         }
+    }
+
+    /**
+     * Public listeden kurulum: uygulamalar bizim katalogda değildir ve araçta test edilmemiştir; kullanıcı her kurulum
+     * ve güncellemeden önce uyarıyı onaylar. Bizim listede doğrudan {@link #requestInstall} çağrılır.
+     */
+    private void requestInstallChecked(String packageName, String displayName, String downloadUrl, File readyFile) {
+        if (!publicListMode) {
+            requestInstall(packageName, displayName, downloadUrl, readyFile);
+            return;
+        }
+        new AlertDialog.Builder(context)
+                .setTitle(R.string.apps_public_install_title)
+                .setMessage(context.getString(R.string.apps_public_install_msg, displayName))
+                .setPositiveButton(R.string.apps_public_install_confirm,
+                        (d, w) -> requestInstall(packageName, displayName, downloadUrl, readyFile))
+                .setNegativeButton(R.string.wifi_cancel, null)
+                .show();
+    }
+
+    /** Public liste açıkken listenin en üstündeki kalıcı uyarı. */
+    private void addPublicListNotice() {
+        float density = context.getResources().getDisplayMetrics().density;
+        int pad = Math.round(12 * density);
+        TextView notice = new TextView(context);
+        notice.setText(R.string.apps_public_notice);
+        notice.setTextColor(UiStyles.color(context, R.color.statusWarning));
+        UiStyles.setTextSize(notice, R.dimen.text_size_small);
+        notice.setPadding(pad, pad, pad, pad);
+        UiStyles.applySolidRoundedBackgroundDp(notice, UiStyles.color(context, R.color.surfaceCardElevated), 16f);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, 0, 0, UiStyles.dimenPx(context, R.dimen.oem_card_margin));
+        appsListContainer.addView(notice, lp);
     }
 
     private void requestInstall(String packageName, String displayName, String downloadUrl, File readyFile) {

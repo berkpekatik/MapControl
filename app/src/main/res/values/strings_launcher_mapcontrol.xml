@@ -40,4 +40,12 @@
     <string name="launcher_fn_split_clear">Clear</string>
     <string name="launcher_fn_split_loading">Loading apps…</string>
     <string name="launcher_fn_split_empty">No apps available.</string>
+    <string name="launcher_widget_usb_record">USB recording</string>
+    <string name="launcher_fn_rec_recording">Recording</string>
+    <string name="launcher_fn_rec_starting">Starting…</string>
+    <string name="launcher_fn_rec_internal">In-car recording</string>
+    <string name="launcher_fn_rec_usb_ready">USB drive ready</string>
+    <string name="launcher_fn_rec_no_usb">No USB drive</string>
+    <string name="launcher_fn_rec_blocked">In-car auto recording is on</string>
+    <string name="launcher_fn_rec_busy">Recording is already starting</string>
 </resources>

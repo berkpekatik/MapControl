@@ -38,7 +38,9 @@ import com.mapcontrol.wallpaper.WallpaperThemeCatalog;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * "Arka Plan" sekmesi:
@@ -88,8 +90,35 @@ public class WallpaperThemesTabBuilder {
     @Nullable
     private CloudWallpapers.Status cloudStatus;
     private int cloudMaxCount = 5;
-    private int applyingCloudId = 0;
+    /** Uygulanmakta olan hesap/galeri görselinin anahtarı ({@link CloudWallpapers.Item#key()}). */
+    @Nullable
+    private String applyingCloudKey;
     private int cloudLoadGen = 0;
+
+    /** Herkese açık galeri ("Herkese açık" geçişi). */
+    private static final int PUBLIC_PAGE = 20;
+    private boolean cloudPublicMode;
+    @NonNull
+    private String publicSort = CloudWallpapers.SORT_TOP;
+    @NonNull
+    private List<CloudWallpapers.Item> publicItems = new ArrayList<>();
+    @Nullable
+    private CloudWallpapers.Status publicStatus;
+    private int publicTotal;
+    private boolean publicLoadingMore;
+    /** Eşleşme yoksa liste yine açılır ama beğeni verilemez. */
+    private boolean publicCanVote;
+    private Button btnCloudMode;
+    private Button btnPublicSort;
+    private final android.util.LruCache<String, Bitmap> publicThumbs =
+            new android.util.LruCache<String, Bitmap>(12 * 1024 * 1024) {
+                @Override
+                protected int sizeOf(String key, Bitmap value) {
+                    return value.getByteCount();
+                }
+            };
+    private final Set<String> thumbsLoading = new HashSet<>();
+    private final Set<String> votesInFlight = new HashSet<>();
 
     private boolean isLandscape;
     private float currentDensity;
@@ -568,10 +597,29 @@ public class WallpaperThemesTabBuilder {
         tvCloudTitle.setTextColor(UiStyles.color(activity, R.color.textPrimary));
         tvCloudTitle.setPadding(dp(2, density), 0, 0, 0);
         header.addView(tvCloudTitle, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        btnPublicSort = createSecondaryButton(R.string.wallpaper_public_sort_top, density);
+        btnPublicSort.setOnClickListener(v -> {
+            publicSort = CloudWallpapers.SORT_TOP.equals(publicSort) ? CloudWallpapers.SORT_NEW : CloudWallpapers.SORT_TOP;
+            reloadCloud();
+        });
+        LinearLayout.LayoutParams sortLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        sortLp.rightMargin = dp(8, density);
+        header.addView(btnPublicSort, sortLp);
+        btnCloudMode = createSecondaryButton(R.string.wallpaper_public_switch, density);
+        btnCloudMode.setOnClickListener(v -> {
+            cloudPublicMode = !cloudPublicMode;
+            reloadCloud();
+        });
+        LinearLayout.LayoutParams modeLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        modeLp.rightMargin = dp(8, density);
+        header.addView(btnCloudMode, modeLp);
         Button refresh = createSecondaryButton(R.string.wallpaper_cloud_refresh, density);
         refresh.setOnClickListener(v -> reloadCloud());
         header.addView(refresh);
         section.addView(header);
+        updateCloudHeaderButtons();
 
         tvCloudNote = new TextView(activity);
         tvCloudNote.setTextSize(12);
@@ -585,7 +633,23 @@ public class WallpaperThemesTabBuilder {
         return section;
     }
 
+    private void updateCloudHeaderButtons() {
+        if (btnCloudMode != null) {
+            btnCloudMode.setText(cloudPublicMode ? R.string.wallpaper_public_switch_back : R.string.wallpaper_public_switch);
+        }
+        if (btnPublicSort != null) {
+            btnPublicSort.setVisibility(cloudPublicMode ? View.VISIBLE : View.GONE);
+            btnPublicSort.setText(CloudWallpapers.SORT_TOP.equals(publicSort)
+                    ? R.string.wallpaper_public_sort_top : R.string.wallpaper_public_sort_new);
+        }
+    }
+
     private void reloadCloud() {
+        updateCloudHeaderButtons();
+        if (cloudPublicMode) {
+            loadPublic(true);
+            return;
+        }
         final int gen = ++cloudLoadGen;
         if (tvCloudNote != null) {
             tvCloudNote.setText(R.string.wallpaper_cloud_loading);
@@ -606,11 +670,95 @@ public class WallpaperThemesTabBuilder {
         }, "wallpaper-cloud").start();
     }
 
+    /** Herkese açık galeri: {@code reset} ilk sayfayı yeniden yükler, değilse sonraki sayfayı ekler. */
+    private void loadPublic(boolean reset) {
+        final int gen = reset ? ++cloudLoadGen : cloudLoadGen;
+        final int skip = reset ? 0 : publicItems.size();
+        final String sort = publicSort;
+        if (reset) {
+            publicStatus = null;
+            publicItems = new ArrayList<>();
+            publicTotal = 0;
+            renderCloudItems();
+        } else {
+            publicLoadingMore = true;
+            renderCloudItems();
+        }
+        new Thread(() -> {
+            CloudWallpapers.PublicListResult result =
+                    CloudWallpapers.listPublic(activity.getApplicationContext(), sort, skip, PUBLIC_PAGE);
+            activity.runOnUiThread(() -> {
+                if (gen != cloudLoadGen || !cloudPublicMode) {
+                    return;
+                }
+                publicLoadingMore = false;
+                publicCanVote = result.canVote;
+                if (result.status == CloudWallpapers.Status.OK) {
+                    List<CloudWallpapers.Item> merged = reset ? new ArrayList<>() : new ArrayList<>(publicItems);
+                    Set<String> seen = new HashSet<>();
+                    for (CloudWallpapers.Item it : merged) {
+                        seen.add(it.publicId);
+                    }
+                    for (CloudWallpapers.Item it : result.items) {
+                        if (seen.add(it.publicId)) {
+                            merged.add(it);
+                        }
+                    }
+                    publicItems = merged;
+                    publicTotal = result.total;
+                    publicStatus = result.status;
+                } else if (reset || publicItems.isEmpty()) {
+                    publicStatus = result.status;
+                } else {
+                    Toast.makeText(activity, R.string.wallpaper_cloud_error, Toast.LENGTH_SHORT).show();
+                }
+                renderCloudItems();
+            });
+        }, "wallpaper-public").start();
+    }
+
+    private void renderPublicItems() {
+        if (tvCloudTitle != null) {
+            tvCloudTitle.setText(activity.getString(R.string.wallpaper_public_section_title, publicTotal));
+        }
+        if (tvCloudNote != null) {
+            int note;
+            if (publicStatus == null) {
+                note = R.string.wallpaper_public_loading;
+            } else if (publicStatus == CloudWallpapers.Status.OFFLINE) {
+                note = R.string.wallpaper_cloud_offline;
+            } else if (publicStatus == CloudWallpapers.Status.ERROR) {
+                note = R.string.wallpaper_cloud_error;
+            } else if (publicItems.isEmpty()) {
+                note = R.string.wallpaper_public_empty;
+            } else {
+                note = publicCanVote ? R.string.wallpaper_public_hint : R.string.wallpaper_public_hint_no_vote;
+            }
+            tvCloudNote.setText(note);
+        }
+        renderGridCards(cloudContainer, publicItems, this::buildCloudCard);
+        if (publicStatus == CloudWallpapers.Status.OK && publicItems.size() < publicTotal) {
+            Button more = createSecondaryButton(publicLoadingMore
+                    ? R.string.wallpaper_public_loading_more : R.string.wallpaper_public_more, currentDensity);
+            more.setEnabled(!publicLoadingMore);
+            more.setAlpha(more.isEnabled() ? 1f : 0.55f);
+            more.setOnClickListener(v -> loadPublic(false));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            lp.topMargin = dp(10, currentDensity);
+            cloudContainer.addView(more, lp);
+        }
+    }
+
     private void renderCloudItems() {
         if (cloudContainer == null) {
             return;
         }
         cloudContainer.removeAllViews();
+        if (cloudPublicMode) {
+            renderPublicItems();
+            return;
+        }
         if (tvCloudTitle != null) {
             tvCloudTitle.setText(activity.getString(
                     R.string.wallpaper_cloud_section_title, cloudItems.size(), cloudMaxCount));
@@ -643,7 +791,11 @@ public class WallpaperThemesTabBuilder {
 
         File local = wallpaperManager.findCloudCopy(item);
         boolean applied = local != null && local.getAbsolutePath().equals(wallpaperManager.getAppliedPath());
-        boolean applying = applyingCloudId == item.id;
+        boolean applying = item.key().equals(applyingCloudKey);
+
+        if (item.isPublic()) {
+            card.addView(buildPublicThumb(item, density));
+        }
 
         LinearLayout texts = new LinearLayout(activity);
         texts.setOrientation(LinearLayout.VERTICAL);
@@ -661,13 +813,41 @@ public class WallpaperThemesTabBuilder {
         meta.setTextSize(12);
         meta.setTextColor(UiStyles.color(activity, R.color.textSecondaryCool));
         texts.addView(meta);
+        if (item.isPublic()) {
+            TextView owner = new TextView(activity);
+            owner.setText(item.mine
+                    ? activity.getString(R.string.wallpaper_public_mine)
+                    : activity.getString(R.string.wallpaper_public_by, item.owner));
+            owner.setTextSize(12);
+            owner.setSingleLine(true);
+            owner.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            owner.setTextColor(UiStyles.color(activity, R.color.textSecondaryCool));
+            texts.addView(owner);
+        }
         card.addView(texts, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        if (item.isPublic()) {
+            Button like = new Button(activity);
+            like.setAllCaps(false);
+            like.setText((item.voted ? "♥ " : "♡ ") + item.votes);
+            like.setTextSize(13);
+            like.setTextColor(UiStyles.color(activity, item.voted ? R.color.oemAccent : R.color.textPrimary));
+            like.setBackgroundColor(Color.TRANSPARENT);
+            like.setMinWidth(0);
+            like.setMinimumWidth(0);
+            like.setContentDescription(activity.getString(R.string.wallpaper_public_like));
+            boolean canVote = !item.mine && !votesInFlight.contains(item.publicId);
+            like.setEnabled(canVote);
+            like.setAlpha(item.mine ? 0.55f : 1f);
+            like.setOnClickListener(v -> toggleVote(item));
+            card.addView(like);
+        }
 
         Button btn = createSecondaryButton(applied ? R.string.wallpaper_cloud_applied
                 : applying ? R.string.wallpaper_cloud_applying
                 : local != null ? R.string.wallpaper_cloud_apply
                 : R.string.wallpaper_cloud_download_apply, density);
-        btn.setEnabled(!applied && applyingCloudId == 0);
+        btn.setEnabled(!applied && applyingCloudKey == null);
         btn.setAlpha(btn.isEnabled() ? 1f : 0.55f);
         btn.setOnClickListener(v -> applyCloudItem(item));
         LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(
@@ -677,12 +857,78 @@ public class WallpaperThemesTabBuilder {
         return card;
     }
 
+    /** Galeri kartının solundaki küçük önizleme (sunucu önizlemesi; yoksa boş kutu). */
+    private View buildPublicThumb(@NonNull CloudWallpapers.Item item, float density) {
+        FrameLayout frame = new FrameLayout(activity);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(UiStyles.color(activity, R.color.surfaceCardInner));
+        bg.setCornerRadius(dp(8, density));
+        frame.setBackground(bg);
+        frame.setClipToOutline(true);
+        frame.setOutlineProvider(ViewOutlineProvider.BACKGROUND);
+        ImageView image = new ImageView(activity);
+        image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        frame.addView(image, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        Bitmap cached = publicThumbs.get(item.publicId);
+        if (cached != null) {
+            image.setImageBitmap(cached);
+        } else if (item.hasThumb && thumbsLoading.add(item.publicId)) {
+            final String id = item.publicId;
+            new Thread(() -> {
+                byte[] data = CloudWallpapers.downloadPublicThumb(activity.getApplicationContext(), id);
+                Bitmap bmp = data == null ? null : android.graphics.BitmapFactory.decodeByteArray(data, 0, data.length);
+                activity.runOnUiThread(() -> {
+                    thumbsLoading.remove(id);
+                    if (bmp != null) {
+                        publicThumbs.put(id, bmp);
+                        if (cloudPublicMode) {
+                            renderCloudItems();
+                        }
+                    }
+                });
+            }, "wallpaper-thumb").start();
+        }
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(112, density), dp(63, density));
+        lp.rightMargin = dp(10, density);
+        frame.setLayoutParams(lp);
+        return frame;
+    }
+
+    private void toggleVote(@NonNull CloudWallpapers.Item item) {
+        if (item.mine || item.publicId == null) {
+            return;
+        }
+        if (!publicCanVote) {
+            Toast.makeText(activity, R.string.wallpaper_public_vote_needs_account, Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (!votesInFlight.add(item.publicId)) {
+            return;
+        }
+        final boolean up = !item.voted;
+        renderCloudItems();
+        new Thread(() -> {
+            int[] res = CloudWallpapers.vote(activity.getApplicationContext(), item.publicId, up);
+            activity.runOnUiThread(() -> {
+                votesInFlight.remove(item.publicId);
+                if (res != null) {
+                    item.votes = res[0];
+                    item.voted = res[1] == 1;
+                } else {
+                    Toast.makeText(activity, R.string.wallpaper_public_vote_failed, Toast.LENGTH_SHORT).show();
+                }
+                renderCloudItems();
+            });
+        }, "wallpaper-vote").start();
+    }
+
     private void applyCloudItem(@NonNull CloudWallpapers.Item item) {
-        applyingCloudId = item.id;
+        applyingCloudKey = item.key();
         renderCloudItems();
         setBusyState(true, activity.getString(R.string.wallpaper_themes_applying));
         wallpaperManager.applyCloudWallpaperAsync(item, (oemOk, sysOk, message) -> {
-            applyingCloudId = 0;
+            applyingCloudKey = null;
             setBusyState(false, message);
             callback.log("Hesap duvar kağıdı: " + message);
             reloadCatalog();
