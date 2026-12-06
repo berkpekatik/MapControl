@@ -93,7 +93,8 @@ public class HomeScreenTabBuilder {
         createAutoLayoutSection(appearanceGrid);
         createCarOrientationSection(appearanceGrid);
         createCarModelSection(appearanceGrid);
-        createTiggo8Model3dSection(appearanceGrid);
+        createModel3dSection(appearanceGrid);
+        createLicensePlateSection(appearanceGrid);
         createVehicleScreenSection(appearanceGrid);
         createClimateScaleSection(appearanceGrid);
         createStartTypeSection(appearanceGrid);
@@ -384,7 +385,7 @@ public class HomeScreenTabBuilder {
     private void createCarColorSection(FeatureGridLayout grid) {
         LinearLayout card = createCard(grid);
         int hPad = UiStyles.dimenPx(context, R.dimen.spacing_medium);
-        TextView title = createText(card, context.getString(R.string.launcher_car_color),
+        TextView title = createText(card, HomeScreenPrefs.carColorTitle(context),
                 R.dimen.text_size_medium, R.color.textPrimary);
         UiStyles.setFontStyle(title, android.graphics.Typeface.BOLD);
         title.setPadding(hPad, UiStyles.dimenPx(context, R.dimen.spacing_medium), hPad,
@@ -405,6 +406,21 @@ public class HomeScreenTabBuilder {
                 R.dimen.text_size_small, R.color.textHint);
         help.setPadding(hPad, UiStyles.dimenPx(context, R.dimen.spacing_small), hPad,
                 UiStyles.dimenPx(context, R.dimen.spacing_medium));
+    }
+
+    private void createLicensePlateSection(FeatureGridLayout grid) {
+        if (!HomeScreenPrefs.supportsLicensePlate(context)) return;
+        LinearLayout card = createCard(grid);
+        TextView title = createText(card, context.getString(R.string.home_screen_plate_title),
+                R.dimen.text_size_medium, R.color.textPrimary);
+        UiStyles.setFontStyle(title, android.graphics.Typeface.BOLD);
+        String number = HomeScreenPrefs.licensePlateNumber(context);
+        createText(card, number.isEmpty() ? context.getString(R.string.home_screen_plate_edit) : number,
+                R.dimen.text_size_normal, R.color.textPrimary);
+        createText(card, context.getString(R.string.home_screen_plate_help),
+                R.dimen.text_size_small, R.color.textHint);
+        addButton(card, R.string.home_screen_plate_edit, R.color.buttonSecondaryMuted,
+                v -> HomeScreenPrefs.editLicensePlate(context, this::rebuild));
     }
 
     private void createCarOrientationSection(FeatureGridLayout grid) {
@@ -448,21 +464,22 @@ public class HomeScreenTabBuilder {
                 }).useTwoRows();
     }
 
-    /** Tiggo 8 3D/2D görünüm seçimi: yalnızca Tiggo 8 seçiliyken görünür; varsayılan 3D. */
-    private void createTiggo8Model3dSection(FeatureGridLayout grid) {
-        if (!HomeScreenPrefs.isTiggo8Selected(context)) {
+    /** Each Tiggo model has its own 3D/2D preference; both default to 3D. */
+    private void createModel3dSection(FeatureGridLayout grid) {
+        if (!HomeScreenPrefs.supportsModel3d(context)) {
             return;
         }
+        boolean tiggo8 = HomeScreenPrefs.isTiggo8Selected(context);
         UiStyles.addBinarySegmentedControl(context, createCard(grid),
-                context.getString(R.string.home_screen_tiggo8_3d),
+                context.getString(tiggo8 ? R.string.home_screen_tiggo8_3d : R.string.home_screen_tiggo7_3d),
                 context.getString(R.string.home_screen_tiggo8_3d_on),
                 context.getString(R.string.home_screen_tiggo8_3d_off),
-                context.getString(R.string.home_screen_tiggo8_3d_help_on),
-                context.getString(R.string.home_screen_tiggo8_3d_help_off),
-                HomeScreenPrefs.tiggo8Model3d(context),
+                context.getString(tiggo8 ? R.string.home_screen_tiggo8_3d_help_on : R.string.home_screen_tiggo7_3d_help_on),
+                context.getString(tiggo8 ? R.string.home_screen_tiggo8_3d_help_off : R.string.home_screen_tiggo7_3d_help_off),
+                HomeScreenPrefs.model3d(context),
                 use3d -> {
-                    HomeScreenPrefs.setTiggo8Model3d(context, use3d);
-                    callback.log("Tiggo 8 3D modeli: " + use3d);
+                    HomeScreenPrefs.setModel3d(context, use3d);
+                    callback.log("Araç 3D modeli: " + use3d);
                     if (scrollView != null) scrollView.post(this::rebuild);
                 });
     }

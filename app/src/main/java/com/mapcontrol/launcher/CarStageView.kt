@@ -122,7 +122,7 @@ class CarStageView(context: Context) : ViewGroup(context) {
 
     private val prefs: SharedPreferences = context.applicationContext.getSharedPreferences(CarColorPrefs.PREFS_NAME, Context.MODE_PRIVATE)
     private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key == CarColorPrefs.KEY) setColor(CarColorPrefs.get(context))
+        if (CarColorPrefs.affects(model, key)) setColor(CarColorPrefs.get(context, model))
     }
 
     // --- Işıklar (§11): zemindekiler gövdenin altında, lambalar üstünde ---
@@ -236,7 +236,7 @@ class CarStageView(context: Context) : ViewGroup(context) {
         addView(roofLayer)
         for (v in over) addView(v)
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
-        bitmaps = CarBitmaps.get(context, CarColorPrefs.get(context), model)
+        bitmaps = CarBitmaps.get(context, CarColorPrefs.get(context, model), model)
         bitmaps?.let { reflection.setMask(it.reflection); hood.setMask(it.hoodMask); tail.setMask(it.tailBar); tailEnds?.setMask(it.tailEnds); tailOpen?.setMask(it.tailOpen) }
         glint.mask = bitmaps?.base
         for (i in parts.indices) {
@@ -616,7 +616,7 @@ class CarStageView(context: Context) : ViewGroup(context) {
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         prefs.registerOnSharedPreferenceChangeListener(prefListener)
-        setColor(CarColorPrefs.get(context))
+        setColor(CarColorPrefs.get(context, model))
         attached = true
         updateActive()
     }

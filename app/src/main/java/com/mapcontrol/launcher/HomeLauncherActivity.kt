@@ -270,6 +270,12 @@ class HomeLauncherActivity : Activity() {
     override fun onNewIntent(intent: android.content.Intent?) {
         super.onNewIntent(intent)
         setIntent(intent)
+        val wasDemo = LauncherDemo.enabled
+        LauncherDemo.applyFrom(this, intent)
+        if (wasDemo != LauncherDemo.enabled) {
+            ThemeTransition.recreate(this)
+            return
+        }
         if (LauncherCrashGuard.isDebuggable(this) && intent?.getBooleanExtra(LauncherCrashGuard.EXTRA_DEBUG_CRASH, false) == true) {
             throw RuntimeException("launcher_debug_crash (yalnızca debug)")
         }
@@ -902,6 +908,12 @@ class HomeLauncherActivity : Activity() {
         }, weightLp(1f))
         addView(gap(context, 16))
         // Yuvalar sabit: ekleme yuvanın kendi seçicisinden yapılır.
+        if (HomeScreenPrefs.supportsLicensePlate(this@HomeLauncherActivity)) {
+            addView(barButton(R.drawable.ic_mdi_car, R.string.launcher_plate_short, LauncherTheme.CARD) {
+                HomeScreenPrefs.editLicensePlate(this@HomeLauncherActivity, null)
+            })
+            addView(gap(context, 16))
+        }
         addView(barButton(R.drawable.ic_mdi_theme_light_dark, R.string.launcher_appearance, LauncherTheme.CARD) { settings.show(appearanceOnly = true) })
         addView(gap(context, 16))
         addView(barButton(R.drawable.ic_mdi_restart, R.string.launcher_edit_reset, LauncherTheme.CARD) { confirmReset() })

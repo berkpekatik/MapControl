@@ -24,12 +24,14 @@ object HomeScreenPrefs {
     private const val KEY_T7_AIR_BUTTONS = "t7_air_buttons"
     const val KEY_HEADLIGHT_BEAM = "headlight_beam"
     private const val KEY_TIGGO8_3D = "tiggo8_3d"
+    private const val KEY_TIGGO7_3D = "tiggo7_3d"
 
     /** "Araç ekranı": 0 = Otomatik (ekrandan), 1 = Tiggo 7, 2 = Tiggo 8, 3 = Dikey (Jaecoo). Launcher bir sonraki öne gelişinde yeniden kurulur. */
     @JvmStatic fun vehicleProfileIndex(context: Context): Int =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getInt(KEY_VEHICLE_PROFILE, VehicleProfile.OVERRIDE_AUTO).coerceIn(0, VehicleProfile.OVERRIDE_MAX)
 
     @JvmStatic fun setVehicleProfileIndex(context: Context, index: Int) {
+        VehicleProfile.demoOverride = null
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().putInt(KEY_VEHICLE_PROFILE, index.coerceIn(0, VehicleProfile.OVERRIDE_MAX)).apply()
     }
 
@@ -54,6 +56,29 @@ object HomeScreenPrefs {
     @JvmStatic fun isTiggo8Selected(context: Context): Boolean =
         CarModel.compute(context) == CarModel.TIGGO8
 
+    @JvmStatic fun supportsModel3d(context: Context): Boolean =
+        CarModel.compute(context) in setOf(CarModel.TIGGO, CarModel.TIGGO8)
+
+    /** Independent 3D/2D selections: changing Tiggo 7 never changes the saved Tiggo 8 choice. */
+    @JvmStatic fun model3d(context: Context): Boolean = model3d(context, CarModel.compute(context))
+
+    fun model3d(context: Context, model: CarModel): Boolean = when (model) {
+        CarModel.TIGGO -> context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getBoolean(KEY_TIGGO7_3D, true)
+        CarModel.TIGGO8 -> tiggo8Model3d(context)
+        else -> false
+    }
+
+    @JvmStatic fun setModel3d(context: Context, use3d: Boolean) {
+        val key = when (CarModel.compute(context)) {
+            CarModel.TIGGO -> KEY_TIGGO7_3D
+            CarModel.TIGGO8 -> KEY_TIGGO8_3D
+            else -> return
+        }
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().putBoolean(key, use3d).apply()
+    }
+
+    @JvmStatic fun is3dActive(context: Context): Boolean = model3d(context)
+
     /** "Tiggo 8 3D modeli": true = etkileşimli 3D sahne (varsayılan), false = klasik 2D üstten görünüm. */
     @JvmStatic fun tiggo8Model3d(context: Context): Boolean =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getBoolean(KEY_TIGGO8_3D, true)
@@ -62,16 +87,25 @@ object HomeScreenPrefs {
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().putBoolean(KEY_TIGGO8_3D, use3d).apply()
     }
 
-    /** Tiggo 8 seçili ve 3D görünüm etkin mi (plaka, far hüzmesi ve 3D boyalar için). */
+    /** Tiggo 8 seçili ve 3D görünüm etkin mi. */
     @JvmStatic fun isTiggo83dActive(context: Context): Boolean =
         isTiggo8Selected(context) && tiggo8Model3d(context)
 
-    @JvmStatic fun supportsLicensePlate(context: Context): Boolean = isTiggo83dActive(context)
+    @JvmStatic fun supportsLicensePlate(context: Context): Boolean = is3dActive(context)
 
-    /** Far ışık hüzmesi ayarı yalnızca Tiggo 8 3D modeli seçiliyken geçerlidir. */
-    @JvmStatic fun supportsHeadlightBeam(context: Context): Boolean = isTiggo83dActive(context)
+    /** Shared editor for the home-screen settings card and the launcher's direct Plate button. */
+    @JvmStatic fun editLicensePlate(context: Context, onSaved: Runnable?) {
+        LicensePlate.showEditor(context) { onSaved?.run() }
+    }
+
+    @JvmStatic fun licensePlateNumber(context: Context): String = LicensePlate.currentNumber(context)
+
+    /** Both Tiggo scenes use the same optional headlight beam. */
+    @JvmStatic fun supportsHeadlightBeam(context: Context): Boolean = is3dActive(context)
 
     @JvmStatic fun setCarModelIndex(context: Context, index: Int) {
+        // A manual selection must also win over an earlier emulator/demo preview.
+        CarModel.demoOverride = null
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().putInt(KEY_CAR_MODEL, index.coerceIn(0, CarModel.OVERRIDE_MAX)).apply()
     }
 
@@ -142,10 +176,19 @@ object HomeScreenPrefs {
     }
 
     /**
-     * "Araç rengi" (sıra [CarColor] sırası: Grafit, Siyah, Beyaz, Gümüş, Kırmızı, Mavi ve 3D Tiggo 8'de Bambu). İmzaya girmez: açık launcher
+     * "Araç rengi" (sıra [CarColor] sırası: Grafit, Siyah, Beyaz, Gümüş, Kırmızı, Mavi ve 3D modellerde Bambu). İmzaya girmez: açık launcher
      * tercih dinleyicisiyle görselleri canlı değiştirir, yeniden kurulmaz.
      */
     @JvmStatic fun carColorIndex(context: Context): Int = CarColorPrefs.get(context).ordinal
+
+    @JvmStatic fun carColorTitle(context: Context): String {
+        val modelName = when (CarModel.compute(context)) {
+            CarModel.TIGGO -> com.mapcontrol.R.string.home_screen_car_model_tiggo
+            CarModel.TIGGO8 -> com.mapcontrol.R.string.home_screen_car_model_tiggo8
+            CarModel.JAECOO7 -> com.mapcontrol.R.string.home_screen_car_model_jaecoo7
+        }
+        return context.getString(com.mapcontrol.R.string.home_screen_car_color_model, context.getString(modelName))
+    }
 
     @JvmStatic fun autoDriveLayout(context: Context): Boolean = DriveLayoutPrefs.get(context)
 
@@ -162,7 +205,7 @@ object HomeScreenPrefs {
     /** Launcher'ın kurulumda okuduğu tercihlerin özeti; farklıysa açık launcher yeniden kurulmalıdır. */
     @JvmStatic fun signature(context: Context): String {
         val gen = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getInt(KEY_LAYOUT_RESET_GEN, 0)
-        return "${themeIndex(context)}|${driveAccent(context)}|${bottomBarIndex(context)}|${autoDriveLayout(context)}|$gen|${VehicleProfile.compute(context).key}|${carVertical(context)}|${CarModel.compute(context).key}|${tiggo8Model3d(context)}|${t7AirButtons(context)}|${LicensePlate.currentNumber(context)}|${NightBackground.get(context)}"
+        return "${themeIndex(context)}|${driveAccent(context)}|${bottomBarIndex(context)}|${autoDriveLayout(context)}|$gen|${VehicleProfile.compute(context).key}|${carVertical(context)}|${CarModel.compute(context).key}|${model3d(context)}|${t7AirButtons(context)}|${NightBackground.get(context)}"
     }
 
     /** Ana ekranı doğrudan düzenleme modunda açar. */

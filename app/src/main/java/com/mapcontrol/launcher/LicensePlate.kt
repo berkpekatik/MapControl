@@ -4,7 +4,8 @@ import android.app.AlertDialog
 import android.content.Context
 import android.graphics.*
 import android.graphics.drawable.GradientDrawable
-import android.text.InputFilter
+import android.text.InputType
+import android.view.inputmethod.EditorInfo
 import android.util.TypedValue
 import android.widget.*
 import com.mapcontrol.R
@@ -12,14 +13,21 @@ import java.util.Locale
 
 /** User-owned TR license plate artwork, shared by front and rear plate surfaces. */
 internal object LicensePlate {
-    private const val NUMBER = "license_plate_number"
+    const val KEY = "license_plate_number"
     private const val DEFAULT_NUMBER = ""
-    private const val HINT_EXAMPLE = "34 ABC 123"
+    private const val HINT_EXAMPLE = "01ABC01"
 
     private fun prefs(c: Context) = c.applicationContext.getSharedPreferences(CarColorPrefs.PREFS_NAME, Context.MODE_PRIVATE)
 
     fun currentNumber(c: Context): String =
-        prefs(c).getString(NUMBER, DEFAULT_NUMBER)?.trim()?.replace(Regex("\\s+"), " ").orEmpty()
+        TurkishPlateFormat.normalizeOrNull(prefs(c).getString(KEY, DEFAULT_NUMBER).orEmpty()).orEmpty()
+
+    fun setNumber(c: Context, raw: String): Boolean {
+        val number = if (raw.isBlank()) DEFAULT_NUMBER else TurkishPlateFormat.normalizeOrNull(raw) ?: return false
+        if (number == prefs(c).getString(KEY, DEFAULT_NUMBER)) return false
+        prefs(c).edit().putString(KEY, number).apply()
+        return true
+    }
 
     fun bitmap(c: Context, number: String? = null): Bitmap {
         val b = Bitmap.createBitmap(2048, 512, Bitmap.Config.ARGB_8888)
@@ -89,20 +97,23 @@ internal object LicensePlate {
             setPadding(0, 0, 0, dp(14))
         }
 
-        fun makeInput(hintText: String, maxLen: Int, initial: String): EditText {
+        fun makeInput(hintText: String, initial: String): EditText {
             return EditText(c).apply {
                 setSingleLine()
                 hint = hintText
                 setTextColor(LauncherTheme.TEXT)
                 setHintTextColor(LauncherTheme.TEXT_SECONDARY)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+                minimumHeight = dp(56)
                 setPadding(dp(14), dp(10), dp(14), dp(10))
                 background = GradientDrawable().apply {
                     setColor(LauncherTheme.CONTROL)
                     cornerRadius = dp(10).toFloat()
                     setStroke(dp(1), LauncherTheme.TRACK)
                 }
-                filters = arrayOf(InputFilter.LengthFilter(maxLen), InputFilter.AllCaps())
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+                imeOptions = EditorInfo.IME_ACTION_DONE
+                contentDescription = c.getString(R.string.plate_editor_number)
                 setText(initial)
             }
         }
@@ -114,7 +125,14 @@ internal object LicensePlate {
             setPadding(dp(2), dp(10), 0, dp(4))
         }
 
-        val number = makeInput(HINT_EXAMPLE, 15, currentNumber(c))
+        val number = makeInput(HINT_EXAMPLE, currentNumber(c))
+        val help = makeLabel(c.getString(R.string.plate_editor_format_help)).apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+        }
+        val status = makeLabel("").apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            accessibilityLiveRegion = android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE
+        }
 
         val titleView = TextView(c).apply {
             setText(R.string.home_screen_plate_title)
@@ -125,26 +143,58 @@ internal object LicensePlate {
         }
 
         box.addView(titleView)
-        box.addView(preview, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        box.addView(preview, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(120)))
         box.addView(makeLabel(c.getString(R.string.plate_editor_number)))
         box.addView(number)
+        box.addView(help)
+        box.addView(status)
 
         // Reuse a single preview instead of allocating a 4 MiB texture per keystroke.
         val previewBitmap = Bitmap.createBitmap(1024, 256, Bitmap.Config.ARGB_8888)
         draw(previewBitmap, currentNumber(c))
         preview.setImageBitmap(previewBitmap)
+        var saveButton: Button? = null
+        fun updatePreview() {
+            val result = TurkishPlateFormat.parse(number.text.toString())
+            draw(previewBitmap, result.number.orEmpty())
+            preview.invalidate()
+            saveButton?.isEnabled = result.number != null
+            status.setTextColor(when (result.error) {
+                null -> LauncherTheme.ACCENT
+                TurkishPlateFormat.Error.EMPTY -> LauncherTheme.TEXT_SECONDARY
+                else -> LauncherTheme.ALERT
+            })
+            status.text = when (result.error) {
+                null -> c.getString(R.string.plate_editor_valid, result.number)
+                TurkishPlateFormat.Error.EMPTY -> c.getString(R.string.plate_editor_error_empty)
+                TurkishPlateFormat.Error.PROVINCE -> c.getString(R.string.plate_editor_error_province)
+                TurkishPlateFormat.Error.LENGTH -> c.getString(R.string.plate_editor_error_length)
+                TurkishPlateFormat.Error.FORMAT -> c.getString(R.string.plate_editor_error_format)
+            }
+        }
         val watcher = object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                draw(previewBitmap, number.text.toString())
-                preview.invalidate()
+                updatePreview()
             }
-            override fun afterTextChanged(s: android.text.Editable?) {}
+            override fun afterTextChanged(s: android.text.Editable?) {
+                val formatted = TurkishPlateFormat.normalizeOrNull(s.toString()) ?: return
+                if (formatted == s.toString()) return
+                // Keep the caret next to the same character when the two group spaces are inserted.
+                val charactersBefore = s.toString().take(number.selectionStart.coerceAtLeast(0)).count { it != ' ' }
+                var seen = 0
+                val caret = formatted.indexOfFirst { it != ' ' && ++seen == charactersBefore }
+                number.removeTextChangedListener(this)
+                number.setText(formatted)
+                number.setSelection(if (charactersBefore == 0) 0 else (caret + 1).coerceAtLeast(0))
+                number.addTextChangedListener(this)
+                updatePreview()
+            }
         }
         number.addTextChangedListener(watcher)
 
         val dialog = AlertDialog.Builder(c, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setView(box)
+            .setView(ScrollView(c).apply { addView(box) })
             .setNegativeButton(R.string.plate_editor_cancel, null)
             .setNeutralButton(R.string.plate_editor_reset, null)
             .setPositiveButton(R.string.plate_editor_save, null)
@@ -157,6 +207,7 @@ internal object LicensePlate {
         }
 
         dialog.setOnShowListener {
+            dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
             dialog.window?.setBackgroundDrawable(GradientDrawable().apply {
                 setColor(LauncherTheme.CARD)
                 cornerRadius = dp(16).toFloat()
@@ -164,20 +215,32 @@ internal object LicensePlate {
             dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.setTextColor(LauncherTheme.TEXT_SECONDARY)
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL)?.apply {
                 setTextColor(LauncherTheme.TEXT_SECONDARY)
-                setOnClickListener { number.setText(DEFAULT_NUMBER) }
-            }
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.apply {
-                setTextColor(LauncherTheme.ACCENT)
                 setOnClickListener {
-                    val value = number.text.toString().trim().uppercase(Locale.ROOT).replace(Regex("\\s+"), " ")
-                    val changed = value != currentNumber(c)
-                    if (changed) {
-                        prefs(c).edit().putString(NUMBER, value).apply()
-                    }
+                    val changed = setNumber(c, DEFAULT_NUMBER)
                     dialog.dismiss()
                     if (changed) onSaved?.invoke()
                 }
             }
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.apply {
+                saveButton = this
+                setTextColor(android.content.res.ColorStateList(
+                    arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),
+                    intArrayOf(LauncherTheme.TEXT_SECONDARY, LauncherTheme.ACCENT)))
+                setOnClickListener {
+                    val formatted = TurkishPlateFormat.normalizeOrNull(number.text.toString())
+                    if (formatted == null) { updatePreview(); return@setOnClickListener }
+                    val changed = setNumber(c, formatted)
+                    dialog.dismiss()
+                    if (changed) onSaved?.invoke()
+                }
+            }
+            number.setOnEditorActionListener { _, action, _ ->
+                if (action == EditorInfo.IME_ACTION_DONE) {
+                    saveButton?.let { if (it.isEnabled) it.performClick() }
+                    true
+                } else false
+            }
+            updatePreview()
         }
         dialog.show()
         return dialog
@@ -208,15 +271,16 @@ internal object LicensePlate {
         if ((0 until used.length()).none { used.getString(it) == "KHR_materials_unlit" }) used.put("KHR_materials_unlit")
         val png = java.io.ByteArrayOutputStream()
         plateBitmap.compress(Bitmap.CompressFormat.PNG, 100, png)
-        val bin = java.io.ByteArrayOutputStream()
-        bin.write(model.binary)
-        while (bin.size() % 4 != 0) bin.write(0)
+        // Avoid doubling a 32 MiB vehicle buffer just to append a small plate PNG.
+        val pngBytes = png.toByteArray()
+        val imageOffset = (model.binary.size + 3) and -4
+        val binaryLength = (imageOffset + pngBytes.size + 3) and -4
+        val binary = model.binary.copyOf(binaryLength)
+        pngBytes.copyInto(binary, imageOffset)
         val views = doc.getJSONArray("bufferViews")
         doc.getJSONArray("images").getJSONObject(image).put("bufferView", views.length()).put("mimeType", "image/png")
-        views.put(org.json.JSONObject().put("buffer", 0).put("byteOffset", bin.size()).put("byteLength", png.size()))
-        bin.write(png.toByteArray())
-        while (bin.size() % 4 != 0) bin.write(0)
-        doc.getJSONArray("buffers").getJSONObject(0).put("byteLength", bin.size())
-        model.binary = bin.toByteArray()
+        views.put(org.json.JSONObject().put("buffer", 0).put("byteOffset", imageOffset).put("byteLength", pngBytes.size))
+        doc.getJSONArray("buffers").getJSONObject(0).put("byteLength", binaryLength)
+        model.binary = binary
     }
 }

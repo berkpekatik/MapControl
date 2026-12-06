@@ -92,6 +92,15 @@ class LauncherSettings(private val activity: Activity, private val onEditHome: (
     }
 
     private fun LinearLayout.buildPanel(d: Dialog, appearanceOnly: Boolean) {
+        if (HomeScreenPrefs.supportsLicensePlate(activity)) {
+            val hint = LicensePlate.currentNumber(activity).ifEmpty { activity.getString(R.string.home_screen_plate_edit) }
+            addView(rowText(R.drawable.ic_mdi_car, activity.getString(R.string.home_screen_plate_title), hint) {
+                d.dismiss()
+                plateDialog?.dismiss()
+                plateDialog = LicensePlate.showEditor(activity) { plateDialog = null }
+            }, fullWidth())
+            addView(gap(activity, 12, vertical = true))
+        }
         mapcontrolPackage()?.takeIf { !appearanceOnly }?.let { pkg ->
             addView(row(R.drawable.ic_mdi_open_in_new, R.string.launcher_open_mapcontrol, R.string.launcher_open_mapcontrol_hint) {
                 d.dismiss()
@@ -134,25 +143,30 @@ class LauncherSettings(private val activity: Activity, private val onEditHome: (
 
         // Araç rengi (Sahne'nin ortasındaki araç): seçim hemen uygulanır, ekran yeniden kurulmaz.
         addView(gap(activity, 12, vertical = true))
-        addView(text(activity, LauncherTheme.LABEL_SP, LauncherTheme.TEXT_SECONDARY).apply { setText(R.string.launcher_car_color) }, fullWidth())
+        addView(text(activity, LauncherTheme.LABEL_SP, LauncherTheme.TEXT_SECONDARY).apply { text = HomeScreenPrefs.carColorTitle(activity) }, fullWidth())
         addView(gap(activity, 8, vertical = true))
         addView(CarColorSwatches.build(activity, LauncherTheme.ACCENT, LauncherTheme.TEXT, if (LauncherTheme.night) 0x40FFFFFF else 0x30000000,
             LauncherTheme.LABEL_SP, SWATCH_DP) { d.dismiss() }, fullWidth())
 
-        if (HomeScreenPrefs.isTiggo8Selected(activity)) {
+        if (HomeScreenPrefs.supportsModel3d(activity)) {
             addView(gap(activity, 12, vertical = true))
-            val use3d = HomeScreenPrefs.tiggo8Model3d(activity)
-            addView(onOffControl(R.string.home_screen_tiggo8_3d, use3d,
+            val use3d = HomeScreenPrefs.model3d(activity)
+            val tiggo8 = HomeScreenPrefs.isTiggo8Selected(activity)
+            addView(onOffControl(if (tiggo8) R.string.home_screen_tiggo8_3d else R.string.home_screen_tiggo7_3d, use3d,
                 R.string.home_screen_tiggo8_3d_on, R.string.home_screen_tiggo8_3d_off) { value ->
                 d.dismiss()
                 if (value != use3d) {
-                    HomeScreenPrefs.setTiggo8Model3d(activity, value)
+                    HomeScreenPrefs.setModel3d(activity, value)
                     ThemeTransition.recreate(activity)
                 }
             }, fullWidth())
             addView(gap(activity, 4, vertical = true))
             addView(text(activity, LauncherTheme.LABEL_SP - 2f, LauncherTheme.TEXT_SECONDARY, maxLines = 2).apply {
-                setText(if (use3d) R.string.home_screen_tiggo8_3d_help_on else R.string.home_screen_tiggo8_3d_help_off)
+                setText(if (tiggo8) {
+                    if (use3d) R.string.home_screen_tiggo8_3d_help_on else R.string.home_screen_tiggo8_3d_help_off
+                } else {
+                    if (use3d) R.string.home_screen_tiggo7_3d_help_on else R.string.home_screen_tiggo7_3d_help_off
+                })
             }, fullWidth())
         }
 
@@ -166,20 +180,6 @@ class LauncherSettings(private val activity: Activity, private val onEditHome: (
             addView(gap(activity, 4, vertical = true))
             addView(text(activity, LauncherTheme.LABEL_SP - 2f, LauncherTheme.TEXT_SECONDARY, maxLines = 2).apply {
                 setText(if (beamOn) R.string.home_screen_headlight_beam_help_on else R.string.home_screen_headlight_beam_help_off)
-            }, fullWidth())
-        }
-
-        if (HomeScreenPrefs.supportsLicensePlate(activity)) {
-            addView(gap(activity, 12, vertical = true))
-            val currentPlate = LicensePlate.currentNumber(activity)
-            val hint = currentPlate.ifEmpty { activity.getString(R.string.home_screen_plate_edit) }
-            addView(rowText(R.drawable.ic_mdi_car, activity.getString(R.string.home_screen_plate_title), hint) {
-                d.dismiss()
-                plateDialog?.dismiss()
-                plateDialog = LicensePlate.showEditor(activity) {
-                    plateDialog = null
-                    ThemeTransition.recreate(activity)
-                }
             }, fullWidth())
         }
 

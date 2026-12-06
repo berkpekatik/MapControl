@@ -55,4 +55,16 @@
     <string name="launcher_strip_service">Service due soon</string>
     <string name="launcher_strip_service_km" formatted="true">Service in %1$d km</string>
     <string name="launcher_strip_service_overdue">Service overdue</string>
+    <string name="car_color_beyaz_siyah">Pearl White / Black</string>
+    <string name="car_color_teknoloji_gri">Technology Grey</string>
+    <string name="car_color_golge_gri">Phantom Grey</string>
+    <string name="car_color_kirmizi_siyah">Red / Black</string>
+    <string name="car_color_gece_siyahi">Midnight Black</string>
+    <string name="car_color_inci_beyazi">Pearl White</string>
+    <string name="car_color_gumus_gri">Silver Grey</string>
+    <string name="launcher_plate_short">Plate</string>
+    <string name="car_color_kuzey_yesili">Northern Green</string>
+    <string name="car_color_kum_gri">Sand Grey</string>
+    <string name="car_color_karbon_siyah">Carbon Black</string>
+    <string name="car_color_tas_beyaz">Stone White</string>
 </resources>
