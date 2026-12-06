@@ -10,9 +10,20 @@ class TurkishPlateFormatTest {
         assertEquals("34 AB 1234", TurkishPlateFormat.normalizeOrNull("34  AB   1234"))
     }
 
-    @Test fun allSixStandardGroupLengthsAreSupported() {
-        for (plate in listOf("01 A 0001", "81 Z 00001", "52 AE 052", "34 AB 1234", "06 ABC 01", "01 ABC 01")) {
+    @Test fun allSupportedGroupLengthsAreAccepted() {
+        for (plate in listOf("01 A 0001", "81 Z 00001", "01 AB 01", "01 AB 052", "01 AB 5252", "06 ABC 01", "06 ABC 001")) {
             assertEquals(plate, TurkishPlateFormat.normalizeOrNull(plate))
+        }
+    }
+
+    @Test fun twoLetterPlatesAcceptTwoThreeOrFourFinalDigits() {
+        for ((input, expected) in listOf(
+            "01AB01" to "01 AB 01",
+            "01AB052" to "01 AB 052",
+            "01AB5252" to "01 AB 5252"
+        )) {
+            assertEquals(input, expected, TurkishPlateFormat.normalizeOrNull(input))
+            assertEquals(expected, expected, TurkishPlateFormat.normalizeOrNull(expected))
         }
     }
 
@@ -23,7 +34,7 @@ class TurkishPlateFormatTest {
     }
 
     @Test fun incorrectGroupLengthsCannotBeSaved() {
-        for (plate in listOf("34A123", "34AB12", "34AB12345", "34ABC1234")) {
+        for (plate in listOf("34A123", "34AB12345", "34ABC1234")) {
             assertEquals(TurkishPlateFormat.Error.LENGTH, TurkishPlateFormat.parse(plate).error)
         }
     }

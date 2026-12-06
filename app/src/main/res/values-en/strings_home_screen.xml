@@ -78,10 +78,10 @@
     <string name="home_screen_tiggo7_3d_help_off">Shows the classic 2D top-down Tiggo 7 model.</string>
     <string name="home_screen_plate_help">Enter your plate number; the front and rear plates update as soon as you save.</string>
     <string name="home_screen_car_color_model">%1$s colours</string>
-    <string name="plate_editor_format_help">You can type without spaces: 01ABC01 → 01 ABC 01.\nProvince code: 01–81. 1 letter + 4–5 digits, 2 letters + 3–4 digits, or 3 letters + 2–3 digits.</string>
+    <string name="plate_editor_format_help">You can type without spaces: 01ABC01 → 01 ABC 01.\nProvince code: 01–81. 1 letter + 4–5 digits, 2 letters + 2–4 digits, or 3 letters + 2–3 digits.</string>
     <string name="plate_editor_valid">Your plate: %1$s</string>
     <string name="plate_editor_error_empty">Enter your plate. Use Reset to remove it.</string>
     <string name="plate_editor_error_province">The first two digits must be a province code from 01 to 81.</string>
-    <string name="plate_editor_error_length">Final group: 4–5 digits after 1 letter, 3–4 after 2 letters, or 2–3 after 3 letters.</string>
+    <string name="plate_editor_error_length">Final group: 4–5 digits after 1 letter, 2–4 after 2 letters, or 2–3 after 3 letters.</string>
     <string name="plate_editor_error_format">Example: 01ABC01 or 34 AB 1234. Order: province code, letters, digits. Do not use Turkish letters, Q, W, X or punctuation.</string>
 </resources>

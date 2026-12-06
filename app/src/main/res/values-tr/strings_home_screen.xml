@@ -78,10 +78,10 @@
     <string name="home_screen_tiggo7_3d_help_off">Tiggo 7 klasik 2D üstten görünüm modeliyle gösterilir.</string>
     <string name="home_screen_plate_help">Plakayı girin; aracın ön ve arka plakaları kaydedince anında güncellenir.</string>
     <string name="home_screen_car_color_model">%1$s renkleri</string>
-    <string name="plate_editor_format_help">Boşluksuz yazabilirsiniz: 01ABC01 → 01 ABC 01.\nİl kodu 01–81. 1 harf + 4–5 rakam, 2 harf + 3–4 rakam veya 3 harf + 2–3 rakam.</string>
+    <string name="plate_editor_format_help">Boşluksuz yazabilirsiniz: 01ABC01 → 01 ABC 01.\nİl kodu 01–81. 1 harf + 4–5 rakam, 2 harf + 2–4 rakam veya 3 harf + 2–3 rakam.</string>
     <string name="plate_editor_valid">Plakanız: %1$s</string>
     <string name="plate_editor_error_empty">Plakanızı yazın. Kaldırmak için Sıfırla seçeneğini kullanın.</string>
     <string name="plate_editor_error_province">İlk iki rakam 01 ile 81 arasında bir il kodu olmalı.</string>
-    <string name="plate_editor_error_length">Son grup: 1 harfte 4–5, 2 harfte 3–4, 3 harfte 2–3 rakam olmalı.</string>
+    <string name="plate_editor_error_length">Son grup: 1 harfte 4–5, 2 harfte 2–4, 3 harfte 2–3 rakam olmalı.</string>
     <string name="plate_editor_error_format">Örnek: 01ABC01 veya 34 AB 1234. Sıra: il kodu, harfler, rakamlar. Türkçe harf, Q, W, X ve noktalama kullanmayın.</string>
 </resources>
