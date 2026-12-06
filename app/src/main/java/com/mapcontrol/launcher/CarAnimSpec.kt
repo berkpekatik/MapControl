@@ -87,8 +87,10 @@ object CarColorPrefs {
     fun get(context: Context, model: CarModel): CarColor {
         val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val saved = prefs.getString(key(model), null) ?: prefs.getString(KEY, null)
-        val color = CarPaintPalette.normalize(model, CarColor.fromKey(saved))
-        if (prefs.contains(key(model)) && saved != color.key) {
+        val threeD = HomeScreenPrefs.model3d(context, model)
+        val color = CarPaintPalette.normalize(model, CarColor.fromKey(saved), threeD)
+        // 2D only maps the saved colour for drawing; it must not overwrite a 3D paint choice.
+        if (threeD && prefs.contains(key(model)) && saved != color.key) {
             prefs.edit().putString(key(model), color.key).apply()
         }
         return color
@@ -97,7 +99,7 @@ object CarColorPrefs {
     fun set(context: Context, color: CarColor) {
         val model = CarModel.compute(context)
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
-            .putString(key(model), CarPaintPalette.normalize(model, color).key).apply()
+            .putString(key(model), CarPaintPalette.normalize(model, color, HomeScreenPrefs.model3d(context, model)).key).apply()
     }
 }
 

@@ -1,19 +1,13 @@
 package com.mapcontrol.launcher
 
 /**
- * Explicit day/night appearance wins; automatic mode also follows the vehicle's headlight feed.
+ * The 3D lamps mirror the vehicle feed; the day/night theme only changes the scene lighting.
  *
  * @author Eray Burak CAKIR
  */
 internal object CarLampPolicy {
     data class State(val headlights: Boolean, val drl: Boolean, val tail: Boolean, val brake: Boolean)
 
-    fun resolve(mode: ThemeMode, night: Boolean, lights: CarLights): State {
-        val head = when (mode) {
-            ThemeMode.DAY -> false
-            ThemeMode.NIGHT -> true
-            ThemeMode.AUTO -> night || lights.head
-        }
-        return State(head, drl = true, tail = head, brake = lights.brake)
-    }
+    fun resolve(lights: CarLights): State =
+        State(headlights = lights.head, drl = true, tail = lights.head, brake = lights.brake)
 }

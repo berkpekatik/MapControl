@@ -26,8 +26,19 @@ class CarPaintPaletteTest {
         for (model in CarModel.values()) {
             assertTrue(CarPaintPalette.colors(model, false).all { it.rasterColor.rasterColor == it.rasterColor })
         }
-        for (model in listOf(CarModel.TIGGO, CarModel.TIGGO8)) for (threeD in listOf(false, true)) {
-            assertFalse("Neither Tiggo menu may offer blue", CarColor.MAVI in CarPaintPalette.colors(model, threeD))
+        for (model in listOf(CarModel.TIGGO, CarModel.TIGGO8)) {
+            assertFalse("Neither Tiggo 3D menu may offer blue", CarColor.MAVI in CarPaintPalette.colors(model, true))
+        }
+    }
+
+    @Test fun twoDKeepsEveryRasterColourAndExistingChoices() {
+        val raster = listOf(CarColor.GRAFIT, CarColor.SIYAH, CarColor.BEYAZ, CarColor.GUMUS, CarColor.KIRMIZI, CarColor.MAVI)
+        for (model in CarModel.values()) {
+            assertEquals(raster, CarPaintPalette.colors(model, false))
+            for (color in raster) assertEquals(color, CarPaintPalette.normalize(model, color, threeD = false))
+            for (color in CarColor.values()) {
+                assertTrue(CarPaintPalette.normalize(model, color, threeD = false) in raster)
+            }
         }
     }
 

@@ -263,8 +263,8 @@ public final class AppBackup {
             add(new Field("home", "profile" + p + "Color", FILE_PROFILE, "color_" + p, Kind.INT_SET, 0, 0, palette, 0, false));
         }
         oneOf("home", "carColor", FILE_LAUNCHER, "car_color", "grafit", "siyah", "beyaz", "gumus", "kirmizi", "mavi", "bambu", "beyaz_siyah", "teknoloji_gri", "golge_gri", "kirmizi_siyah", "kuzey_yesili", "kum_gri");
-        oneOf("home", "carColorTiggo7", FILE_LAUNCHER, "car_color_tiggo", "siyah", "beyaz", "gumus", "beyaz_siyah", "teknoloji_gri", "golge_gri", "kirmizi_siyah");
-        oneOf("home", "carColorTiggo8", FILE_LAUNCHER, "car_color_tiggo8", "siyah", "beyaz", "bambu", "kuzey_yesili", "kum_gri");
+        oneOf("home", "carColorTiggo7", FILE_LAUNCHER, "car_color_tiggo", "grafit", "siyah", "beyaz", "gumus", "kirmizi", "mavi", "beyaz_siyah", "teknoloji_gri", "golge_gri", "kirmizi_siyah");
+        oneOf("home", "carColorTiggo8", FILE_LAUNCHER, "car_color_tiggo8", "grafit", "siyah", "beyaz", "gumus", "kirmizi", "mavi", "bambu", "kuzey_yesili", "kum_gri");
         oneOf("home", "carColorJaecoo7", FILE_LAUNCHER, "car_color_jaecoo7", "grafit", "siyah", "beyaz", "gumus", "kirmizi", "mavi");
         bool("home", "tiggo8Model3d", FILE_LAUNCHER, "tiggo8_3d");
         bool("home", "tiggo7Model3d", FILE_LAUNCHER, "tiggo7_3d");
