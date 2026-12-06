@@ -156,6 +156,7 @@ class HomeLauncherActivity : Activity() {
         dataCheckExtra = DataCheckSheet.applyFrom(this, intent)
         LauncherSafeArea.applyFrom(this, intent)
         LauncherBottomBar.applyFrom(this, intent)
+        NightBackground.load(this)
         LauncherTheme.applyFrom(systemConfig, ThemeMode.read(this))
         // Sürüş modu vurgusu: seçenek kapalıysa varsayılan vurgu; demo isteği ilk kurulumda hemen uygulanır.
         refreshDrivePrefs()
@@ -358,6 +359,7 @@ class HomeLauncherActivity : Activity() {
         welcomeArmUntil = 0L
         refreshDrivePrefs()
         if (!driveAccentOn) LauncherTheme.driveMode = DriveAccent.NORMAL
+        NightBackground.load(this)
         LauncherTheme.applyFrom(systemConfig, ThemeMode.read(this))
         window.decorView.setBackgroundColor(LauncherTheme.GROUND)
         rootLayout?.setBackgroundColor(LauncherTheme.GROUND)

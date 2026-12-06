@@ -23,11 +23,11 @@ internal object TrunkArt {
     private val CROP_RIGHT: Float get() = CarModel.active.geometry.trunkCrop[2]
     private val CROP_BOTTOM: Float get() = CarModel.active.geometry.trunkCrop[3]
 
-    fun key(context: Context, open: Boolean): String = "trunk_" + CarModel.active.prefix.removePrefix("car_") + CarColorPrefs.get(context).key + if (open) "_open" else ""
+    fun key(context: Context, open: Boolean): String = "trunk_" + CarModel.active.prefix.removePrefix("car_") + CarColorPrefs.get(context).rasterColor.key + if (open) "_open" else ""
 
     fun drawable(context: Context, open: Boolean): Drawable? {
         val k = key(context, open)
-        val bmp = cache.getOrPut(k) { compose(context, CarColorPrefs.get(context), open) } ?: return null
+        val bmp = cache.getOrPut(k) { compose(context, CarColorPrefs.get(context).rasterColor, open) } ?: return null
         return BitmapDrawable(context.resources, bmp)
     }
 
@@ -35,7 +35,7 @@ internal object TrunkArt {
         val res = context.resources
         val pkg = res.getResourcePackageName(R.drawable.car_grafit_base)
         fun load(name: String): Bitmap? {
-            val id = res.getIdentifier("${CarModel.active.prefix}${color.key}_$name", "drawable", pkg)
+            val id = res.getIdentifier("${CarModel.active.prefix}${color.rasterColor.key}_$name", "drawable", pkg)
             return if (id == 0) null else BitmapFactory.decodeResource(res, id, BitmapFactory.Options().apply { inScaled = false })
         }
         val base = load("base")

@@ -55,6 +55,7 @@ class LauncherSettings(private val activity: Activity, private val onEditHome: (
 
     private val launcher = LauncherIo.serial()
     private var dialog: Dialog? = null
+    private var plateDialog: Dialog? = null
     private var dataCheck: DataCheckSheet? = null
 
     /**
@@ -71,6 +72,8 @@ class LauncherSettings(private val activity: Activity, private val onEditHome: (
 
     fun release() {
         dialog?.dismiss()
+        plateDialog?.dismiss()
+        plateDialog = null
         dataCheck?.release()
     }
 
@@ -99,6 +102,11 @@ class LauncherSettings(private val activity: Activity, private val onEditHome: (
         addView(text(activity, LauncherTheme.LABEL_SP, LauncherTheme.TEXT_SECONDARY).apply { setText(R.string.launcher_theme) }, fullWidth())
         addView(gap(activity, 12, vertical = true))
         addView(themeSegments(d), fullWidth())
+
+        addView(gap(activity, 12, vertical = true))
+        addView(text(activity, LauncherTheme.LABEL_SP, LauncherTheme.TEXT_SECONDARY).apply { setText(R.string.home_screen_night_background) }, fullWidth())
+        addView(gap(activity, 12, vertical = true))
+        addView(nightBackgroundSegments(d), fullWidth())
 
         addView(gap(activity, 12, vertical = true))
         addView(driveModeToggle(d), fullWidth())
@@ -130,6 +138,50 @@ class LauncherSettings(private val activity: Activity, private val onEditHome: (
         addView(gap(activity, 8, vertical = true))
         addView(CarColorSwatches.build(activity, LauncherTheme.ACCENT, LauncherTheme.TEXT, if (LauncherTheme.night) 0x40FFFFFF else 0x30000000,
             LauncherTheme.LABEL_SP, SWATCH_DP) { d.dismiss() }, fullWidth())
+
+        if (HomeScreenPrefs.isTiggo8Selected(activity)) {
+            addView(gap(activity, 12, vertical = true))
+            val use3d = HomeScreenPrefs.tiggo8Model3d(activity)
+            addView(onOffControl(R.string.home_screen_tiggo8_3d, use3d,
+                R.string.home_screen_tiggo8_3d_on, R.string.home_screen_tiggo8_3d_off) { value ->
+                d.dismiss()
+                if (value != use3d) {
+                    HomeScreenPrefs.setTiggo8Model3d(activity, value)
+                    ThemeTransition.recreate(activity)
+                }
+            }, fullWidth())
+            addView(gap(activity, 4, vertical = true))
+            addView(text(activity, LauncherTheme.LABEL_SP - 2f, LauncherTheme.TEXT_SECONDARY, maxLines = 2).apply {
+                setText(if (use3d) R.string.home_screen_tiggo8_3d_help_on else R.string.home_screen_tiggo8_3d_help_off)
+            }, fullWidth())
+        }
+
+        if (HomeScreenPrefs.supportsHeadlightBeam(activity)) {
+            addView(gap(activity, 12, vertical = true))
+            val beamOn = HomeScreenPrefs.headlightBeam(activity)
+            addView(onOffControl(R.string.home_screen_headlight_beam, beamOn) { value ->
+                d.dismiss()
+                HomeScreenPrefs.setHeadlightBeam(activity, value)
+            }, fullWidth())
+            addView(gap(activity, 4, vertical = true))
+            addView(text(activity, LauncherTheme.LABEL_SP - 2f, LauncherTheme.TEXT_SECONDARY, maxLines = 2).apply {
+                setText(if (beamOn) R.string.home_screen_headlight_beam_help_on else R.string.home_screen_headlight_beam_help_off)
+            }, fullWidth())
+        }
+
+        if (HomeScreenPrefs.supportsLicensePlate(activity)) {
+            addView(gap(activity, 12, vertical = true))
+            val currentPlate = LicensePlate.currentNumber(activity)
+            val hint = currentPlate.ifEmpty { activity.getString(R.string.home_screen_plate_edit) }
+            addView(rowText(R.drawable.ic_mdi_car, activity.getString(R.string.home_screen_plate_title), hint) {
+                d.dismiss()
+                plateDialog?.dismiss()
+                plateDialog = LicensePlate.showEditor(activity) {
+                    plateDialog = null
+                    ThemeTransition.recreate(activity)
+                }
+            }, fullWidth())
+        }
 
         if (appearanceOnly) return
 
@@ -250,6 +302,44 @@ class LauncherSettings(private val activity: Activity, private val onEditHome: (
                         d.dismiss()
                         if (mode != current) {
                             ThemeMode.write(activity, mode)
+                            (activity as? HomeLauncherActivity)?.rethemeKeepingEdit() ?: ThemeTransition.retheme(activity)
+                        }
+                    }
+                    pressFeedback()
+                }, LinearLayout.LayoutParams(0, activity.dp(LauncherTheme.TOUCH_MIN_DP), 1f))
+            }
+        }
+    }
+
+    private fun nightBackgroundSegments(d: Dialog): View {
+        val current = NightBackground.get(activity)
+        val labels = intArrayOf(
+            R.string.night_bg_black,
+            R.string.night_bg_anthracite,
+            R.string.night_bg_burgundy,
+            R.string.night_bg_ember,
+        )
+        return LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = rounded(activity, LauncherTheme.CONTROL, SEGMENT_RADIUS_DP)
+            val p = activity.dp(6)
+            setPadding(p, p, p, p)
+            labels.forEachIndexed { i, labelRes ->
+                if (i > 0) addView(gap(activity, 6))
+                val selected = i == current
+                addView(text(activity, LauncherTheme.BODY_SP,
+                    if (selected) LauncherTheme.ON_ACCENT else LauncherTheme.TEXT, medium = true).apply {
+                    setText(labelRes)
+                    gravity = Gravity.CENTER
+                    if (selected) background = rounded(activity, LauncherTheme.ACCENT, SEGMENT_RADIUS_DP - 4)
+                    isClickable = true
+                    isFocusable = true
+                    isSelected = selected
+                    contentDescription = activity.getString(R.string.home_screen_night_background) + ": " + activity.getString(labelRes)
+                    setOnClickListener {
+                        d.dismiss()
+                        if (i != current) {
+                            NightBackground.set(activity, i)
                             (activity as? HomeLauncherActivity)?.rethemeKeepingEdit() ?: ThemeTransition.retheme(activity)
                         }
                     }
@@ -504,3 +594,4 @@ class LauncherSettings(private val activity: Activity, private val onEditHome: (
         const val SEGMENT_RADIUS_DP = 16f
     }
 }
+

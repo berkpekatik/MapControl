@@ -19,6 +19,7 @@
     <string name="car_color_gumus">Gümüş</string>
     <string name="car_color_kirmizi">Kırmızı</string>
     <string name="car_color_mavi">Mavi</string>
+    <string name="car_color_bambu">Bambu Gri</string>
     <string name="launcher_sahne_psi" formatted="true">%1$d psi</string>
     <string name="launcher_notice_more" formatted="true">+%1$d</string>
     <string name="launcher_notice_more_desc" formatted="true">%1$d bildirim daha</string>

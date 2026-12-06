@@ -47,7 +47,11 @@ enum class CarColor(val key: String, @StringRes val label: Int, val swatch: Int)
     BEYAZ("beyaz", R.string.car_color_beyaz, 0xFFE9E7E1.toInt()),
     GUMUS("gumus", R.string.car_color_gumus, 0xFFAEB2B8.toInt()),
     KIRMIZI("kirmizi", R.string.car_color_kirmizi, 0xFFA9232A.toInt()),
-    MAVI("mavi", R.string.car_color_mavi, 0xFF27479A.toInt());
+    MAVI("mavi", R.string.car_color_mavi, 0xFF27479A.toInt()),
+    BAMBU("bambu", R.string.car_color_bambu, 0xFF6C736E.toInt());
+
+    /** The additional 3D paint has no raster artwork; details and fallback views use graphite. */
+    val rasterColor: CarColor get() = if (this == BAMBU) GRAFIT else this
 
     companion object {
         fun fromKey(key: String?): CarColor = values().firstOrNull { it.key == key } ?: GRAFIT
@@ -401,6 +405,10 @@ data class CarLights(
     val right: Boolean = false,
     /** Dörtlü anahtarı açık: iki taraf birlikte yanıp söner. */
     val hazard: Boolean = false,
+    /** Start time from the vehicle notification, shared by all light renderers. */
+    val turnEpochMs: Long = 0L,
+    val leftLampOn: Boolean? = null,
+    val rightLampOn: Boolean? = null,
 ) {
     val blinkLeft: Boolean get() = left || hazard
     val blinkRight: Boolean get() = right || hazard

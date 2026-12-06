@@ -209,8 +209,8 @@ class CarStageView(context: Context) : ViewGroup(context) {
         val l = lights
         val left = (blinking && l.left) || flashing
         val right = (blinking && l.right) || flashing
-        for (t in turnLeft) t.alpha = if (left) level else 0f
-        for (t in turnRight) t.alpha = if (right) level else 0f
+        for (t in turnLeft) t.alpha = if (left) { if (flashing) level else l.leftLampOn?.let { if (it) 1f else 0f } ?: level } else 0f
+        for (t in turnRight) t.alpha = if (right) { if (flashing) level else l.rightLampOn?.let { if (it) 1f else 0f } ?: level } else 0f
     }
 
     private fun showTurns() {
@@ -386,8 +386,9 @@ class CarStageView(context: Context) : ViewGroup(context) {
      * ön ve arka köşe lambasında yumuşak kehribar yanıp sönme (aynada yok; ikisi birlikte = dörtlü, aynı ritimde); [hazardFlash] dörtlülerin
      * tek yanışı (kilitlenince). Değişmeyen durum hiçbir şey yapmaz; ekran görünmezken yalnızca durum saklanır.
      */
-    fun setLights(head: Boolean, brake: Boolean, reverse: Boolean, turnLeft: Boolean, turnRight: Boolean, hazardFlash: Boolean = false) {
-        val next = CarLights(head = head, brake = brake, reverse = reverse, left = turnLeft, right = turnRight)
+    fun setLights(head: Boolean, brake: Boolean, reverse: Boolean, turnLeft: Boolean, turnRight: Boolean, hazardFlash: Boolean = false, turnEpochMs: Long = 0L, leftLampOn: Boolean? = null, rightLampOn: Boolean? = null) {
+        val next = CarLights(head = head, brake = brake, reverse = reverse, left = turnLeft, right = turnRight,
+            turnEpochMs = turnEpochMs, leftLampOn = leftLampOn, rightLampOn = rightLampOn)
         if (next != lights) {
             lights = next
             applyLights(animate = isAttachedToWindow && isLaidOut)
@@ -395,7 +396,7 @@ class CarStageView(context: Context) : ViewGroup(context) {
         if (hazardFlash) flashHazard()
     }
 
-    fun setLights(l: CarLights) = setLights(l.head, l.brake, l.reverse, l.blinkLeft, l.blinkRight)
+    fun setLights(l: CarLights) = setLights(l.head, l.brake, l.reverse, l.blinkLeft, l.blinkRight, turnEpochMs = l.turnEpochMs, leftLampOn = l.leftLampOn, rightLampOn = l.rightLampOn)
 
     /** Dörtlülerin tek yanışı (kilitlenince): bir sinyal döngüsü; görünmezken ya da sinyal zaten yanıp sönerken atlanır. */
     fun flashHazard() {
@@ -524,6 +525,7 @@ class CarStageView(context: Context) : ViewGroup(context) {
             blinkAnim.cancel()
             blinkAnim.repeatCount = ValueAnimator.INFINITE
             blinkAnim.start()
+            if (l.turnEpochMs > 0L) blinkAnim.currentPlayTime = (android.os.SystemClock.uptimeMillis() - l.turnEpochMs).coerceAtLeast(0L) % CarAnimSpec.BLINK_MS
         } else if (!want && blinking) {
             stopBlink()
         } else if (want) {
@@ -931,7 +933,7 @@ class CarStageView(context: Context) : ViewGroup(context) {
                 val res = context.resources
                 // Kaynak tablosunun paket adı (launcher test APK'sında uygulama kimliğinden farklı olabilir).
                 val pkg = res.getResourcePackageName(R.drawable.car_grafit_base)
-                fun load(name: String, key: String = color.key): Bitmap? = try {
+                fun load(name: String, key: String = color.rasterColor.key): Bitmap? = try {
                     val id = res.getIdentifier("${model.prefix}${key}_$name", "drawable", pkg)
                     if (id == 0) null else BitmapFactory.decodeResource(res, id, BitmapFactory.Options().apply { inScaled = false })
                 } catch (e: OutOfMemoryError) {

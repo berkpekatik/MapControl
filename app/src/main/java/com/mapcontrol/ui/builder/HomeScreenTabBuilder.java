@@ -93,9 +93,9 @@ public class HomeScreenTabBuilder {
         createAutoLayoutSection(appearanceGrid);
         createCarOrientationSection(appearanceGrid);
         createCarModelSection(appearanceGrid);
+        createTiggo8Model3dSection(appearanceGrid);
         createVehicleScreenSection(appearanceGrid);
         createClimateScaleSection(appearanceGrid);
-        // İki sütunlu ızgarada iki hücre sonrası "Araç ekranı"nın tam altıdır.
         createStartTypeSection(appearanceGrid);
         createCarColorSection(appearanceGrid);
         createRadioCommandSection(appearanceGrid);
@@ -444,6 +444,26 @@ public class HomeScreenTabBuilder {
                 index -> {
                     HomeScreenPrefs.setCarModelIndex(context, index);
                     callback.log("Ana ekran araç modeli: " + index);
+                    if (scrollView != null) scrollView.post(this::rebuild);
+                }).useTwoRows();
+    }
+
+    /** Tiggo 8 3D/2D görünüm seçimi: yalnızca Tiggo 8 seçiliyken görünür; varsayılan 3D. */
+    private void createTiggo8Model3dSection(FeatureGridLayout grid) {
+        if (!HomeScreenPrefs.isTiggo8Selected(context)) {
+            return;
+        }
+        UiStyles.addBinarySegmentedControl(context, createCard(grid),
+                context.getString(R.string.home_screen_tiggo8_3d),
+                context.getString(R.string.home_screen_tiggo8_3d_on),
+                context.getString(R.string.home_screen_tiggo8_3d_off),
+                context.getString(R.string.home_screen_tiggo8_3d_help_on),
+                context.getString(R.string.home_screen_tiggo8_3d_help_off),
+                HomeScreenPrefs.tiggo8Model3d(context),
+                use3d -> {
+                    HomeScreenPrefs.setTiggo8Model3d(context, use3d);
+                    callback.log("Tiggo 8 3D modeli: " + use3d);
+                    if (scrollView != null) scrollView.post(this::rebuild);
                 });
     }
 

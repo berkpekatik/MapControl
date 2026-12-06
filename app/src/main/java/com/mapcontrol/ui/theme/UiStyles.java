@@ -659,6 +659,33 @@ public final class UiStyles {
             refresh.run();
         }
 
+        /** Keeps the standard option cards readable inside a two-column settings page. */
+        public TernarySegmentHandle useTwoRows() {
+            if (segs == null || segs.length < 2 || !(segs[0].getParent() instanceof LinearLayout)) return this;
+            LinearLayout track = (LinearLayout) segs[0].getParent();
+            track.removeAllViews();
+            track.setOrientation(LinearLayout.VERTICAL);
+            int gap = Math.round(10f * track.getResources().getDisplayMetrics().density);
+            int firstRowCount = (segs.length + 1) / 2;
+            int[][] ranges = {{0, firstRowCount}, {firstRowCount, segs.length}};
+            for (int rowIndex = 0; rowIndex < ranges.length; rowIndex++) {
+                int start = ranges[rowIndex][0];
+                int end = ranges[rowIndex][1];
+                if (start >= end) continue;
+                LinearLayout row = new LinearLayout(track.getContext());
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                for (int i = start; i < end; i++) {
+                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+                    if (i > start) lp.setMarginStart(gap);
+                    row.addView(segs[i], lp);
+                }
+                LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                if (rowIndex > 0) rowLp.topMargin = gap;
+                track.addView(row, rowLp);
+            }
+            return this;
+        }
+
         public int getSelectedModeId() {
             return modeIds[selectedIndex[0]];
         }
