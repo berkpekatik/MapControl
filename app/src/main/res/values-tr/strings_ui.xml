@@ -772,8 +772,9 @@
     <string name="climate_auto_driver_vent">Sürücü koltuk havalandırma</string>
     <string name="climate_auto_passenger_vent">Yolcu koltuk havalandırma</string>
     <string name="climate_auto_steer_heat">Direksiyon ısıtma</string>
-    <string name="climate_auto_windshield">Ön cam ısıtma</string>
-    <string name="climate_auto_rear_defrost">Arka cam ve ayna ısıtma</string>
+    <string name="climate_auto_windshield">Ön Cam Isıtma (Rezistans)</string>
+    <string name="climate_auto_windshield_max">Ön Cam Buğu/Buz Çözme (Fan)</string>
+    <string name="climate_auto_rear_defrost">Arka Cam ve Ayna Isıtma</string>
     <string name="climate_auto_climate">Klima (AUTO)</string>
     <string name="climate_auto_delay_off">Otomatik kapatılmaz (sürekli açık)</string>
     <string name="climate_auto_delay">Kontaktan %1$d dakika sonra kapatılır</string>
