@@ -151,6 +151,8 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
     private var plateTexture: Texture? = null
     @Volatile private var loadedPlateNumber: String? = null
     private val headMats = ArrayList<MaterialInstance>()
+    private val baseColorCache = CarMaterialColorCache()
+    private val emissiveCache = CarMaterialColorCache()
     private val brakeMats = ArrayList<MaterialInstance>()
     private val highBrakeMats = ArrayList<MaterialInstance>()
     private val rearFogMats = ArrayList<MaterialInstance>()
@@ -175,6 +177,7 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
     private val partCurrent = FloatArray(CarPart.values().size)
     private val partTarget = FloatArray(CarPart.values().size)
     private var openSet: Set<CarPart> = emptySet()
+    private var openStateInitialized = false
 
     // Camera spherical orbit state (strictly user-controlled)
     private var camYaw = DEFAULT_YAW
@@ -198,9 +201,11 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
     private var blinkStartMs = 0L
     private var lastFrameNs = 0L
     private val framePacer = CarFramePacer()
+    private var warningOnlyRendering = false
     private var roofShadeCurrent = 0f
     private val shadeMotion = RoofFollower()
     private var previousRoof: RoofState? = null
+    private var roofStateInitialized = false
     // Sunroof 2 kademeli mekanizma:
     // - Tek kademe (tilt): roofTiltCurrent 0 -> 1 (ön menteşe sabit, arka kenar +8.8° havalanır)
     // - İki kademeli kayar açılış (slide): Kademe 1 (roofLiftCurrent 0 -> 1 yükselme) -> Kademe 2 (roofSlideCurrent 0 -> glass geriye kayma)
@@ -219,7 +224,6 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
     private var attached = false
     private var wantActive = false
     private var frameScheduled = false
-    private var dirtyFrames = 4
     @Volatile
     private var destroyed = false
     private var currentColor: CarColor = CarColorPrefs.get(context, model)
@@ -239,9 +243,10 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
     }
 
 
-    /** Only render while changing; active scenes are capped at 30 FPS and retain their GPU resources when idle. */
+    /** Render on demand; warning-only pulses run at 15 FPS, interactions at 30 FPS. */
     private fun requestRender(frames: Int = 3) {
-        if (frames > dirtyFrames) dirtyFrames = frames
+        framePacer.requestFrames(frames)
+        warningOnlyRendering = false
         if (active && !destroyed && !frameScheduled) {
             frameScheduled = true
             setRendering(true)
@@ -256,7 +261,7 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
             frameScheduled = false
             if (!active || destroyed) { setRendering(false); return }
             // Skip both scene updates and GPU submission on intermediate display refreshes.
-            val keepGoing = if (framePacer.shouldRender(frameTimeNanos)) renderFrame(frameTimeNanos) else true
+            val keepGoing = if (framePacer.shouldRender(frameTimeNanos, warningOnlyRendering)) renderFrame(frameTimeNanos) else true
             if (keepGoing && active && !destroyed && !frameScheduled) {
                 frameScheduled = true
                 Choreographer.getInstance().postFrameCallback(this)
@@ -1002,12 +1007,16 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
 
             tm.commitLocalTransformTransaction()
 
-            if (rnd.beginFrame(chain, frameTimeNanos)) {
+            val rendered = rnd.beginFrame(chain, frameTimeNanos)
+            if (rendered) {
                 rnd.render(view)
                 rnd.endFrame()
             }
-            if (dirtyFrames > 0) dirtyFrames--
-            return dragging || partsMoving || windowsMoving || roofMoving || alertPulsing || blinking || flashing || dirtyFrames > 0
+            // Keep a retry even if the final animation pose was reached on a skipped frame.
+            framePacer.onFrameResult(rendered)
+            val animating = dragging || partsMoving || windowsMoving || roofMoving || blinking || flashing
+            warningOnlyRendering = alertPulsing && !animating && framePacer.pendingFrames == 0
+            return animating || alertPulsing || framePacer.pendingFrames > 0
         } catch (t: Throwable) {
             tm.commitLocalTransformTransaction()
             throw t
@@ -1025,7 +1034,9 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
     }
 
     fun setOpen(open: Set<CarPart>, animate: Boolean) {
-        openSet = open
+        if (openStateInitialized && animate && open == openSet) return
+        openStateInitialized = true
+        openSet = open.toSet()
         for (i in carParts.indices) {
             val t = if (carParts[i] in open) 1f else 0f
             partTarget[i] = t
@@ -1203,10 +1214,10 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
         if (lights.reverse) setBaseColorAll(reverseMats, 0.95f, 0.97f, 1.0f)
         else setBaseColorAll(reverseMats, 0.20f, 0.22f, 0.25f)
         scene?.let { syncPoolHeadVisibility(it, lamps.headlights && showHeadBeam) }
-        updateTurnBlinkEmissive(SystemClock.uptimeMillis())
+        updateTurnBlinkEmissive(SystemClock.uptimeMillis(), lamps)
     }
 
-    private fun updateTurnBlinkEmissive(nowMs: Long) {
+    private fun updateTurnBlinkEmissive(nowMs: Long, lamps: CarLampPolicy.State = lampState) {
         if (flashing && nowMs >= flashUntilMs) {
             flashing = false
         }
@@ -1238,21 +1249,21 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
         applyTiggo7RearTurn(tiggo7RearTurnLeft, leftMirrorLvl)
         applyTiggo7RearTurn(tiggo7RearTurnRight, rightMirrorLvl)
 
-        applyTiggo7Drl(tiggo7DrlLeft)
-        applyTiggo7Drl(tiggo7DrlRight)
-        applyTiggo7Signal(tiggo7SignalLeft, leftRequested, leftActive, leftPhase)
-        applyTiggo7Signal(tiggo7SignalRight, rightRequested, rightActive, rightPhase)
+        applyTiggo7Drl(tiggo7DrlLeft, lamps.headlights)
+        applyTiggo7Drl(tiggo7DrlRight, lamps.headlights)
+        applyTiggo7Signal(tiggo7SignalLeft, leftRequested, leftActive, leftPhase, lamps.headlights)
+        applyTiggo7Signal(tiggo7SignalRight, rightRequested, rightActive, rightPhase, lamps.headlights)
 
-        applyFrontSignal(frontSeqLeft, leftRequested, leftActive, leftPhase)
-        applyFrontSignal(frontSeqRight, rightRequested, rightActive, rightPhase)
+        applyFrontSignal(frontSeqLeft, leftRequested, leftActive, leftPhase, lamps.headlights)
+        applyFrontSignal(frontSeqRight, rightRequested, rightActive, rightPhase, lamps.headlights)
 
         // Arka 6 bölgeli kayar (sequential) yatay sinyal şeridi: içten dışa akar (0 -> 5)
         applyRearSignal(rearSeqLeft, leftActive, leftPhase, peakStrength, amberR, amberG, amberB)
         applyRearSignal(rearSeqRight, rightActive, rightPhase, peakStrength, amberR, amberG, amberB)
     }
 
-    private fun applyTiggo7Drl(materials: List<MaterialInstance>) {
-        setEmissiveAll(materials, if (lampState.headlights) 0.8f else 1.15f, 1f, 0.99f, 0.97f)
+    private fun applyTiggo7Drl(materials: List<MaterialInstance>, headlights: Boolean) {
+        setEmissiveAll(materials, if (headlights) 0.8f else 1.15f, 1f, 0.99f, 0.97f)
         setBaseColorAll(materials, 0.8f, 0.82f, 0.84f)
     }
 
@@ -1267,7 +1278,7 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
         }
     }
 
-    private fun applyTiggo7Signal(zones: Array<ArrayList<MaterialInstance>>, requested: Boolean, active: Boolean, phase: Float) {
+    private fun applyTiggo7Signal(zones: Array<ArrayList<MaterialInstance>>, requested: Boolean, active: Boolean, phase: Float, headlights: Boolean) {
         for (i in zones.indices) {
             val materials = zones[i]
             if (requested) {
@@ -1276,8 +1287,8 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
                 setTurnBaseColor(materials, level)
             } else {
                 // Match the adjacent projector lens while idle. The U-shaped DRL stays independent.
-                setEmissiveAll(materials, if (lampState.headlights) 0.8f else 0f, 1f, 0.99f, 0.97f)
-                if (lampState.headlights) setBaseColorAll(materials, 0.8f, 0.82f, 0.84f)
+                setEmissiveAll(materials, if (headlights) 0.8f else 0f, 1f, 0.99f, 0.97f)
+                if (headlights) setBaseColorAll(materials, 0.8f, 0.82f, 0.84f)
                 else setBaseColorAll(materials, 0.12f, 0.13f, 0.15f)
             }
         }
@@ -1300,7 +1311,7 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
     }
 
     /** The white DRL yields to the sequential amber signal independently on each side. */
-    private fun applyFrontSignal(zones: Array<ArrayList<MaterialInstance>>, requested: Boolean, active: Boolean, phase: Float) {
+    private fun applyFrontSignal(zones: Array<ArrayList<MaterialInstance>>, requested: Boolean, active: Boolean, phase: Float, headlights: Boolean) {
         for (i in zones.indices) {
             val materials = zones[i]
             if (requested) {
@@ -1308,7 +1319,7 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
                 setEmissiveAll(materials, level * 13.5f, 1f, 0.28f, 0.01f)
                 setTurnBaseColor(materials, level)
             } else {
-                setEmissiveAll(materials, if (lampState.headlights) 1.4f else 2.1f, 1f, 0.99f, 0.97f)
+                setEmissiveAll(materials, if (headlights) 1.4f else 2.1f, 1f, 0.99f, 0.97f)
                 setBaseColorAll(materials, 1f, 1f, 1f)
             }
         }
@@ -1348,8 +1359,10 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
     private fun setBaseColorAll(list: List<MaterialInstance>, r: Float, g: Float, b: Float) {
         if (destroyed || engine == null) return
         for (mi in list) {
+            if (baseColorCache.matches(mi, r, g, b)) continue
             try {
                 mi.setParameter("baseColorFactor", r, g, b, 1f)
+                baseColorCache.remember(mi, r, g, b)
             } catch (_: Throwable) {
             }
         }
@@ -1357,9 +1370,14 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
 
     private fun setEmissiveAll(list: List<MaterialInstance>, strength: Float, r: Float, g: Float, b: Float) {
         if (destroyed || engine == null) return
+        val red = r * strength
+        val green = g * strength
+        val blue = b * strength
         for (mi in list) {
+            if (emissiveCache.matches(mi, red, green, blue)) continue
             try {
-                mi.setParameter("emissiveFactor", r * strength, g * strength, b * strength)
+                mi.setParameter("emissiveFactor", red, green, blue)
+                emissiveCache.remember(mi, red, green, blue)
             } catch (_: Throwable) {
             }
         }
@@ -1373,6 +1391,8 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
                 else -> it
             }
         }
+        if (roofStateInitialized && animate && effective == previousRoof) return
+        roofStateInitialized = true
         RoofFeed.applyShade(shadeMotion, previousRoof, effective, animate, SystemClock.uptimeMillis())
         previousRoof = effective
         if (state == null) {
@@ -1623,6 +1643,8 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
         roofPaintMats.clear()
         plateMats.clear()
         headMats.clear()
+        baseColorCache.clear()
+        emissiveCache.clear()
         brakeMats.clear()
         highBrakeMats.clear()
         rearFogMats.clear()
