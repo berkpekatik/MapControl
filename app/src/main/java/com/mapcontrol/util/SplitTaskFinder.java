@@ -55,6 +55,63 @@ public final class SplitTaskFinder {
         return found;
     }
 
+    /** {@link #displayHeader}: satır ekran başlığı değil. */
+    static final int NO_DISPLAY = -1;
+
+    /** {@code dumpsys} argümanları: ekran ekran etkinlik yığınları (DUMP izni). */
+    @NonNull
+    public static String[] activitiesDumpArgs() {
+        return new String[]{"dumpsys", "activity", "activities"};
+    }
+
+    /**
+     * [pkg]'nin ana ekran (0) dışındaki bir ekranda etkinliği var mı ({@code dumpsys activity activities} çıktısından).
+     * Gösterge ekranına yansıtılan Google Maps ({@code EmbeddedClusterActivity}) ana ekrandaki haritayla aynı süreçtedir;
+     * bölme için süreç düşürülürse gösterge yansıtması da kapanır.
+     *
+     * <p>Biçim (Android 11): {@code Display #2 (activities from top to bottom):} başlığı, altında
+     * {@code * Hist #0: ActivityRecord{1a2b u0 pkg/cls t1866}} satırları. Yalnız {@code Hist} satırları sayılır: dökümün
+     * sonundaki genel {@code ResumedActivity:}/{@code mFocusedApp=} satırları son başlığın ekranına ait değildir.
+     */
+    public static boolean onSecondaryDisplay(@Nullable String dump, @NonNull String pkg) {
+        if (dump == null || dump.isEmpty() || pkg.isEmpty()) {
+            return false;
+        }
+        int display = NO_DISPLAY;
+        for (String line : dump.split("\n")) {
+            int d = displayHeader(line);
+            if (d != NO_DISPLAY) {
+                display = d;
+                continue;
+            }
+            if (display > 0 && line.contains("Hist #") && line.contains("ActivityRecord{") && line.contains(" " + pkg + "/")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** {@code Display #N} başlığındaki N; başlık değilse {@link #NO_DISPLAY}. */
+    static int displayHeader(@NonNull String line) {
+        String t = line.trim();
+        if (!t.startsWith("Display #")) {
+            return NO_DISPLAY;
+        }
+        int start = "Display #".length();
+        int end = start;
+        while (end < t.length() && Character.isDigit(t.charAt(end))) {
+            end++;
+        }
+        if (end == start) {
+            return NO_DISPLAY;
+        }
+        try {
+            return Integer.parseInt(t.substring(start, end));
+        } catch (NumberFormatException e) {
+            return NO_DISPLAY;
+        }
+    }
+
     /** Tek satırdan görev kimliği (etiket ve paket uyuyorsa); yoksa -1. */
     static int taskIdOf(@NonNull String line, @NonNull String pkg) {
         boolean tagged = false;
