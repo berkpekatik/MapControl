@@ -64,6 +64,13 @@
     <string name="home_screen_headlight_beam">Far ışık hüzmesi</string>
     <string name="home_screen_headlight_beam_help_on">3D araç modeli seçiliyken farlar açıldığında, aracın önünde ileri uzanan ışık hüzmesi görünür.</string>
     <string name="home_screen_headlight_beam_help_off">3D araç modelinde farlar yanmaya devam eder ancak aracın önündeki ışık hüzmesi gizlenir.</string>
+    <string name="home_screen_car_lamps">Araç ışıkları</string>
+    <string name="home_screen_car_lamps_vehicle">Araç durumu</string>
+    <string name="home_screen_car_lamps_on">Sürekli açık</string>
+    <string name="home_screen_car_lamps_off">Kapalı</string>
+    <string name="home_screen_car_lamps_help_vehicle">Farlar, stoplar ve sinyaller tema renginden bağımsız olarak aracın gerçek durumunu izler.</string>
+    <string name="home_screen_car_lamps_help_on">Gündüz veya gece fark etmeksizin ön farlar ve arka stop barı sürekli yanar.</string>
+    <string name="home_screen_car_lamps_help_off">3D araç modelindeki tüm dış aydınlatmalar kapalı kalır.</string>
     <string name="home_screen_tiggo8_3d">Tiggo 8 3D modeli</string>
     <string name="home_screen_tiggo8_3d_on">3D</string>
     <string name="home_screen_tiggo8_3d_off">2D</string>

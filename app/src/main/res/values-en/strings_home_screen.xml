@@ -64,6 +64,13 @@
     <string name="home_screen_headlight_beam">Headlight beam</string>
     <string name="home_screen_headlight_beam_help_on">When a 3D vehicle model is selected and headlights are on, a light beam extending in front of the car is shown.</string>
     <string name="home_screen_headlight_beam_help_off">On the 3D vehicle model, headlights stay lit while the light beam in front of the car is hidden.</string>
+    <string name="home_screen_car_lamps">Vehicle lights</string>
+    <string name="home_screen_car_lamps_vehicle">Vehicle</string>
+    <string name="home_screen_car_lamps_on">Always on</string>
+    <string name="home_screen_car_lamps_off">Off</string>
+    <string name="home_screen_car_lamps_help_vehicle">Headlights, tail lamps, and signals follow the real vehicle state independently of light or dark theme.</string>
+    <string name="home_screen_car_lamps_help_on">Headlights and the rear position bar stay illuminated regardless of theme.</string>
+    <string name="home_screen_car_lamps_help_off">All exterior lights on the 3D vehicle model remain turned off.</string>
     <string name="home_screen_tiggo8_3d">Tiggo 8 3D model</string>
     <string name="home_screen_tiggo8_3d_on">3D</string>
     <string name="home_screen_tiggo8_3d_off">2D</string>
