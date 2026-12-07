@@ -14,16 +14,16 @@ The original geometry was recentered, optimized, and adapted for interactive rea
 
 The adaptation includes:
 
-- Articulated doors, hood, tailgate (with telescopic struts and rear wiper), side windows, and centered rotating wheels.
-- Panoramic sunroof mechanism with extruded guide tracks, leveled two-stage sliding and tilting dark-tinted glass, automatic pop-up front woven-mesh wind deflector, and an independent brown roller sunshade with rigid drawbar.
+- Articulated doors (with integrated lower black cladding, symmetrical chrome sill trim, and unified four-door interior door cards), hood, tailgate (with telescopic struts and curved OEM rear wiper), side windows, and centered wheels.
+- Panoramic sunroof mechanism with extruded guide tracks, leveled two-stage sliding and tilting dark-tinted glass with upper clearance gap, articulated rear-corner tilt/slide support legs, automatic pop-up front woven-mesh wind deflector, and an independent brown roller sunshade with rigid drawbar.
 - Dynamic exterior paint and two-tone roof, A-pillar, mirror-cap, and rear spoiler variants, plus factory-style rear and tailgate privacy glass tinting.
-- Dynamic lighting with day/night theme behavior, sequential front turn indicators, dedicated rear stop strips, reverse lamps, and mirror/rear turn indicators.
+- Dynamic lighting with day/night theme behavior, sequential front turn indicators, dedicated rear stop strips, curved 14-LED spoiler third brake lamp, functional lower-center rear bumper fog lamp, reverse lamps, and mirror/rear turn indicators.
 - Flush-mounted editable front and rear license plates with an OEM-style rear plate frame.
 - Removal of Chinese-market lettering, retention of the source model’s CHERY wordmark, and independently authored TIGGO 7 rear branding.
-- Reference-based engine bay detailing, recessed round front fog-lamp optics, and textured black lower grille inserts.
-- Custom brown and black cabin materials, stitching, perforated upholstery, and speaker grilles.
-- Custom five-blade split-Y diamond-cut aerodynamic wheel designs with ventilated front and solid rear brake discs, sculpted fixed calipers, and rear electronic parking brake (EPB) actuators.
-- Engine-bay covers fitted and adapted to the original body geometry.
+- Reference-based engine bay detailing, adjusted recessed round front fog-lamp optics, and textured black lower grille inserts.
+- Custom unified four-door brown and black cabin materials, stitching, perforated upholstery, and speaker grilles.
+- Custom 19-inch two-tone aerodynamic wheel designs featuring twin diamond-cut silver spokes, sculpted gloss-black turbine blades, hooked stealth-chevron inserts with bright machined borders, smoked gunmetal metallic bays, recessed five-lug center hubs, ventilated front and solid rear brake discs, sculpted fixed calipers, and rear electronic parking brake (EPB) actuators.
+- Engine-bay covers fitted and adapted to the original body geometry, with Draco mesh compression and runtime scene-level culling for stowed hardware and engine-bay meshes.
 
 This adaptation represents independent 3D modeling, geometry modification, material authoring, and interactive scene integration. It is a visual adaptation based on the original community-created model, not manufacturer-supplied CAD data or an official CHERY vehicle model.
 
