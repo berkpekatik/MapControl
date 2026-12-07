@@ -437,6 +437,8 @@ data class CarLights(
     val right: Boolean = false,
     /** Dörtlü anahtarı açık: iki taraf birlikte yanıp söner. */
     val hazard: Boolean = false,
+    /** Arka sis lambası (tampon altı ortadaki kırmızı sis; CAN ID doğrulanana dek araçta false, demoda "rear_fog" / "fog"). */
+    val rearFog: Boolean = false,
     /** Start time from the vehicle notification, shared by all light renderers. */
     val turnEpochMs: Long = 0L,
     val leftLampOn: Boolean? = null,
@@ -448,10 +450,18 @@ data class CarLights(
     companion object {
         @JvmField val OFF = CarLights()
 
-        /** Demo listesi (`--es launcher_demo_lights "head,brake,left,right,reverse,hazard"`); bilinmeyen ad yok sayılır. */
+        /** Demo listesi (`--es launcher_demo_lights "head,brake,left,right,reverse,hazard,rear_fog"`); bilinmeyen ad yok sayılır. */
         fun parse(raw: String?): CarLights {
             val k = raw.orEmpty().split(',').map { it.trim().lowercase(java.util.Locale.ROOT) }.toSet()
-            return CarLights("head" in k, "brake" in k, "reverse" in k, "left" in k, "right" in k, "hazard" in k)
+            return CarLights(
+                head = "head" in k,
+                brake = "brake" in k,
+                reverse = "reverse" in k,
+                left = "left" in k,
+                right = "right" in k,
+                hazard = "hazard" in k,
+                rearFog = "rear_fog" in k || "fog" in k,
+            )
         }
     }
 }

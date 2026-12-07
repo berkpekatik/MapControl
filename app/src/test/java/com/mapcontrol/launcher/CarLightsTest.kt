@@ -87,6 +87,17 @@ class CarLightsTest {
     }
 
     @Test
+    fun rearFogIsIndependentAndIsNotInferredFromVehicleLights() {
+        val measured = CarLightSignals.decode(head = 1, left = 1, right = 1, gear = 2, brake = 1, hazard = 1)
+        assertFalse(measured.rearFog)
+        for (alias in listOf("rear_fog", "fog")) {
+            assertEquals(CarLights(rearFog = true), CarLights.parse(alias))
+            assertEquals(CarLights(head = true, rearFog = true), CarLights.parse("head,$alias"))
+        }
+        assertFalse(CarLights.parse("head,brake,reverse,hazard").rearFog)
+    }
+
+    @Test
     fun coverColorPicksDominantHueAndIgnoresGray() {
         val orange = 0xFFFF7A3D.toInt()
         val purple = 0xFF3B1E6E.toInt()

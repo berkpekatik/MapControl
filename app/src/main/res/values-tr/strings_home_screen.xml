@@ -84,4 +84,6 @@
     <string name="plate_editor_error_province">İlk iki rakam 01 ile 81 arasında bir il kodu olmalı.</string>
     <string name="plate_editor_error_length">Son grup: 1 harfte 4–5, 2 harfte 2–4, 3 harfte 2–4 rakam olmalı.</string>
     <string name="plate_editor_error_format">Örnek: 01ABC01 veya 34 AB 1234. Sıra: il kodu, harfler, rakamlar. Türkçe harf, Q, W, X ve noktalama kullanmayın.</string>
+    <string name="home_screen_model_credits">3B model kaynağı ve lisansı</string>
+    <string name="home_screen_model_credits_hint">Tiggo 7: vinishows-1753d1 · CC BY 4.0</string>
 </resources>
