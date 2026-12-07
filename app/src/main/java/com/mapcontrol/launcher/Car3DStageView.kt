@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import android.graphics.Color
 import android.opengl.Matrix as GlMatrix
 import android.os.SystemClock
+import android.util.Log
 import android.view.Choreographer
 import android.view.MotionEvent
 import android.view.Surface
@@ -50,6 +51,7 @@ import kotlin.math.sqrt
 class Car3DStageView(context: Context) : FrameLayout(context) {
 
     companion object {
+        private const val TAG = "Car3DStageView"
         private const val DEFAULT_YAW = 38f
         private const val DEFAULT_PITCH = 11.0f
         private const val DEFAULT_DIST = 6.05f
@@ -71,7 +73,7 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
     val model: CarModel = CarModel.active
     private val modelAssetPath = when (model) {
         CarModel.TIGGO -> "models/tiggo7_2026_prestige.glb"
-        else -> "models/tiggo8_2026_prestige.glb"
+        else -> "models/tiggo8_3d.glb"
     }
     private val geo = model.geometry
 
@@ -123,6 +125,7 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
     private var sunroofTiltLegsEntity: Int = 0
     private var tiltLegsEntities: IntArray = IntArray(0)
     private var tiltLegsVisible = true
+    private val hiddenSceneEntities = HashSet<Int>()
     private var transformsDirty = true
     private var cameraDirty = true
     private var sunroofEntity: Int = 0
@@ -131,6 +134,9 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
     private var sunshadeEntity: Int = 0
     private var sunshadeBarEntity: Int = 0
     private val glassEntities = IntArray(4) // 0=FL, 1=FR, 2=RL, 3=RR
+    private val glassFrameEntities = Array(4) { IntArray(32) }
+    private val activeGlassFrames = IntArray(4) { -1 }
+    private val hasGlassFrames = BooleanArray(4)
     private val glassCurrent = FloatArray(4)
     private val glassTarget = FloatArray(4)
     private var openWindows: Set<BodyPart> = emptySet()
@@ -580,6 +586,15 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
             engineBayVisible = true
             syncEngineBayVisibility(scn)
             android.util.Log.i("Car3DStageView", "Engine bay culling bound (${engineBayEntities.size} renderables)")
+        } else if (model == CarModel.TIGGO8) {
+            // Tiggo 8 GLB has no engine-bay root; its parts are named EngineBay_* (+ hood felt).
+            engineBayEntities = loaded.entities.filter { entity ->
+                if (rmCheck.getInstance(entity) == 0) return@filter false
+                val name = loaded.getName(entity) ?: return@filter false
+                name.startsWith("EngineBay_") || name == "Hood_AcousticFelt"
+            }.toIntArray()
+            engineBayVisible = true
+            syncEngineBayVisibility(scn)
         }
 
         sunroofEntity = loaded.getFirstEntityByName("Sunroof_Glass")
@@ -643,9 +658,24 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
             if (inst != 0) baseMatrices[sunshadeBarEntity] = tm.getTransform(inst, FloatArray(16))
         }
 
-        val glassNames = arrayOf("Glass_FL", "Glass_FR", "Glass_RL", "Glass_RR")
-        for (i in glassNames.indices) {
-            val e = loaded.getFirstEntityByName(glassNames[i])
+        val glassSides = arrayOf("FL", "FR", "RL", "RR")
+        for (i in glassSides.indices) {
+            val side = glassSides[i]
+            val selected = (glassCurrent[i] * 32f).toInt().coerceIn(0, 32)
+            var foundFrames = false
+            for (frame in 0 until 32) {
+                val e = loaded.getFirstEntityByName("Glass_${side}_Frame_${frame.toString().padStart(2, '0')}")
+                glassFrameEntities[i][frame] = e
+                if (e != 0) {
+                    foundFrames = true
+                    val inst = tm.getInstance(e)
+                    if (inst != 0) baseMatrices[e] = tm.getTransform(inst, FloatArray(16))
+                    setNodeVisible(e, frame == selected)
+                }
+            }
+            hasGlassFrames[i] = foundFrames
+            activeGlassFrames[i] = selected
+            val e = loaded.getFirstEntityByName("Glass_$side")
             glassEntities[i] = e
             if (e != 0) {
                 val inst = tm.getInstance(e)
@@ -814,6 +844,16 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
                 val changed = next != cur
                 glassCurrent[i] = next
                 if (!changed && !forceTransforms) continue
+                if (hasGlassFrames[i]) {
+                    val selected = (next * 32f).toInt().coerceIn(0, 32)
+                    if (selected != activeGlassFrames[i]) {
+                        val previous = activeGlassFrames[i]
+                        if (previous in 0 until 32) setNodeVisible(glassFrameEntities[i][previous], false)
+                        if (selected in 0 until 32) setNodeVisible(glassFrameEntities[i][selected], true)
+                        activeGlassFrames[i] = selected
+                    }
+                    continue
+                }
                 val e = glassEntities[i]
                 if (e != 0) {
                     val base = baseMatrices[e]
@@ -1113,7 +1153,8 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
                     (b * PAINT_BRIGHTNESS_GAIN).coerceAtMost(1f),
                     1f
                 )
-            } catch (_: Throwable) {
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed to update paint baseColorFactor", e)
             }
         }
         val blackRoof = CarPaintPalette.isTwoTone(color)
@@ -1540,6 +1581,30 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
         }
     }
 
+    private fun setNodeVisible(entity: Int, visible: Boolean) {
+        if (entity == 0) return
+        val eng = engine ?: return
+        val scn = scene ?: return
+        if (eng.renderableManager.hasComponent(entity)) {
+            if (visible) {
+                if (hiddenSceneEntities.remove(entity)) scn.addEntity(entity)
+            } else {
+                if (hiddenSceneEntities.add(entity)) scn.removeEntity(entity)
+            }
+            return
+        }
+        val base = baseMatrices[entity] ?: return
+        val inst = eng.transformManager.getInstance(entity)
+        if (inst == 0) return
+        if (visible) {
+            eng.transformManager.setTransform(inst, base)
+        } else {
+            val zero = base.copyOf()
+            for (k in 0..11) zero[k] = 0f
+            eng.transformManager.setTransform(inst, zero)
+        }
+    }
+
     fun setActive(on: Boolean) {
         wantActive = on
         syncActive()
@@ -1670,6 +1735,12 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
         baseMatrices.clear()
         partEntities.clear()
         engineBayEntities = IntArray(0)
+        hiddenSceneEntities.clear()
+        for (i in 0 until 4) {
+            glassFrameEntities[i].fill(0)
+            activeGlassFrames[i] = -1
+            hasGlassFrames[i] = false
+        }
         engineBayVisible = true
         deflectorMeshEntities = IntArray(0)
         deflectorMeshVisible = true
