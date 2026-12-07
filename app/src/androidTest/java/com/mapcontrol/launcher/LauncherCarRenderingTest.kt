@@ -76,7 +76,7 @@ class LauncherCarRenderingTest {
 
     @Test fun plateIsEmbeddedOnceAtFullResolutionWithMipFiltering() {
         val context = context()
-        val input = context.assets.open("models/tiggo8_2026_prestige.glb").use { it.readBytes() }
+        val input = context.assets.open("models/tiggo8_3d.glb").use { it.readBytes() }
         val beforeLength = ByteBuffer.wrap(input).order(ByteOrder.LITTLE_ENDIAN).getInt(12)
         val before = JSONObject(String(input, 20, beforeLength, Charsets.UTF_8))
         val plate = LicensePlate.bitmap(context, "34 ABC 123")
