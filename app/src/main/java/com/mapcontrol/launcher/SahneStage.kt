@@ -508,10 +508,11 @@ class SahneStage(private val activity: Activity, private val portraitLayout: Boo
         }
         val live = known || doorOpen
         // Dörtlü kenarı yalnız gerçek kilit sinyalinden: açık kapı hapı "Açık" gösterir ama kilit durumu sayılmaz (kilitliyken
-        // içeriden açılıp kapanan kapı sahte "kilitlendi" parlaması yapmasın).
+        // içeriden açılıp kapanan kapı sahte "kilitlendi" parlaması yapmasın). Demo modunda kapı kapanışı otomatik kilitli
+        // sayıldığı için sahte dörtlü parlaması tetiklenmez.
         if (known) {
             val nowLocked = s!!.icon != R.drawable.ic_mdi_lock_open_variant
-            if (lastLocked == false && nowLocked) car.flashHazard()
+            if (!LauncherDemo.enabled && lastLocked == false && nowLocked) car.flashHazard()
             lastLocked = nowLocked
         }
         lockIcon.setImageResource(if (unlocked) R.drawable.ic_sahne_lock_open else R.drawable.ic_sahne_lock)

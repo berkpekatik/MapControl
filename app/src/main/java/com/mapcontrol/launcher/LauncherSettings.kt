@@ -92,6 +92,13 @@ class LauncherSettings(private val activity: Activity, private val onEditHome: (
     }
 
     private fun LinearLayout.buildPanel(d: Dialog, appearanceOnly: Boolean) {
+        if (CarModel.resolve(activity) == CarModel.TIGGO) {
+            addView(row(R.drawable.ic_mdi_car, R.string.home_screen_model_credits, R.string.home_screen_model_credits_hint) {
+                d.dismiss()
+                VehicleModelCredits.show(activity)
+            }, fullWidth())
+            addView(gap(activity, 12, vertical = true))
+        }
         if (HomeScreenPrefs.supportsLicensePlate(activity)) {
             val hint = LicensePlate.currentNumber(activity).ifEmpty { activity.getString(R.string.home_screen_plate_edit) }
             addView(rowText(R.drawable.ic_mdi_car, activity.getString(R.string.home_screen_plate_title), hint) {

@@ -75,7 +75,9 @@ internal object CarPaintPalette {
         when (color) {
             CarColor.SIYAH -> 0xFF0D0D0D.toInt()
             CarColor.BEYAZ, CarColor.BEYAZ_SIYAH -> 0xFFF5F5F5.toInt()
-            CarColor.GUMUS -> 0xFFBFBFBF.toInt()
+            CarColor.GUMUS -> 0xFFA9ADB1.toInt()
+            CarColor.TEKNOLOJI_GRI -> 0xFF83878C.toInt()
+            CarColor.GOLGE_GRI -> 0xFF4A4E54.toInt()
             else -> color.swatch
         }
     } else if (color == CarColor.BEYAZ_SIYAH) CarColor.BEYAZ.swatch else color.swatch
