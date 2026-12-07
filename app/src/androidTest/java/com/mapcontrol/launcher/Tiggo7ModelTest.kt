@@ -22,6 +22,19 @@ import java.nio.ByteOrder
 class Tiggo7ModelTest {
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
 
+    @Test fun distributedModelRetainsItsSourceLicenseAndCreatorAttribution() {
+        val bytes = context.assets.open("models/tiggo7_2026_prestige.glb").use { it.readBytes() }
+        val source = GlbModelData.read(bytes).document.getJSONObject("asset").getJSONObject("extras")
+        assertTrue(source.getString("author").contains("vinishows-1753d1"))
+        assertTrue(source.getString("license").contains("CC-BY-4.0"))
+        assertEquals("https://sketchfab.com/3d-models/chery-tiggo-7-pro-2026-5257c2750cc84f8b97beeaaf7d5d43ca", source.getString("source"))
+        assertTrue(source.getString("modifications").isNotBlank())
+        val credits = context.assets.open("models/tiggo7_model_attribution.txt").bufferedReader().use { it.readText() }
+        assertTrue(credits.contains(source.getString("source")))
+        assertTrue(credits.contains("https://creativecommons.org/licenses/by/4.0/"))
+        assertTrue(credits.contains("vinishows-1753d1"))
+    }
+
     @Test fun normalVehicleSelectionBuildsTheMatching3dSceneWithoutDemo() {
         val previousOverride = CarModel.demoOverride
         val previousModel = CarModel.active

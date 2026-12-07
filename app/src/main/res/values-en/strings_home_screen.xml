@@ -84,4 +84,6 @@
     <string name="plate_editor_error_province">The first two digits must be a province code from 01 to 81.</string>
     <string name="plate_editor_error_length">Final group: 4–5 digits after 1 letter, 2–4 after 2 letters, or 2–4 after 3 letters.</string>
     <string name="plate_editor_error_format">Example: 01ABC01 or 34 AB 1234. Order: province code, letters, digits. Do not use Turkish letters, Q, W, X or punctuation.</string>
+    <string name="home_screen_model_credits">3D model source and license</string>
+    <string name="home_screen_model_credits_hint">Tiggo 7: vinishows-1753d1 · CC BY 4.0</string>
 </resources>
