@@ -74,8 +74,8 @@
     <string name="plate_editor_reset">Reset</string>
     <string name="plate_editor_save">Save</string>
     <string name="home_screen_tiggo7_3d">Tiggo 7 3D model</string>
-    <string name="home_screen_tiggo7_3d_help_on">Shows the interactive 3D Tiggo 7 model on a showroom platform.</string>
-    <string name="home_screen_tiggo7_3d_help_off">Shows the classic 2D top-down Tiggo 7 model (default).</string>
+    <string name="home_screen_tiggo7_3d_help_on">Shows the interactive 3D Tiggo 7 model on a showroom platform (default).</string>
+    <string name="home_screen_tiggo7_3d_help_off">Shows the classic 2D top-down Tiggo 7 model.</string>
     <string name="home_screen_plate_help">Enter your plate number; the front and rear plates update as soon as you save.</string>
     <string name="home_screen_car_color_model">%1$s colours</string>
     <string name="plate_editor_format_help">You can type without spaces: 01ABC01 → 01 ABC 01; 01ABC1234 → 01 ABC 1234.\nProvince code: 01–81. 1 letter + 4–5 digits, 2 letters + 2–4 digits, or 3 letters + 2–4 digits.</string>

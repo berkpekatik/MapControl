@@ -74,8 +74,8 @@
     <string name="plate_editor_reset">Sıfırla</string>
     <string name="plate_editor_save">Kaydet</string>
     <string name="home_screen_tiggo7_3d">Tiggo 7 3D modeli</string>
-    <string name="home_screen_tiggo7_3d_help_on">Tiggo 7 platform üzerinde etkileşimli 3D model ile gösterilir.</string>
-    <string name="home_screen_tiggo7_3d_help_off">Tiggo 7 klasik 2D üstten görünüm modeliyle gösterilir (varsayılan).</string>
+    <string name="home_screen_tiggo7_3d_help_on">Tiggo 7 platform üzerinde etkileşimli 3D model ile gösterilir (varsayılan).</string>
+    <string name="home_screen_tiggo7_3d_help_off">Tiggo 7 klasik 2D üstten görünüm modeliyle gösterilir.</string>
     <string name="home_screen_plate_help">Plakayı girin; aracın ön ve arka plakaları kaydedince anında güncellenir.</string>
     <string name="home_screen_car_color_model">%1$s renkleri</string>
     <string name="plate_editor_format_help">Boşluksuz yazabilirsiniz: 01ABC01 → 01 ABC 01; 01ABC1234 → 01 ABC 1234.\nİl kodu 01–81. 1 harf + 4–5 rakam, 2 harf + 2–4 rakam veya 3 harf + 2–4 rakam.</string>
