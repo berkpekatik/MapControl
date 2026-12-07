@@ -49,16 +49,20 @@ import kotlin.math.tan
  * üstünde durur; farlar açıkken huzme ([NODE_BEAM]) görünür.
  *
  * Çizim yalnızca bir şey değişirken yapılır: sürükleme, bagaj / tavan hareketi, lamba geçişi, sinyal ve geri dönüş. Durunca
- * kare istenmez, GPU boşta kalır. Filament motoru görünüm pencereye bağlanınca kurulur, ayrılınca tamamen bırakılır.
+ * kare istenmez, GPU boşta kalır; çizim [CarFramePacer] ile en çok 30 FPS. Filament motoru görünüm pencereye bağlanınca
+ * kurulur, ayrılınca tamamen bırakılır. Model dosyası arka planda okunur ([prepare]), dokular kare kare yüklenir; araç
+ * sahneye ancak hazır olunca eklenir (ana iş parçacığı model yüklerken bloklanmaz).
  *
  * Koordinatlar (glTF): burun +Z, yukarı +Y, aracın solu +X. Varsayılan bakış ("Dikey" araç tercihinden bağımsız) sol ön çapraz:
- * burun solda, sol yan görünür, hafif yukarıdan. Sürükleyince araç döner; bırakınca [RETURN_DELAY_MS] sonra varsayılan bakışa yumuşakça döner.
+ * burun solda, sol yan görünür, hafif yukarıdan. Bakış yalnız kullanıcı sürükleyince değişir (Tiggo sahnesiyle aynı):
+ * kapı / cam / tavan açılması kamerayı çevirmez.
  */
 internal class Car3DLayer(context: Context, private val assetPath: String) : TextureView(context) {
 
     // --- Durum (motor yokken de tutulur; motor kurulunca uygulanır) ---
     private var paint: CarColor = CarColor.GRAFIT
     private var lights = CarLights.OFF
+    private var lampState = CarLampPolicy.resolve(ThemeMode.DAY, false, CarLights.OFF)
     private var turnL = 0f
     private var turnR = 0f
     private var trunk = 0f
@@ -80,18 +84,6 @@ internal class Car3DLayer(context: Context, private val assetPath: String) : Tex
     // --- Bakış (derece): varsayılan bakışa ([DEFAULT_YAW], [DEFAULT_PITCH]) göre sürüklemeyle eklenen sapma ---
     private var yaw = 0f
     private var pitch = 0f
-    // Kapı / cam / bagaj / tavan / lastik değişince kamera ilgili yere döner; elle çevirince
-    // yeni bir değişikliğe kadar kullanıcının bıraktığı açıda kalır.
-    private val focus = CarCameraFocus()
-    private var focusing = false
-    private var targetYaw = 0f
-    private var targetPitch = 0f
-    private var held = false
-    private var focusDoors = 0
-    private var focusWindows = 0
-    private var focusHood = false
-    private var focusTrunk = false
-    private var focusRoof = false
 
     // --- Dokunuş ---
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
@@ -156,6 +148,7 @@ internal class Car3DLayer(context: Context, private val assetPath: String) : Tex
     private fun plateStore() = context.applicationContext.getSharedPreferences(CarColorPrefs.PREFS_NAME, android.content.Context.MODE_PRIVATE)
     private fun beamStore() = context.applicationContext.getSharedPreferences("launcher_settings", android.content.Context.MODE_PRIVATE)
     private val lampMats = Array<List<MaterialInstance>>(LAMP_KEYS.size) { emptyList() }
+    private val emissiveCache = CarMaterialColorCache()
 
     private val trunkEase = PathInterpolator(0.4f, 0f, 0.2f, 1f)
     private var trunkFrom = 0f
@@ -192,7 +185,15 @@ internal class Car3DLayer(context: Context, private val assetPath: String) : Tex
     }
 
     private var frameQueued = false
-    private val frameCallback = Choreographer.FrameCallback { t -> frameQueued = false; doFrame(t) }
+    /** Arka plan yüklemesi bu görünüm bağlıyken başlatıldıysa geçerli; ayrılınca artar. */
+    private var loadToken = 0
+    private var resourcesLoading = false
+    private val framePacer = CarFramePacer()
+    private val frameCallback = Choreographer.FrameCallback { t ->
+        frameQueued = false
+        // 60/120 Hz ekranda ara yenilemeler atlanır: sahne en çok 30 FPS çizilir (Tiggo sahnesiyle aynı).
+        if (framePacer.shouldRender(t)) doFrame(t) else requestFrame()
+    }
 
     init {
         isOpaque = false
@@ -209,8 +210,6 @@ internal class Car3DLayer(context: Context, private val assetPath: String) : Tex
 
     fun setTrunk(open: Boolean, animate: Boolean) {
         val t = if (open) 1f else 0f
-        focusTrunk = open
-        updateFocus()
         if (t == trunkTarget && (animate || trunk == t)) return
         trunkTarget = t
         if (!animate) trunk = t else { trunkFrom = trunk; trunkStart = 0L }
@@ -218,8 +217,6 @@ internal class Car3DLayer(context: Context, private val assetPath: String) : Tex
     }
 
     fun setHood(open: Boolean, animate: Boolean) {
-        focusHood = open
-        updateFocus()
         if (hood.set(open, animate)) requestFrame()
     }
 
@@ -228,7 +225,6 @@ internal class Car3DLayer(context: Context, private val assetPath: String) : Tex
         if (wheel == tireAlert) return
         tireAlert = wheel
         tireStart = if (wheel != null && animate) 0L else -1L
-        updateFocus()
         requestFrame()
     }
 
@@ -236,8 +232,6 @@ internal class Car3DLayer(context: Context, private val assetPath: String) : Tex
     fun setDoors(open: BooleanArray, animate: Boolean) {
         var changed = false
         for (i in doors.indices) changed = doors[i].set(open[i], animate) or changed
-        focusDoors = open.indices.fold(0) { m, i -> if (open[i]) m or (1 shl i) else m }
-        updateFocus()
         if (changed) requestFrame()
     }
 
@@ -245,8 +239,6 @@ internal class Car3DLayer(context: Context, private val assetPath: String) : Tex
     fun setWindows(open: BooleanArray, animate: Boolean) {
         var changed = false
         for (i in windows.indices) changed = windows[i].set(open[i], animate) or changed
-        focusWindows = open.indices.fold(0) { m, i -> if (open[i]) m or (1 shl i) else m }
-        updateFocus()
         if (changed) requestFrame()
     }
 
@@ -256,20 +248,6 @@ internal class Car3DLayer(context: Context, private val assetPath: String) : Tex
         shade = shadeOpen
         glass = glassOpen
         tilt = vent
-        focusRoof = vent || glassOpen > 0.05f
-        updateFocus()
-        requestFrame()
-    }
-
-    /** [CarCameraPolicy] açısı burundan sağa doğru artar; bu modelde burun +Z, sağ -X olduğu için sapma ters işaretlidir. */
-    private fun updateFocus() {
-        val pose = focus.update(CarCameraPolicy.State(
-            doorMask = focusDoors, windowMask = focusWindows, hood = focusHood, trunk = focusTrunk,
-            roof = focusRoof, tires = setOfNotNull(tireAlert))) ?: return
-        targetYaw = -pose.yaw - DEFAULT_YAW
-        targetPitch = pose.pitch - DEFAULT_PITCH
-        if (engine == null) { yaw = targetYaw; pitch = targetPitch; return }
-        focusing = true
         requestFrame()
     }
 
@@ -286,9 +264,8 @@ internal class Car3DLayer(context: Context, private val assetPath: String) : Tex
         return face.target to (CarTapProjection.outline(c, face) ?: return null)
     }
 
-    /** Balon açıkken kamera odak değiştirmesin (vurgu camın üstünde kalsın); kapanınca bekleyen odak uygulanır. */
+    /** Balon açılıp kapanırken çağrılır. Kamera kendiliğinden dönmediği için vurgu zaten camın üstünde kalır; kapanınca yeniden çizilir. */
     fun holdView(on: Boolean) {
-        held = on
         if (!on) requestFrame()
     }
 
@@ -328,8 +305,11 @@ internal class Car3DLayer(context: Context, private val assetPath: String) : Tex
 
     fun setLights(l: CarLights, animate: Boolean) {
         lights = l
-        lampTarget[LAMP_HEAD] = if (l.head) 1f else 0f
-        lampTarget[LAMP_TAIL] = if (l.brake) 1f else if (l.head) TAIL_POSITION else 0f
+        // Tiggo sahnesiyle aynı politika: tema gece ise far ve park lambası araç verisi olmadan da yanar, fren pedalı izler.
+        val lamps = CarLampPolicy.resolve(ThemeMode.read(context), LauncherTheme.night, l)
+        lampState = lamps
+        lampTarget[LAMP_HEAD] = if (lamps.headlights) 1f else 0f
+        lampTarget[LAMP_TAIL] = if (lamps.brake) 1f else if (lamps.tail) TAIL_POSITION else 0f
         if (!animate) lampTarget.copyInto(lampNow)
         requestFrame()
     }
@@ -364,8 +344,6 @@ internal class Car3DLayer(context: Context, private val assetPath: String) : Tex
                 if (dragging) {
                     yaw = (yaw - (e.rawX - lastX) * DRAG_YAW_PER_PX) % 360f
                     pitch = (DEFAULT_PITCH + pitch + (e.rawY - lastY) * DRAG_PITCH_PER_PX).coerceIn(MIN_PITCH, MAX_PITCH) - DEFAULT_PITCH
-                    focus.orbit()
-                    focusing = false
                     lastX = e.rawX; lastY = e.rawY
                     requestFrame()
                 }
@@ -389,18 +367,35 @@ internal class Car3DLayer(context: Context, private val assetPath: String) : Tex
         beamStore().registerOnSharedPreferenceChangeListener(beamListener)
         showBeam = HomeScreenPrefs.headlightBeam(context)
         if (failed) return
-        try {
-            setUp()
-        } catch (t: Throwable) {
-            LLog.i("Car3D", "3D araç kurulamadı, 2D çizime dönülüyor: $t")
-            tearDown()
-            failed = true
-            visibility = GONE
-            onFailed?.invoke()
+        val token = ++loadToken
+        // Dosya okuma ve dokunma hattı ayrıştırma ana iş parçacığını bekletmesin.
+        LOAD_IO.runSafely {
+            val prepared = runCatching { prepare(context, assetPath) }
+            post {
+                if (token != loadToken || !isAttachedToWindow) return@post
+                prepared.fold({ start(it) }, { fail(it) })
+            }
         }
     }
 
+    private fun start(p: Prepared) {
+        try {
+            setUp(p)
+        } catch (t: Throwable) {
+            fail(t)
+        }
+    }
+
+    private fun fail(t: Throwable) {
+        LLog.i("Car3D", "3D araç kurulamadı, 2D çizime dönülüyor: $t")
+        tearDown()
+        failed = true
+        visibility = GONE
+        onFailed?.invoke()
+    }
+
     override fun onDetachedFromWindow() {
+        loadToken++ // arka plandaki yükleme sonucu artık kurulmaz
         Choreographer.getInstance().removeFrameCallback(frameCallback)
         frameQueued = false
         plateStore().unregisterOnSharedPreferenceChangeListener(plateListener)
@@ -409,7 +404,7 @@ internal class Car3DLayer(context: Context, private val assetPath: String) : Tex
         super.onDetachedFromWindow()
     }
 
-    private fun setUp() {
+    private fun setUp(p: Prepared) {
         ensureNative()
         // Yalnız değişince çizildiği için gölgelendiriciler eşzamanlı derlenir: koşut derlemede hazır olmayan parça atlanır
         // ve yeni bir olay gelmezse araç ekranda hiç belirmez.
@@ -427,7 +422,7 @@ internal class Car3DLayer(context: Context, private val assetPath: String) : Tex
             camera = cam
             blendMode = View.BlendMode.TRANSLUCENT
             antiAliasing = View.AntiAliasing.NONE
-            multiSampleAntiAliasingOptions = multiSampleAntiAliasingOptions.apply { enabled = true; sampleCount = 4 }
+            multiSampleAntiAliasingOptions = multiSampleAntiAliasingOptions.apply { enabled = true; sampleCount = 2 } // Tiggo sahnesiyle aynı
             bloomOptions = bloomOptions.apply { enabled = true; strength = 0.095f; resolution = 360; threshold = true; highlight = 100f }
             ambientOcclusionOptions = ambientOcclusionOptions.apply { enabled = false }
             dynamicResolutionOptions = dynamicResolutionOptions.apply { enabled = false }
@@ -452,8 +447,8 @@ internal class Car3DLayer(context: Context, private val assetPath: String) : Tex
         sc.indirectLight = ibl
 
         // Model
-        val bytes = context.assets.open(assetPath).use { it.readBytes() }
-        tapOutlines = CarTapProjection.tapOutlines(bytes)
+        val bytes = p.bytes
+        tapOutlines = p.outlines
         val buf = ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.nativeOrder()).put(bytes)
         buf.flip()
         val prov = UbershaderProvider(e)
@@ -464,12 +459,10 @@ internal class Car3DLayer(context: Context, private val assetPath: String) : Tex
         resLoader = rl
         val a = ld.createAsset(buf) ?: error("glb okunamadı")
         asset = a
-        rl.loadResources(a)
-        a.releaseSourceData()
-        // Yükleme bitti: çözülmüş doku / tampon önbelleği bırakılır.
-        rl.destroy()
-        resLoader = null
-        sc.addEntities(a.entities)
+        // Dokular Filament iş parçacıklarında çözülür; kare döngüsü [finishLoad] ile bitirir. Araç sahneye ancak
+        // yükleme bitince eklenir (yarı dokulu araç görünmez).
+        check(rl.asyncBeginLoad(a)) { "glb kaynakları yüklenemedi" }
+        resourcesLoading = true
         fitBounds(e, a)
 
         hoodNode = a.getFirstEntityByName(NODE_HOOD)
@@ -531,9 +524,13 @@ internal class Car3DLayer(context: Context, private val assetPath: String) : Tex
         val e = engine ?: return
         uiHelper?.detach()
         uiHelper = null
+        if (resourcesLoading) resLoader?.asyncCancelLoad()
+        resourcesLoading = false
         asset?.let { a -> scene?.removeEntities(a.entities); loader?.destroyAsset(a) }
         asset = null
         resLoader?.destroy(); resLoader = null
+        emissiveCache.clear()
+        framePacer.reset()
         loader?.destroy(); loader = null
         provider?.let { it.destroyMaterials(); it.destroy() }; provider = null
         ibl?.let { e.destroyIndirectLight(it) }; ibl = null
@@ -567,8 +564,23 @@ internal class Car3DLayer(context: Context, private val assetPath: String) : Tex
         Choreographer.getInstance().postFrameCallback(frameCallback)
     }
 
+    /** Asenkron doku yüklemesini ilerletir; bitince kaynak verisi bırakılır ve araç sahneye eklenir. */
+    private fun finishLoad(): Boolean {
+        val rl = resLoader ?: return true
+        val a = asset ?: return true
+        rl.asyncUpdateLoad()
+        if (rl.asyncGetLoadProgress() < 1f) return false
+        a.releaseSourceData()
+        rl.destroy()
+        resLoader = null
+        resourcesLoading = false
+        scene?.addEntities(a.entities)
+        return true
+    }
+
     private fun doFrame(nanos: Long) {
         val e = engine ?: return
+        if (resourcesLoading && !finishLoad()) { requestFrame(); return }
         val dt = if (lastFrameNs == 0L) 0.016f else ((nanos - lastFrameNs) / 1e9f).coerceIn(0f, 0.1f)
         lastFrameNs = nanos
         var more = false
@@ -594,18 +606,6 @@ internal class Car3DLayer(context: Context, private val assetPath: String) : Tex
             } else lampNow[i] = lampTarget[i]
         }
 
-        if (focusing && !dragging && !held) {
-            val d = ((targetYaw - yaw + 540f) % 360f) - 180f
-            val dp = targetPitch - pitch
-            if (abs(d) > 0.08f || abs(dp) > 0.05f) {
-                val k = (dt * FOCUS_SPEED).coerceIn(0f, 1f)
-                yaw += d * k
-                pitch += dp * k
-                more = true
-            } else {
-                yaw = targetYaw; pitch = targetPitch; focusing = false
-            }
-        }
 
         applyPose(e)
         applyLamps()
@@ -709,7 +709,7 @@ internal class Car3DLayer(context: Context, private val assetPath: String) : Tex
         emitSide(LAMP_MIRROR_R, turnR, 0f)
         val tail = lampNow[LAMP_TAIL]
         emit(LAMP_TAIL, RED, tail * TAIL_LEVEL)
-        emit(LAMP_HMSL, RED, if (lights.brake) lampNow[LAMP_TAIL] * TAIL_LEVEL else 0f)
+        emit(LAMP_HMSL, RED, if (lampState.brake) lampNow[LAMP_TAIL] * TAIL_LEVEL else 0f)
         // Yan stoplar sinyalde kehribar
         emitSide(LAMP_TAIL_L, turnL, 0f, base = RED, baseLevel = tail * TAIL_LEVEL)
         emitSide(LAMP_TAIL_R, turnR, 0f, base = RED, baseLevel = tail * TAIL_LEVEL)
@@ -720,9 +720,14 @@ internal class Car3DLayer(context: Context, private val assetPath: String) : Tex
     }
 
     private fun emit(i: Int, c: FloatArray, level: Float) {
-        for (m in lampMats[i]) {
-            m.setParameter("emissiveFactor", c[0] * level, c[1] * level, c[2] * level)
-        }
+        for (m in lampMats[i]) setEmissive(m, c[0] * level, c[1] * level, c[2] * level)
+    }
+
+    /** Her karede çağrılır: değer değişmediyse JNI çağrısı yapılmaz ([CarMaterialColorCache]). */
+    private fun setEmissive(m: MaterialInstance, r: Float, g: Float, b: Float) {
+        if (emissiveCache.matches(m, r, g, b)) return
+        m.setParameter("emissiveFactor", r, g, b)
+        emissiveCache.remember(m, r, g, b)
     }
 
     /** Huzme far düzeyiyle belirir; sönükken çizimden çıkar. */
@@ -756,7 +761,7 @@ internal class Car3DLayer(context: Context, private val assetPath: String) : Tex
     private fun applyTires() {
         for (i in tireMats.indices) {
             val l = if (i == tireAlert) tireLevel * TIRE_LEVEL else 0f
-            for (m in tireMats[i]) m.setParameter("emissiveFactor", AMBER[0] * l, AMBER[1] * l, AMBER[2] * l)
+            for (m in tireMats[i]) setEmissive(m, AMBER[0] * l, AMBER[1] * l, AMBER[2] * l)
         }
     }
 
@@ -923,7 +928,6 @@ internal class Car3DLayer(context: Context, private val assetPath: String) : Tex
         private const val MAX_PITCH = 55f
         private const val DRAG_YAW_PER_PX = 0.35f
         private const val DRAG_PITCH_PER_PX = 0.25f
-        private const val FOCUS_SPEED = 2.6f
         private const val FOV_DEG = 28.0
         /** 3D görüntü [CarStageView] kutusunun dışına bu oranda taşar (kutunun kısa kenarına göre, iki yandan); dokunuş kutuda kalır. */
         const val OVERFLOW = 0.45f
@@ -955,6 +959,18 @@ internal class Car3DLayer(context: Context, private val assetPath: String) : Tex
         }
 
         @Volatile private var nativeReady = false
+
+        /** Arka planda okunan model: ham glb ve camların dokunma hattı. */
+        private class Prepared(val bytes: ByteArray, val outlines: Map<String, List<FloatArray>>)
+
+        /** Dokunma hattı modele bağlı, bir kez ayrıştırılır; glb baytları bellekte tutulmaz (kurulumda yeniden okunur). */
+        private val OUTLINES = java.util.concurrent.ConcurrentHashMap<String, Map<String, List<FloatArray>>>()
+        private val LOAD_IO = LauncherIo.serial()
+
+        private fun prepare(context: Context, path: String): Prepared {
+            val bytes = context.assets.open(path).use { it.readBytes() }
+            return Prepared(bytes, OUTLINES.getOrPut(path) { CarTapProjection.tapOutlines(bytes) })
+        }
 
         private fun ensureNative() {
             if (nativeReady) return
