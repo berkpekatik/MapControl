@@ -507,6 +507,8 @@ internal object LauncherDemo {
     /** Demo hava yönü ve devridaim (HVAC 6 / 8 yerine): Tiggo 8 alt çubuk düğmeleri araç yerine bunları değiştirir. */
     @Volatile var airFlow: AirFlow = AirFlow(face = false, foot = true, window = false)
     @Volatile var recirc: Boolean = false
+    /** Demo SYNC (HVAC 3 yerine). */
+    @Volatile var sync: Boolean = false
     val DRIVER_VENT_LEVEL get() = seatLevel(vent = true, driver = true)
     val PASSENGER_VENT_LEVEL get() = seatLevel(vent = true, driver = false)
 

@@ -127,6 +127,9 @@ internal object WidgetWritePolicy {
             listOf(sig("hvac6_air_flow", HV, HvacID.ID_AC_MODE_ADJUST), PANEL_ACTIVE), verified = ClimateWriter.AIR_WRITE_VERIFIED),
         Entry("ClimateRecirc", HV, HvacID.ID_AC_CIRCULATION_MODE, setOf(ClimateMath.RECIRC_ON, ClimateMath.RECIRC_OFF),
             listOf(sig("hvac8_recirc", HV, HvacID.ID_AC_CIRCULATION_MODE), PANEL_ACTIVE), verified = ClimateWriter.AIR_WRITE_VERIFIED),
+        // SYNC (HVAC 3): 1 aç / 2 kapat, okuma 0 = açık (Tiggo 7 / Jaecoo OEM SVHvac). Araçta denenmedi; hava düğmeleriyle aynı kapı.
+        Entry("ClimateSync", HV, HvacID.ID_AC_DUAL_MODE, setOf(ClimateMath.SYNC_ON, ClimateMath.SYNC_OFF),
+            listOf(sig("hvac3_sync", HV, HvacID.ID_AC_DUAL_MODE), PANEL_ACTIVE), verified = ClimateWriter.AIR_WRITE_VERIFIED),
         // Bagaj: yalnızca CarSetting 92, 1 aç / 2 kapat (OEM ayarlar / hızlı ayarlarla aynı). Araçta doğrulandı: 1 sonrası
         // kapak açıklığı (RO 98) arttı, 2 sonrası azaldı. Yalnızca park halinde.
         Entry("Trunk", CS, CarSettingID.ID_CAR_REAR_DOOR_CONTROL, setOf(TrunkMath.CMD_OPEN, TrunkMath.CMD_CLOSE), TRUNK_READ,

@@ -178,6 +178,18 @@ internal object ClimateMath {
 
     /** HVAC 8 okuması: 0 devridaim açık, başka değer dış hava (OEM `getCirculationState`: `== 0`); okunamadıysa null. */
     fun recircOn(raw: Int?): Boolean? = raw?.let { it == 0 }
+
+    /**
+     * SYNC (HVAC 3, `ID_AC_DUAL_MODE`): yolcu sıcaklığı sürücüyü izler. Yazma 1 aç / 2 kapat; okuma 0 = açık. Tiggo 7 ve Jaecoo
+     * OEM klima uygulamasıyla aynı (SVHvac: SYNC düğmesi `d(3) == 1` ise 1, değilse 2 yazar; `x0(i)`/`i(i)`: `i == 0` seçili).
+     */
+    const val SYNC_ON = 1
+    const val SYNC_OFF = 2
+
+    fun syncValue(on: Boolean): Int = if (on) SYNC_ON else SYNC_OFF
+
+    /** HVAC 3 okuması: 0 SYNC açık, başka değer kapalı (çift bölge); okunamadıysa null. */
+    fun syncOn(raw: Int?): Boolean? = raw?.let { it == 0 }
 }
 
 /** Hava yönü: yüz, ayak ve ön cam menfezleri (birlikte seçilebilir; bkz. [ClimateMath.airFlowFromRead]). */
@@ -312,6 +324,12 @@ internal object ClimateWriter {
     fun setRecirc(on: Boolean): Boolean {
         if (!airEnabled()) return false
         return send(HvacID.ID_AC_CIRCULATION_MODE, ClimateMath.recircValue(on))
+    }
+
+    /** SYNC'i açar ya da kapatır: HVAC 3 ← 1/2 (OEM SYNC düğmesi). Hava düğmeleriyle aynı kapı ([airEnabled]). */
+    fun setSync(on: Boolean): Boolean {
+        if (!airEnabled()) return false
+        return send(HvacID.ID_AC_DUAL_MODE, ClimateMath.syncValue(on))
     }
 
     /**
