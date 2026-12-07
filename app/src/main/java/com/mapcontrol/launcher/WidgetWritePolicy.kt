@@ -28,6 +28,7 @@ internal object WidgetWritePolicy {
     private const val HV = VDEventCarInfo.MODULE_HVAC
     private const val RO = VDEventCarInfo.MODULE_READONLY_INFO
     private const val NE = VDEventCarInfo.MODULE_NEW_ENERGY
+    private const val VR = VDEventCarInfo.MODULE_VR
 
     /** Beyaz liste girdisi: widget adı, modül, kimlik, izinli değerler ve yazmadan sonra 3 sn izlenecek sinyaller. */
     class Entry(
@@ -152,6 +153,16 @@ internal object WidgetWritePolicy {
         // Koltuğu fiziksel olarak hareket ettirir: yalnız park halinde (hız 0, vites P; OEM P ya da N ister).
         Entry("SeatMemory", CS, SeatMemoryLogic.ID_SELECT, SeatMemoryLogic.SLOTS.toSet(),
             listOf(sig("cs52_seat_memory", CS, SeatMemoryLogic.ID_SELECT)), verified = SEAT_MEMORY_WRITE_VERIFIED, parkOnly = true),
+        // Cam, tavan ve perde (3D araçtaki düğme balonu, [GlassMenu]): aracın sesli komut uygulamasının gönderdiği tek yazma
+        // (VR 120 / 122 / 123 / 124). Koşullar [GlassLogic]'te; bu uygulamadan araçta henüz gözlenmedi.
+        Entry("Window", VR, GlassLogic.VR_WINDOW, (1..15).toSet(),
+            (CarSettingID.ID_CAR_FL_WINDOW..CarSettingID.ID_CAR_FL_WINDOW + 3).map { sig("cs${it}_window", CS, it) }, verified = true),
+        Entry("SunShade", VR, GlassLogic.VR_SHADE, setOf(1, 2),
+            listOf(sig("cs10_sunshade", CS, 10)), verified = true),
+        Entry("RoofPosition", VR, GlassLogic.VR_ROOF_POSITION, setOf(1, GlassLogic.ROOF_HALF_VALUE, 11, 12),
+            listOf(sig("cs6_roof_position", CS, 6)), verified = true),
+        Entry("RoofSimple", VR, GlassLogic.VR_ROOF_SIMPLE, setOf(1, 2, 3),
+            listOf(sig("cs5_roof", CS, 5)), verified = true),
     )
 
     private fun seat(widget: String, id: Int) =

@@ -120,9 +120,11 @@ enum class CarModel(
     @DrawableRes val roofOpen: Int,
     @DrawableRes val roofHole: Int,
     val geometry: CarGeometry,
+    /** Ana ekrandaki 3D araç modeli (assets yolu; [Car3DLayer]); null = bu model yalnız 2D. */
+    val scene3d: String? = null,
 ) {
     TIGGO("tiggo", "car_", R.drawable.car_roof_shade_closed, R.drawable.car_roof_shade_open, R.drawable.car_roof_open_hole, TIGGO_GEOMETRY),
-    JAECOO7("jaecoo7", "car_j7_", R.drawable.car_j7_roof_shade_closed, R.drawable.car_j7_roof_shade_open, R.drawable.car_j7_roof_open_hole, JAECOO7_GEOMETRY),
+    JAECOO7("jaecoo7", "car_j7_", R.drawable.car_j7_roof_shade_closed, R.drawable.car_j7_roof_shade_open, R.drawable.car_j7_roof_open_hole, JAECOO7_GEOMETRY, "car3d/jaecoo7.glb"),
     TIGGO8("tiggo8", "car_t8_", R.drawable.car_t8_roof_shade_closed, R.drawable.car_t8_roof_shade_open, R.drawable.car_t8_roof_open_hole, TIGGO8_GEOMETRY);
 
     companion object {

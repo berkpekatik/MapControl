@@ -206,7 +206,8 @@ internal data class ExtraData(
 /**
  * Salt-okur sinyalleri yalnızca dinleyen bir widget varken okur (ana ekran gizlenince durur). Tek okuyucu: tüm yeni
  * kutucuklar ve araç kartı aynı turu paylaşır. Animasyon döngüsü yok. Hızlı katman 4 sn'de bir (kapılar, bagaj, kaput,
- * hız limiti, el freni); yavaş katman 20 sn'de bir (camlar, yakıt kapağı, kablosuz şarj, sürüş süresi, akü, SOC).
+ * hız limiti, el freni); yavaş katman 20 sn'de bir (yakıt kapağı, kablosuz şarj, sürüş süresi, akü, SOC). Camlar
+ * 1 sn'de bir okunur: 3D araç camı gerçeğiyle birlikte hareket etsin.
  */
 internal object ExtraSource {
 
@@ -216,11 +217,17 @@ internal object ExtraSource {
 
     const val POLL_MS = 4_000L
     const val SLOW_MS = 20_000L
-    private const val T_FAST = 1
-    private const val T_SLOW = 2
+    const val WINDOW_POLL_MS = 1_000L
+    private const val T_WINDOW = 1
+    private const val T_FAST = 2
+    private const val T_SLOW = 4
     private val RO = VDEventCarInfo.MODULE_READONLY_INFO
     private val CS = VDEventCarInfo.MODULE_CAR_SETTING
-    private val tiers = PollTiers(longArrayOf(POLL_MS, SLOW_MS))
+    private val tiers = PollTiers(longArrayOf(WINDOW_POLL_MS, POLL_MS, SLOW_MS))
+    /** Camların son okunan hali ve gönderilen komutun beklenen sonucu ([WindowExpectation]). */
+    private var windowParts: Map<BodyPart, Boolean> = emptyMap()
+    private val expectation = WindowExpectation()
+    private var lastInitAt: Long? = null
     /** Yavaş katmanın son okuduğu gövde parçaları (camlar, yakıt kapağı); hızlı turlarda korunur. */
     private var slowParts: Map<BodyPart, Boolean> = emptyMap()
     /** Hızlı katmanın son okuduğu gövde parçaları (kapılar, bagaj, kaput). */
@@ -243,7 +250,7 @@ internal object ExtraSource {
         synchronized(this) {
             if (task == null) {
                 tiers.reset()
-                task = io.scheduleWithFixedDelay({ poll() }, 0, POLL_MS, TimeUnit.MILLISECONDS)
+                task = io.scheduleWithFixedDelay({ poll() }, 0, WINDOW_POLL_MS, TimeUnit.MILLISECONDS)
             }
         }
     }
@@ -255,6 +262,16 @@ internal object ExtraSource {
                 task?.cancel(false)
                 task = null
             }
+        }
+    }
+
+    /** Cam komutu gönderildi: araç hedefe varana kadar (en çok [WindowExpectation.HOLD_MS]) gösterim hedefe geçer. */
+    fun expectWindows(targets: Map<BodyPart, Boolean>) {
+        if (targets.isEmpty()) return
+        io.execute {
+            expectation.expect(targets, SystemClock.elapsedRealtime())
+            tiers.reset() // sıradaki turu beklemeden göster
+            poll()
         }
     }
 
@@ -273,9 +290,15 @@ internal object ExtraSource {
     private fun readDue(): ExtraData? {
         val proxy = CarInfoProxy.getInstance()
         if (!proxy.isServiceConnnected) {
-            appContext?.let { proxy.init(it) }
+            val t = SystemClock.elapsedRealtime()
+            // Tur 1 sn'ye indi; yeniden bağlanma denemesi eski sıklıkta kalır.
+            if (lastInitAt.let { it == null || t - it >= POLL_MS }) {
+                lastInitAt = t
+                appContext?.let { proxy.init(it) }
+            }
             tiers.reset()
-            slowParts = emptyMap(); fastParts = emptyMap()
+            slowParts = emptyMap(); fastParts = emptyMap(); windowParts = emptyMap()
+            expectation.clear()
             return ExtraData()
         }
         val prev = last
@@ -286,13 +309,18 @@ internal object ExtraSource {
         fun ro(id: Int) = CarSignals.readInt(RO, id)
         fun cs(id: Int) = CarSignals.readInt(CS, id)
         var d = prev.copy(connected = true)
-        if (mask and T_SLOW != 0) {
-            slowParts = buildMap {
+        if (mask and T_WINDOW != 0) {
+            windowParts = buildMap {
                 fun set(part: BodyPart, open: Boolean?) { if (open != null) this[part] = open }
                 set(BodyPart.WINDOW_LF, ReadOnlyDecode.windowOpen(cs(CarSettingID.ID_CAR_FL_WINDOW)))
                 set(BodyPart.WINDOW_RF, ReadOnlyDecode.windowOpen(cs(CarSettingID.ID_CAR_FR_WINDOW)))
                 set(BodyPart.WINDOW_LR, ReadOnlyDecode.windowOpen(cs(CarSettingID.ID_CAR_RL_WINDOW)))
                 set(BodyPart.WINDOW_RR, ReadOnlyDecode.windowOpen(cs(CarSettingID.ID_CAR_RR_WINDOW)))
+            }
+        }
+        if (mask and T_SLOW != 0) {
+            slowParts = buildMap {
+                fun set(part: BodyPart, open: Boolean?) { if (open != null) this[part] = open }
                 set(BodyPart.FUEL_CAP, ReadOnlyDecode.fuelCapOpen(cs(CarSettingID.ID_FUEL_FILLER_CAP)))
             }
             d = d.copy(
@@ -325,7 +353,8 @@ internal object ExtraSource {
         }
         // Parçalar BodyPart sırasıyla birleşir (sıralı harita); yavaş parçalar son okunandan gelir.
         val merged = LinkedHashMap<BodyPart, Boolean>()
-        BodyPart.values().forEach { part -> (fastParts[part] ?: slowParts[part])?.let { merged[part] = it } }
+        val windows = expectation.apply(windowParts, now)
+        BodyPart.values().forEach { part -> (fastParts[part] ?: windows[part] ?: slowParts[part])?.let { merged[part] = it } }
         return d.copy(parts = merged)
     }
 }

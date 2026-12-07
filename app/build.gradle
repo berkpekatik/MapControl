@@ -100,6 +100,11 @@ android {
         jvmTarget = '1.8'
     }
 
+    androidResources {
+        // 3D araç modeli olduğu gibi okunur (zaten sıkıştırılmış ikili)
+        noCompress 'glb'
+    }
+
     packaging {
         jniLibs {
             pickFirsts += ['**/libc++_shared.so']
