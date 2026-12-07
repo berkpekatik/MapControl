@@ -22,6 +22,107 @@ import java.nio.ByteOrder
 class Tiggo7ModelTest {
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
 
+    @Test fun repeatedOpeningsDoNotWakeTheSceneButNonAnimatedUpdatesStillSnap() {
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            val view = Car3DStageView(ContextThemeWrapper(context, R.style.Theme_MapControl))
+            try {
+                val pacer = Car3DStageView::class.java.getDeclaredField("framePacer").apply { isAccessible = true }
+                    .get(view) as CarFramePacer
+                fun drain() { while (pacer.pendingFrames > 0) pacer.onFrameResult(rendered = true) }
+                drain()
+                view.setOpen(emptySet(), true)
+                assertEquals("The first state must still be synchronized", 4, pacer.pendingFrames)
+                drain()
+                view.setOpen(emptySet(), true)
+                assertEquals(0, pacer.pendingFrames)
+
+                view.setOpen(setOf(CarPart.DOOR_FL), false)
+                drain()
+                view.setOpen(emptySet(), true)
+                val current = Car3DStageView::class.java.getDeclaredField("partCurrent").apply { isAccessible = true }
+                    .get(view) as FloatArray
+                assertEquals(1f, current[CarPart.DOOR_FL.ordinal], 0f)
+                drain()
+                view.setOpen(emptySet(), true)
+                assertEquals(0, pacer.pendingFrames)
+                view.setOpen(emptySet(), false)
+                assertEquals(4, pacer.pendingFrames)
+                assertEquals("An explicit snap must not leave a door mid-animation", 0f, current[CarPart.DOOR_FL.ordinal], 0f)
+            } finally { view.destroy() }
+        }
+    }
+
+    @Test fun repeatedRoofStatesSleepButTimingCorrectionsAndSnapsStillApply() {
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            val view = Car3DStageView(ContextThemeWrapper(context, R.style.Theme_MapControl))
+            try {
+                val pacer = Car3DStageView::class.java.getDeclaredField("framePacer").apply { isAccessible = true }
+                    .get(view) as CarFramePacer
+                fun drain() { while (pacer.pendingFrames > 0) pacer.onFrameResult(rendered = true) }
+                drain()
+                view.setRoof(null, true)
+                assertEquals(6, pacer.pendingFrames)
+                drain()
+                view.setRoof(null, true)
+                assertEquals(0, pacer.pendingFrames)
+
+                val roof = RoofState(shade = 1f, shadeMs = 1000L, glass = 0.4f, glassDir = 1)
+                view.setRoof(roof, true)
+                drain()
+                view.setRoof(roof.copy(), true)
+                assertEquals(0, pacer.pendingFrames)
+                val correction = roof.copy(shadeMs = 900L)
+                view.setRoof(correction, true)
+                assertEquals("Remaining shade time is part of the state", 6, pacer.pendingFrames)
+                drain()
+                view.setRoof(correction, false)
+                val slide = Car3DStageView::class.java.getDeclaredField("roofSlideCurrent").apply { isAccessible = true }
+                assertEquals(0.4f, slide.getFloat(view), 0f)
+                assertEquals(6, pacer.pendingFrames)
+            } finally { view.destroy() }
+        }
+    }
+
+    @Test fun headlampCoversAndRecessedHousingsRemainIndependentOfBodyPaint() {
+        val bytes = context.assets.open("models/tiggo7_2026_prestige.glb").use { it.readBytes() }
+        val model = GlbModelData.read(bytes).document
+        val materials = model.getJSONArray("materials")
+        fun material(name: String): Int = (0 until materials.length()).first {
+            materials.getJSONObject(it).getString("name") == name
+        }
+        val coverIndex = material("Mat_T7_Headlamp_Cover")
+        val housingIndex = material("Mat_T7_Headlamp_Housing")
+        for (index in listOf(coverIndex, housingIndex)) {
+            val value = materials.getJSONObject(index)
+            assertFalse(ModelPreparation.isPaintMaterial(value.getString("name")))
+            val rgb = value.getJSONObject("pbrMetallicRoughness").getJSONArray("baseColorFactor")
+            assertEquals(rgb.getDouble(0), rgb.getDouble(1), 0.0)
+            assertEquals(rgb.getDouble(1), rgb.getDouble(2), 0.0)
+        }
+        assertEquals("BLEND", materials.getJSONObject(coverIndex).getString("alphaMode"))
+        val nodes = model.getJSONArray("nodes")
+        val housingNodeIndex = (0 until nodes.length()).first {
+            nodes.getJSONObject(it).getString("name") == "Headlamp_Inner_Housing"
+        }
+        val housingNode = nodes.getJSONObject(housingNodeIndex)
+        assertEquals(-2.0, housingNode.getJSONArray("translation").getDouble(1), 0.0)
+        val body = (0 until nodes.length()).map { nodes.getJSONObject(it) }.first {
+            it.getString("name") == "Mesh_fixed"
+        }
+        val children = body.getJSONArray("children")
+        assertTrue((0 until children.length()).any { children.getInt(it) == housingNodeIndex })
+        val meshes = model.getJSONArray("meshes")
+        val coverPrimitives = meshes.getJSONObject(body.getInt("mesh")).getJSONArray("primitives")
+        val cover = (0 until coverPrimitives.length()).map { coverPrimitives.getJSONObject(it) }
+            .first { it.getInt("material") == coverIndex }
+        val housing = meshes.getJSONObject(housingNode.getInt("mesh")).getJSONArray("primitives").getJSONObject(0)
+        assertEquals(housingIndex, housing.getInt("material"))
+        assertEquals("The lining must follow the existing lens contours", cover.getJSONObject("attributes").getInt("POSITION"),
+            housing.getJSONObject("attributes").getInt("POSITION"))
+        assertEquals(cover.getJSONObject("extensions").getJSONObject("KHR_draco_mesh_compression").getInt("bufferView"),
+            housing.getJSONObject("extensions").getJSONObject("KHR_draco_mesh_compression").getInt("bufferView"))
+    }
+
     @Test fun distributedModelRetainsItsSourceLicenseAndCreatorAttribution() {
         val bytes = context.assets.open("models/tiggo7_2026_prestige.glb").use { it.readBytes() }
         val source = GlbModelData.read(bytes).document.getJSONObject("asset").getJSONObject("extras")
