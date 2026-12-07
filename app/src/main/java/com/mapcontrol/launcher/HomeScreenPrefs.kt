@@ -108,8 +108,11 @@ object HomeScreenPrefs {
     /** Both Tiggo scenes use the same optional headlight beam. */
     @JvmStatic fun supportsHeadlightBeam(context: Context): Boolean = is3dActive(context) || hasCarLayer3d(context)
 
+    /** Seçili modelin ana ekran 3D katmanı var mı ([CarModel.scene3d]; yalnız Jaecoo 7). "Araç çizimi" ayarı yalnız o zaman gösterilir. */
+    @JvmStatic fun supportsCar3d(context: Context): Boolean = CarModel.compute(context).scene3d != null
+
     /** Jaecoo 3D katmanı seçili mi (plaka ve far huzmesi ayarı onda da geçerli). */
-    private fun hasCarLayer3d(context: Context): Boolean = CarModel.compute(context).scene3d != null && car3d(context)
+    private fun hasCarLayer3d(context: Context): Boolean = supportsCar3d(context) && car3d(context)
 
     @JvmStatic fun setCarModelIndex(context: Context, index: Int) {
         // A manual selection must also win over an earlier emulator/demo preview.
