@@ -987,6 +987,11 @@
     <string name="home_screen_car_vertical">Vertical</string>
     <string name="home_screen_car_horizontal_help">The car lies sideways with its nose to the right.</string>
     <string name="home_screen_car_vertical_help">The car stands upright with its nose up. Lights and doors work the same.</string>
+    <string name="home_screen_car_render">3D car</string>
+    <string name="home_screen_car_render_2d">Photo</string>
+    <string name="home_screen_car_render_3d">3D model</string>
+    <string name="home_screen_car_render_2d_help">The car is drawn from photos. Doors, hood and trunk open on the car.</string>
+    <string name="home_screen_car_render_3d_help">Jaecoo 7 only: drag to turn the car. Trunk, sunroof, shade and lights move; doors and hood are shown on the "Vehicle status" page.</string>
     <string name="home_screen_car_model">Car model</string>
     <string name="home_screen_car_model_tiggo">Tiggo 7</string>
     <string name="home_screen_car_model_jaecoo7">Jaecoo 7</string>

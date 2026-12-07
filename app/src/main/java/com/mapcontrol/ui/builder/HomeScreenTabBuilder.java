@@ -92,6 +92,7 @@ public class HomeScreenTabBuilder {
         createBottomBarSection(appearanceGrid);
         createAutoLayoutSection(appearanceGrid);
         createCarOrientationSection(appearanceGrid);
+        createCar3dSection(appearanceGrid);
         createCarModelSection(appearanceGrid);
         createModel3dSection(appearanceGrid);
         createLicensePlateSection(appearanceGrid);
@@ -434,6 +435,22 @@ public class HomeScreenTabBuilder {
                 horizontal -> {
                     HomeScreenPrefs.setCarVertical(context, !horizontal);
                     callback.log("Ana ekran araç görünümü: " + (horizontal ? "yatay" : "dikey"));
+                });
+    }
+
+    /** Ana ekrandaki araç: 2D fotoğraf ya da 3D model (3D yalnız Jaecoo 7'de; diğer modeller 2D kalır). */
+    private void createCar3dSection(FeatureGridLayout grid) {
+        UiStyles.addBinarySegmentedControl(context, createCard(grid),
+                context.getString(R.string.home_screen_car_render),
+                context.getString(R.string.home_screen_car_render_3d),
+                context.getString(R.string.home_screen_car_render_2d),
+                context.getString(R.string.home_screen_car_render_3d_help),
+                context.getString(R.string.home_screen_car_render_2d_help),
+                HomeScreenPrefs.car3d(context),
+                threeD -> {
+                    // Anahtar açık = soldaki seçenek (3D model).
+                    HomeScreenPrefs.setCar3d(context, threeD);
+                    callback.log("Ana ekran araç çizimi: " + (threeD ? "3D" : "2D"));
                 });
     }
 
