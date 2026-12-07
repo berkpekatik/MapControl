@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import android.graphics.Color
 import android.opengl.Matrix as GlMatrix
 import android.os.SystemClock
+import android.util.Log
 import android.view.Choreographer
 import android.view.MotionEvent
 import android.view.Surface
@@ -49,6 +50,7 @@ import kotlin.math.sin
 class Car3DStageView(context: Context) : FrameLayout(context) {
 
     companion object {
+        private const val TAG = "Car3DStageView"
         private const val DEFAULT_YAW = 38f
         private const val DEFAULT_PITCH = 11.0f
         private const val DEFAULT_DIST = 6.05f
@@ -70,7 +72,7 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
     val model: CarModel = CarModel.active
     private val modelAssetPath = when (model) {
         CarModel.TIGGO -> "models/tiggo7_2026_prestige.glb"
-        else -> "models/tiggo8_2026_prestige.glb"
+        else -> "models/tiggo8_3d.glb"
     }
     private val geo = model.geometry
 
@@ -111,10 +113,15 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
     // Base local matrices of articulated nodes (captured once on load)
     private val baseMatrices = HashMap<Int, FloatArray>()
     private val partEntities = HashMap<CarPart, Int>()
-    private val wheelEntities = ArrayList<Int>(4)
+    private val engineBayEntities = ArrayList<Int>()
+    private val hiddenSceneEntities = HashSet<Int>()
+    private var engineBayVisible = true
     private var sunroofEntity: Int = 0
     private var sunshadeEntity: Int = 0
     private val glassEntities = IntArray(4) // 0=FL, 1=FR, 2=RL, 3=RR
+    private val glassFrameEntities = Array(4) { IntArray(32) }
+    private val activeGlassFrames = IntArray(4) { -1 }
+    private val hasGlassFrames = BooleanArray(4)
     private val glassCurrent = FloatArray(4)
     private val glassTarget = FloatArray(4)
     private var openWindows: Set<BodyPart> = emptySet()
@@ -178,8 +185,9 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
     private var flashing = false
     private var flashUntilMs = 0L
     private var blinkStartMs = 0L
-    private var speedKmh = 0
-    private var wheelAngleDeg = 0f
+    private var lastLookYaw = Float.NaN
+    private var lastLookPitch = Float.NaN
+    private var lastLookDist = Float.NaN
     private var lastFrameNs = 0L
     private val framePacer = CarFramePacer()
     private var roofShadeCurrent = 0f
@@ -290,11 +298,11 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
             this.camera = this@Car3DStageView.camera
             blendMode = FilamentView.BlendMode.TRANSLUCENT
             isPostProcessingEnabled = true
-            // Saf 4x MSAA (FXAA kapalı -> bulanıklık yok, 1080p jilet gibi keskin kenarlar!)
+            // 2x MSAA: araç ünitesinde düşük GPU yüküyle temiz kenar yumuşatma
             antiAliasing = FilamentView.AntiAliasing.NONE
             multiSampleAntiAliasingOptions = FilamentView.MultiSampleAntiAliasingOptions().apply {
                 enabled = true
-                sampleCount = 4
+                sampleCount = 2
             }
             // Çok hafif ve sıkı HDR eşikli Bloom: ışık sadece far/stop/sinyal gövdesi içinde canlı parlar, dışa taşmaz
             bloomOptions = FilamentView.BloomOptions().apply {
@@ -533,18 +541,6 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
         bindPart(CarPart.HOOD, "Hood_Pivot")
         bindPart(CarPart.TRUNK, "Trunk_Pivot")
 
-        val wheelNames = if (model == CarModel.TIGGO) {
-            listOf("Wheel_Roll_FL", "Wheel_Roll_FR", "Wheel_Roll_RL", "Wheel_Roll_RR")
-        } else listOf("Wheel_FL", "Wheel_FR", "Wheel_RL", "Wheel_RR")
-        wheelNames.forEach { name ->
-            val e = loaded.getFirstEntityByName(name)
-            if (e != 0) {
-                wheelEntities.add(e)
-                val inst = tm.getInstance(e)
-                if (inst != 0) baseMatrices[e] = tm.getTransform(inst, FloatArray(16))
-            }
-        }
-
         sunroofEntity = loaded.getFirstEntityByName("Sunroof_Glass")
         if (sunroofEntity != 0) {
             val inst = tm.getInstance(sunroofEntity)
@@ -556,9 +552,24 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
             if (inst != 0) baseMatrices[sunshadeEntity] = tm.getTransform(inst, FloatArray(16))
         }
 
-        val glassNames = arrayOf("Glass_FL", "Glass_FR", "Glass_RL", "Glass_RR")
-        for (i in glassNames.indices) {
-            val e = loaded.getFirstEntityByName(glassNames[i])
+        val glassSides = arrayOf("FL", "FR", "RL", "RR")
+        for (i in glassSides.indices) {
+            val side = glassSides[i]
+            val selected = (glassCurrent[i] * 32f).toInt().coerceIn(0, 32)
+            var foundFrames = false
+            for (frame in 0 until 32) {
+                val e = loaded.getFirstEntityByName("Glass_${side}_Frame_${frame.toString().padStart(2, '0')}")
+                glassFrameEntities[i][frame] = e
+                if (e != 0) {
+                    foundFrames = true
+                    val inst = tm.getInstance(e)
+                    if (inst != 0) baseMatrices[e] = tm.getTransform(inst, FloatArray(16))
+                    setNodeVisible(e, frame == selected)
+                }
+            }
+            hasGlassFrames[i] = foundFrames
+            activeGlassFrames[i] = selected
+            val e = loaded.getFirstEntityByName("Glass_$side")
             glassEntities[i] = e
             if (e != 0) {
                 val inst = tm.getInstance(e)
@@ -581,11 +592,15 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
             setNodeVisible(bindToggleNode(unused), false)
         }
 
-        // Bind named materials for dynamic paint color & emissive lights
+        // Bind named materials for dynamic paint color & emissive lights, and track engine bay entities for closed-hood culling
         val rm = eng.renderableManager
         for (entity in loaded.entities) {
             val rInst = rm.getInstance(entity)
             if (rInst == 0) continue
+            val nodeName = loaded.getName(entity)
+            if (model == CarModel.TIGGO8 && nodeName != null && (nodeName.startsWith("EngineBay_") || nodeName == "Hood_AcousticFelt")) {
+                engineBayEntities.add(entity)
+            }
             val count = rm.getPrimitiveCount(rInst)
             for (p in 0 until count) {
                 val mi = rm.getMaterialInstanceAt(rInst, p)
@@ -641,6 +656,7 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
         }
         applyPaintColor(currentColor)
         updateLicensePlate()
+        setEngineBayVisible(partCurrent[CarPart.HOOD.ordinal] > 0.002f)
 
 
         applyLightsStatic()
@@ -718,6 +734,7 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
             }
             tm.setTransform(inst, out)
         }
+        setEngineBayVisible(partCurrent[CarPart.HOOD.ordinal] > 0.002f)
 
         // Smooth 4 side window roll-down / roll-up animation
         var windowsMoving = false
@@ -729,6 +746,16 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
                 cur + (tgt - cur) * (dtSec * 3.2f).coerceIn(0f, 1f)
             }
             glassCurrent[i] = next
+            if (hasGlassFrames[i]) {
+                val selected = (next * 32f).toInt().coerceIn(0, 32)
+                if (selected != activeGlassFrames[i]) {
+                    val previous = activeGlassFrames[i]
+                    if (previous in 0 until 32) setNodeVisible(glassFrameEntities[i][previous], false)
+                    if (selected in 0 until 32) setNodeVisible(glassFrameEntities[i][selected], true)
+                    activeGlassFrames[i] = selected
+                }
+                continue
+            }
             val e = glassEntities[i]
             if (e != 0) {
                 val base = baseMatrices[e]
@@ -862,23 +889,6 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
         val alertPulsing = tireAlertWheels.isNotEmpty() || engineAlertOn || fuelCapAlertOn
         if (alertPulsing) applyWarningPulse(nowMs)
 
-        // Spin wheels proportional to speed
-        val wheelsSpinning = speedKmh > 0 && wheelEntities.isNotEmpty()
-        if (wheelsSpinning) {
-            val degPerSec = (speedKmh / 3.6f) / 0.365f * (180f / Math.PI.toFloat())
-            wheelAngleDeg = (wheelAngleDeg + degPerSec * dtSec) % 360f
-            for (we in wheelEntities) {
-                val base = baseMatrices[we] ?: continue
-                val inst = tm.getInstance(we)
-                if (inst != 0) {
-                    val out = base.copyOf()
-                    if (model == CarModel.TIGGO) rotateMatrixX(out, wheelAngleDeg)
-                    else rotateMatrixZ(out, -wheelAngleDeg)
-                    tm.setTransform(inst, out)
-                }
-            }
-        }
-
         // Animate turn signal blinking (760 ms period synced with CarAnimSpec)
         updateTurnBlinkEmissive(nowMs)
 
@@ -887,10 +897,14 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
             rnd.endFrame()
         }
         if (dirtyFrames > 0) dirtyFrames--
-        return dragging || cameraMoving || partsMoving || windowsMoving || roofMoving || alertPulsing || wheelsSpinning || blinking || flashing || dirtyFrames > 0
+        return dragging || cameraMoving || partsMoving || windowsMoving || roofMoving || alertPulsing || blinking || flashing || dirtyFrames > 0
     }
 
     private fun updateCameraLookAt(cam: Camera) {
+        if (camYaw == lastLookYaw && camPitch == lastLookPitch && camDist == lastLookDist) return
+        lastLookYaw = camYaw
+        lastLookPitch = camPitch
+        lastLookDist = camDist
         val yawRad = Math.toRadians(camYaw.toDouble())
         val pitchRad = Math.toRadians(camPitch.toDouble())
         val cosP = cos(pitchRad)
@@ -1002,7 +1016,8 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
                     (b * PAINT_BRIGHTNESS_GAIN).coerceAtMost(1f),
                     1f
                 )
-            } catch (_: Throwable) {
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed to update paint baseColorFactor", e)
             }
         }
         val blackRoof = CarPaintPalette.isTwoTone(color)
@@ -1205,7 +1220,8 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
         for (mi in list) {
             try {
                 mi.setParameter("baseColorFactor", r, g, b, 1f)
-            } catch (_: Throwable) {
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed to set baseColorFactor", e)
             }
         }
     }
@@ -1215,7 +1231,8 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
         for (mi in list) {
             try {
                 mi.setParameter("emissiveFactor", r * strength, g * strength, b * strength)
-            } catch (_: Throwable) {
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed to set emissiveFactor", e)
             }
         }
     }
@@ -1256,12 +1273,8 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
         requestRender(6)
     }
 
-    fun setSpeed(kmh: Int?) {
-        val next = (kmh ?: 0).coerceAtLeast(0)
-        if (next != speedKmh) {
-            speedKmh = next
-            if (speedKmh > 0) requestRender(3)
-        }
+    fun setSpeed(@Suppress("UNUSED_PARAMETER") kmh: Int?) {
+        // Wheel spinning is disabled to keep the 3D scene idle (0 FPS) during steady driving.
     }
 
     internal fun setGlass(windows: List<BodyPart>, animate: Boolean) {
@@ -1327,9 +1340,26 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
         }
     }
 
+    private fun setEngineBayVisible(visible: Boolean) {
+        if (visible == engineBayVisible) return
+        engineBayVisible = visible
+        for (e in engineBayEntities) {
+            setNodeVisible(e, visible)
+        }
+    }
+
     private fun setNodeVisible(entity: Int, visible: Boolean) {
         if (entity == 0) return
         val eng = engine ?: return
+        val scn = scene ?: return
+        if (eng.renderableManager.hasComponent(entity)) {
+            if (visible) {
+                if (hiddenSceneEntities.remove(entity)) scn.addEntity(entity)
+            } else {
+                if (hiddenSceneEntities.add(entity)) scn.removeEntity(entity)
+            }
+            return
+        }
         val base = baseMatrices[entity] ?: return
         val inst = eng.transformManager.getInstance(entity)
         if (inst == 0) return
@@ -1465,7 +1495,12 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
         fuelCapAlertMat = null
         baseMatrices.clear()
         partEntities.clear()
-        wheelEntities.clear()
+        engineBayEntities.clear()
+        hiddenSceneEntities.clear()
+        engineBayVisible = true
+        lastLookYaw = Float.NaN
+        lastLookPitch = Float.NaN
+        lastLookDist = Float.NaN
 
         uiHelper?.detach()
         uiHelper = null
