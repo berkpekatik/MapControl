@@ -42,9 +42,9 @@ import kotlin.math.sqrt
 
 /**
  * Tesla tarzı gerçek zamanlı 3D araç sahnesi (Google Filament + glTF/GLB).
- * - Kapı/kaput/bagaj açıldığında kamera yumuşakça yan-çapraz veya arka-çapraz profile kayar ve
- *   menteşe ekseninden açılan kapı üzerinden aracın iç mekanı görünür.
- * - Far, fren, sinyaller (760 ms ritim) ve boya rengi canlı olarak güncellenir.
+ * - Kapı/kaput/bagaj/sunroof açıldığında kullanıcı kamerası sabit kalır; menteşe ekseninden açılan
+ *   kapı üzerinden aracın iç mekanı görünür.
+ * - Far, fren (3. spoiler stop dahil), arka sis, geri vites, sinyaller (760 ms ritim) ve boya rengi canlı güncellenir.
  * - Tek parmakla araç etrafında döndürülebilir; kısa dokunuşta araç detay sayfasını açar.
  */
 class Car3DStageView(context: Context) : FrameLayout(context) {
@@ -120,7 +120,11 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
     private var engineBayVisible = true
     private var deflectorMeshEntities: IntArray = IntArray(0)
     private var deflectorMeshVisible = true
+    private var sunroofTiltLegsEntity: Int = 0
+    private var tiltLegsEntities: IntArray = IntArray(0)
+    private var tiltLegsVisible = true
     private var transformsDirty = true
+    private var cameraDirty = true
     private var sunroofEntity: Int = 0
     private var sunroofDeflectorEntity: Int = 0
     private var sunroofDeflectorMeshEntity: Int = 0
@@ -134,9 +138,11 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
     // Uyarı ve zemin efekt düğümleri
     // Mat_Tire_Tread_N primitives include the full rubber, including sidewalls.
     private val tireTreadMats = Array(4) { ArrayList<MaterialInstance>() }
-    private var fuelCapAlertEntity: Int = 0
+    private var fuelCapAlertEntities: IntArray = IntArray(0)
+    private var fuelCapAlertVisible = true
     private var fuelCapAlertMat: MaterialInstance? = null
-    private var poolHeadEntity: Int = 0
+    private var poolHeadEntities: IntArray = IntArray(0)
+    private var poolHeadVisible = true
 
     // Material instances by name (multiple meshes can share the same material name)
     private val paintMats = ArrayList<MaterialInstance>()
@@ -147,6 +153,7 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
     private val headMats = ArrayList<MaterialInstance>()
     private val brakeMats = ArrayList<MaterialInstance>()
     private val highBrakeMats = ArrayList<MaterialInstance>()
+    private val rearFogMats = ArrayList<MaterialInstance>()
     private val clearTailStripMats = ArrayList<MaterialInstance>()
     private val turnLeftMats = ArrayList<MaterialInstance>()
     private val turnRightMats = ArrayList<MaterialInstance>()
@@ -169,14 +176,10 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
     private val partTarget = FloatArray(CarPart.values().size)
     private var openSet: Set<CarPart> = emptySet()
 
-    // Camera spherical orbit state
+    // Camera spherical orbit state (strictly user-controlled)
     private var camYaw = DEFAULT_YAW
     private var camPitch = DEFAULT_PITCH
     private var camDist = DEFAULT_DIST
-    private var targetYaw = DEFAULT_YAW
-    private var targetPitch = DEFAULT_PITCH
-    private var targetDist = DEFAULT_DIST
-    private val cameraFocus = CarCameraFocus()
 
     // Touch orbit tracking
     private var downX = 0f
@@ -601,6 +604,21 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
             deflectorMeshVisible = true
             syncDeflectorMeshVisibility(scn, smoothStep01(roofDeflectorCurrent) > 0.015f)
         }
+        sunroofTiltLegsEntity = loaded.getFirstEntityByName("Sunroof_Tilt_Legs")
+        if (sunroofTiltLegsEntity != 0) {
+            val inst = tm.getInstance(sunroofTiltLegsEntity)
+            if (inst != 0) {
+                val base = tm.getTransform(inst, FloatArray(16))
+                if (model == CarModel.TIGGO) {
+                    val lz = sqrt(base[8] * base[8] + base[9] * base[9] + base[10] * base[10])
+                    if (lz > 0f) for (i in 8..10) base[i] /= lz
+                }
+                baseMatrices[sunroofTiltLegsEntity] = base
+            }
+            tiltLegsEntities = collectSubtreeRenderables(sunroofTiltLegsEntity)
+            tiltLegsVisible = true
+            syncTiltLegsVisibility(scn, roofTiltCurrent > 0.015f || roofLiftCurrent > 0.015f)
+        }
         sunshadeEntity = loaded.getFirstEntityByName("Sunshade_Panel")
         if (sunshadeEntity != 0) {
             val inst = tm.getInstance(sunshadeEntity)
@@ -630,16 +648,10 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
             }
         }
 
-        fun bindToggleNode(name: String): Int {
-            val e = loaded.getFirstEntityByName(name)
-            if (e != 0) {
-                val inst = tm.getInstance(e)
-                if (inst != 0) baseMatrices[e] = tm.getTransform(inst, FloatArray(16))
-            }
-            return e
-        }
-        fuelCapAlertEntity = bindToggleNode("Alert_FuelCap")
-        poolHeadEntity = bindToggleNode("Pool_HeadBeam")
+        fuelCapAlertEntities = collectSubtreeRenderables(loaded.getFirstEntityByName("Alert_FuelCap"))
+        fuelCapAlertVisible = true
+        poolHeadEntities = collectSubtreeRenderables(loaded.getFirstEntityByName("Pool_HeadBeam"))
+        poolHeadVisible = true
         // Remove permanently unused GLB effect/warning meshes from the Scene so they never pay draw-call overhead.
         for (unused in arrayOf("Alert_Tire_0", "Alert_Tire_1", "Alert_Tire_2", "Alert_Tire_3", "WasherLowWarning", "Alert_Hood", "Pool_Brake", "Pool_Reverse")) {
             val e = loaded.getFirstEntityByName(unused)
@@ -669,6 +681,7 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
                     name == "Mat_Light_Head" || name == "Mat_Light_Head_Beam" -> headMats.add(mi)
                     name == "Mat_Light_TailBar" || name == "Mat_Light_TailSegments" -> brakeMats.add(mi)
                     name == "Mat_Light_HighBrake" -> highBrakeMats.add(mi)
+                    name == "Mat_T7_Rear_Fog" -> rearFogMats.add(mi)
                     name == "Mat_T7_Tail_ClearStrip" -> clearTailStripMats.add(mi)
                     name == "Mat_Light_Turn_L" -> turnLeftMats.add(mi)
                     name == "Mat_Light_Turn_R" -> turnRightMats.add(mi)
@@ -718,7 +731,6 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
 
         applyLightsStatic()
         applyAlertsVisuals()
-        updateSmartCameraTarget()
         requestRender(6)
     }
 
@@ -733,26 +745,12 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
         val dtSec = if (lastFrameNs == 0L) 0.016f else ((frameTimeNanos - lastFrameNs) / 1_000_000_000f).coerceIn(0.001f, 0.05f)
         lastFrameNs = frameTimeNanos
 
-        // Smooth camera interpolation toward Tesla focus angle (unless user is actively orbiting)
+        // Keep camera angle fixed at the user's chosen orientation; only update Filament camera when dragged or resized.
         val nowMs = SystemClock.uptimeMillis()
-        var cameraMoving = false
-        if (!dragging && !cameraFocus.manual) {
-            val yawDiff = abs(shortestAngleDelta(camYaw, targetYaw))
-            val pitchDiff = abs(targetPitch - camPitch)
-            val distDiff = abs(targetDist - camDist)
-            if (yawDiff > 0.08f || pitchDiff > 0.05f || distDiff > 0.004f) {
-                val k = (dtSec * 2.6f).coerceIn(0f, 1f)
-                camYaw = lerpAngle(camYaw, targetYaw, k)
-                camPitch += (targetPitch - camPitch) * k
-                camDist += (targetDist - camDist) * k
-                cameraMoving = true
-            } else {
-                camYaw = targetYaw
-                camPitch = targetPitch
-                camDist = targetDist
-            }
+        if (dragging || cameraDirty) {
+            updateCameraLookAt(cam)
+            cameraDirty = false
         }
-        updateCameraLookAt(cam)
 
         // Batch all transform mutations in one Filament transaction to coalesce scene-graph hierarchy updates.
         val tm = eng.transformManager
@@ -938,9 +936,9 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
                     val tiltEase = smoothStep01(roofTiltCurrent)
 
                     if (model == CarModel.TIGGO) {
-                        val dy = 0.030f * liftEase + 0.044f * slideEase
+                        val dy = 0.040f * liftEase + 0.052f * slideEase
                         val dz = -0.56f * slideEase
-                        val pitchDeg = 7.5f * tiltEase + 1.8f * liftEase - 6.6f * slideEase
+                        val pitchDeg = 7.5f * tiltEase + 2.0f * liftEase - 6.8f * slideEase
                         tmpMat[14] -= dy * 100f
                         tmpMat[13] += dz * 100f
                         if (abs(pitchDeg) > 0.01f) rotateMatrixX(tmpMat, pitchDeg)
@@ -953,6 +951,22 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
                         if (abs(pitchDeg) > 0.01f) rotateMatrixX(tmpMat, pitchDeg)
                     }
                     tm.getInstance(sunroofEntity).takeIf { it != 0 }?.let { tm.setTransform(it, tmpMat) }
+                }
+            }
+            if (glassChanged && model == CarModel.TIGGO && sunroofTiltLegsEntity != 0) {
+                val liftEase = smoothStep01(roofLiftCurrent)
+                val slideEase = smoothStep01(roofSlideCurrent)
+                val tiltEase = smoothStep01(roofTiltCurrent)
+                val legHeight = maxOf(tiltEase, liftEase * 0.50f + slideEase * 0.16f)
+                val showLegs = legHeight > 0.015f
+                scene?.let { syncTiltLegsVisibility(it, showLegs) }
+                if (showLegs) {
+                    baseMatrices[sunroofTiltLegsEntity]?.let { base ->
+                        System.arraycopy(base, 0, tmpMat, 0, 16)
+                        tmpMat[13] += -0.56f * slideEase * 100f
+                        GlMatrix.scaleM(tmpMat, 0, 1f, 1f, legHeight)
+                        tm.getInstance(sunroofTiltLegsEntity).takeIf { it != 0 }?.let { tm.setTransform(it, tmpMat) }
+                    }
                 }
             }
 
@@ -993,7 +1007,7 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
                 rnd.endFrame()
             }
             if (dirtyFrames > 0) dirtyFrames--
-            return dragging || cameraMoving || partsMoving || windowsMoving || roofMoving || alertPulsing || blinking || flashing || dirtyFrames > 0
+            return dragging || partsMoving || windowsMoving || roofMoving || alertPulsing || blinking || flashing || dirtyFrames > 0
         } catch (t: Throwable) {
             tm.commitLocalTransformTransaction()
             throw t
@@ -1010,24 +1024,6 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
         cam.lookAt(cx, cy, cz, 0.0, 0.74, 0.0, 0.0, 1.0, 0.0)
     }
 
-    /** Re-evaluate only camera-relevant state; lighting never changes the viewing angle. */
-    private fun updateSmartCameraTarget() {
-        val doors = arrayOf(CarPart.DOOR_FL, CarPart.DOOR_FR, CarPart.DOOR_RL, CarPart.DOOR_RR)
-        val windows = arrayOf(BodyPart.WINDOW_LF, BodyPart.WINDOW_RF, BodyPart.WINDOW_LR, BodyPart.WINDOW_RR)
-        val state = CarCameraPolicy.State(
-            doorMask = doors.indices.fold(0) { mask, i -> if (doors[i] in openSet) mask or (1 shl i) else mask },
-            windowMask = windows.indices.fold(0) { mask, i -> if (windows[i] in openWindows) mask or (1 shl i) else mask },
-            hood = CarPart.HOOD in openSet, trunk = CarPart.TRUNK in openSet,
-            roof = roofTiltTarget > 0.05f || roofSlideTarget > 0.05f,
-            tires = tireAlertWheels, fuelCap = fuelCapAlertOn, engine = engineAlertOn,
-        )
-        val pose = cameraFocus.update(state) ?: return
-        if (com.mapcontrol.BuildConfig.DEBUG) android.util.Log.d("Car3DCamera", "focus=$state pose=$pose")
-        targetYaw = pose.yaw
-        targetPitch = pose.pitch
-        targetDist = pose.distance
-    }
-
     fun setOpen(open: Set<CarPart>, animate: Boolean) {
         openSet = open
         for (i in carParts.indices) {
@@ -1036,12 +1032,6 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
             if (!animate) partCurrent[i] = t
         }
         if (!animate) transformsDirty = true
-        updateSmartCameraTarget()
-        if (!animate && !cameraFocus.manual) {
-            camYaw = targetYaw
-            camPitch = targetPitch
-            camDist = targetDist
-        }
         requestRender(4)
     }
 
@@ -1131,10 +1121,11 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
         hazardFlash: Boolean = false,
         turnEpochMs: Long = 0L,
         leftLampOn: Boolean? = null,
-        rightLampOn: Boolean? = null
+        rightLampOn: Boolean? = null,
+        rearFog: Boolean = false,
     ) {
         lights = CarLights(head = head, brake = brake, reverse = reverse, left = turnLeft, right = turnRight,
-            turnEpochMs = turnEpochMs, leftLampOn = leftLampOn, rightLampOn = rightLampOn)
+            rearFog = rearFog, turnEpochMs = turnEpochMs, leftLampOn = leftLampOn, rightLampOn = rightLampOn)
         val wantBlink = turnLeft || turnRight
         if (wantBlink && (turnEpochMs > 0L && turnEpochMs != blinkStartMs || !blinking)) {
             blinkStartMs = turnEpochMs.takeIf { it > 0L } ?: SystemClock.uptimeMillis()
@@ -1145,7 +1136,7 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
         requestRender(4)
     }
 
-    fun setLights(l: CarLights) = setLights(l.head, l.brake, l.reverse, l.blinkLeft, l.blinkRight, turnEpochMs = l.turnEpochMs, leftLampOn = l.leftLampOn, rightLampOn = l.rightLampOn)
+    fun setLights(l: CarLights) = setLights(l.head, l.brake, l.reverse, l.blinkLeft, l.blinkRight, turnEpochMs = l.turnEpochMs, leftLampOn = l.leftLampOn, rightLampOn = l.rightLampOn, rearFog = l.rearFog)
 
     fun flashHazard() {
         if (!active || blinking) return
@@ -1201,14 +1192,17 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
             if (lamps.tail) setBaseColorAll(clearTailStripMats, 0.22f, 0.24f, 0.27f)
             else setBaseColorAll(clearTailStripMats, 0.14f, 0.15f, 0.18f)
         }
-        // The spoiler-mounted third stop lamp is brake-only, independent of position lights.
-        setEmissiveAll(highBrakeMats, if (lamps.brake) { if (tiggo7) 4.5f else 11f } else 0f, 1f, 0.055f, 0.015f)
-        setBaseColorAll(highBrakeMats, if (lamps.brake) 1f else 0.18f, if (lamps.brake) 0.14f else 0.008f, if (lamps.brake) 0.06f else 0.004f)
+        // The spoiler-mounted 14-LED third stop lamp is brake-only, independent of position lights.
+        setEmissiveAll(highBrakeMats, if (lamps.brake) { if (tiggo7) 6.5f else 11f } else 0f, 1f, 0.045f, 0.012f)
+        setBaseColorAll(highBrakeMats, if (lamps.brake) 1f else 0.18f, if (lamps.brake) 0.12f else 0.012f, if (lamps.brake) 0.04f else 0.008f)
+        // Lower-center rear bumper fog lamp: vivid crimson when rear fog is active, deep smoked ruby when off.
+        setEmissiveAll(rearFogMats, if (lights.rearFog) 7.0f else 0f, 1f, 0.035f, 0.010f)
+        setBaseColorAll(rearFogMats, if (lights.rearFog) 1f else 0.38f, if (lights.rearFog) 0.06f else 0.012f, if (lights.rearFog) 0.02f else 0.008f)
         // Reverse lamp lights crisp white ONLY in reverse gear; otherwise subtle smoked reflector behind lamp lens.
         setEmissiveAll(reverseMats, if (lights.reverse) 3.5f else 0f, 0.96f, 0.98f, 1.0f)
         if (lights.reverse) setBaseColorAll(reverseMats, 0.95f, 0.97f, 1.0f)
         else setBaseColorAll(reverseMats, 0.20f, 0.22f, 0.25f)
-        setNodeVisible(poolHeadEntity, lamps.headlights && showHeadBeam)
+        scene?.let { syncPoolHeadVisibility(it, lamps.headlights && showHeadBeam) }
         updateTurnBlinkEmissive(SystemClock.uptimeMillis())
     }
 
@@ -1381,7 +1375,6 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
         }
         RoofFeed.applyShade(shadeMotion, previousRoof, effective, animate, SystemClock.uptimeMillis())
         previousRoof = effective
-        val prevActive = roofTiltTarget > 0.05f || roofSlideTarget > 0.05f
         if (state == null) {
             roofTiltTarget = 0f
             roofSlideTarget = 0f
@@ -1407,10 +1400,6 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
             roofLiftCurrent = if (roofSlideTarget > 0.01f) 1f else 0f
             roofDeflectorCurrent = ((roofSlideTarget - 0.04f) / 0.35f).coerceIn(0f, 1f)
             transformsDirty = true
-        }
-        val nextActive = roofTiltTarget > 0.05f || roofSlideTarget > 0.05f
-        if (nextActive != prevActive) {
-            updateSmartCameraTarget()
         }
         requestRender(6)
     }
@@ -1440,6 +1429,36 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
         }
     }
 
+    /** Keep sunroof rear-corner tilt/slide support legs out of the Scene while the sunroof is closed. */
+    private fun syncTiltLegsVisibility(scn: Scene, show: Boolean) {
+        if (tiltLegsEntities.isEmpty()) return
+        if (show != tiltLegsVisible) {
+            tiltLegsVisible = show
+            if (show) scn.addEntities(tiltLegsEntities)
+            else scn.removeEntities(tiltLegsEntities)
+        }
+    }
+
+    /** Keep headlight ground-beam pool out of the Scene while headlights or beam preview are off. */
+    private fun syncPoolHeadVisibility(scn: Scene, show: Boolean) {
+        if (poolHeadEntities.isEmpty()) return
+        if (show != poolHeadVisible) {
+            poolHeadVisible = show
+            if (show) scn.addEntities(poolHeadEntities)
+            else scn.removeEntities(poolHeadEntities)
+        }
+    }
+
+    /** Keep fuel-cap alert mesh out of the Scene while the fuel cap is closed. */
+    private fun syncFuelCapAlertVisibility(scn: Scene, show: Boolean) {
+        if (fuelCapAlertEntities.isEmpty()) return
+        if (show != fuelCapAlertVisible) {
+            fuelCapAlertVisible = show
+            if (show) scn.addEntities(fuelCapAlertEntities)
+            else scn.removeEntities(fuelCapAlertEntities)
+        }
+    }
+
     internal fun setGlass(windows: List<BodyPart>, animate: Boolean) {
         val next = windows.toSet()
         if (next == openWindows) return
@@ -1451,7 +1470,6 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
             if (!animate) glassCurrent[i] = t
         }
         if (!animate) transformsDirty = true
-        updateSmartCameraTarget()
         requestRender(4)
     }
 
@@ -1460,7 +1478,6 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
         if (next == tireAlertWheels) return
         tireAlertWheels = next
         applyAlertsVisuals()
-        updateSmartCameraTarget()
         requestRender(6)
     }
 
@@ -1469,7 +1486,6 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
         fuelCapAlertOn = fuelCapOpen
         engineAlertOn = engine
         applyAlertsVisuals()
-        updateSmartCameraTarget()
         requestRender(4)
     }
 
@@ -1479,7 +1495,7 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
             setBaseColorAll(tireTreadMats[i], 0.015f, 0.015f, 0.017f)
             setEmissiveAll(tireTreadMats[i], 0f, 0f, 0f, 0f)
         }
-        setNodeVisible(fuelCapAlertEntity, fuelCapAlertOn)
+        scene?.let { syncFuelCapAlertVisibility(it, fuelCapAlertOn) }
         setEmissiveAll(batteryServiceMats, 0f, 1f, 0.18f, 0.008f)
         applyWarningPulse(SystemClock.uptimeMillis())
     }
@@ -1501,21 +1517,6 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
             val fuelLight = 0.10f + 0.55f * tireWave
             it.setParameter("baseColorFactor", 0.035f, 0.008f, 0.002f, 1f)
             it.setParameter("emissiveFactor", fuelLight * 1.0f, fuelLight * 0.18f, fuelLight * 0.008f)
-        }
-    }
-
-    private fun setNodeVisible(entity: Int, visible: Boolean) {
-        if (entity == 0) return
-        val eng = engine ?: return
-        val base = baseMatrices[entity] ?: return
-        val inst = eng.transformManager.getInstance(entity)
-        if (inst == 0) return
-        if (visible) {
-            eng.transformManager.setTransform(inst, base)
-        } else {
-            val zero = base.copyOf()
-            for (k in 0..11) zero[k] = 0f
-            eng.transformManager.setTransform(inst, zero)
         }
     }
 
@@ -1559,7 +1560,7 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
                 if (dragging) {
                     camYaw = (camYaw + dx * 0.35f) % 360f
                     camPitch = (camPitch + dy * 0.25f).coerceIn(6f, 55f)
-                    cameraFocus.orbit()
+                    cameraDirty = true
                     lastX = event.rawX
                     lastY = event.rawY
 
@@ -1624,6 +1625,7 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
         headMats.clear()
         brakeMats.clear()
         highBrakeMats.clear()
+        rearFogMats.clear()
         clearTailStripMats.clear()
         tiggo7RearTurnLeft.clear()
         tiggo7RearTurnRight.clear()
@@ -1649,7 +1651,15 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
         engineBayVisible = true
         deflectorMeshEntities = IntArray(0)
         deflectorMeshVisible = true
+        sunroofTiltLegsEntity = 0
+        tiltLegsEntities = IntArray(0)
+        tiltLegsVisible = true
+        poolHeadEntities = IntArray(0)
+        poolHeadVisible = true
+        fuelCapAlertEntities = IntArray(0)
+        fuelCapAlertVisible = true
         transformsDirty = true
+        cameraDirty = true
         sunroofEntity = 0
         sunroofDeflectorEntity = 0
         sunroofDeflectorMeshEntity = 0
@@ -1720,12 +1730,6 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
         GlMatrix.multiplyMM(tmpMul, 0, m, 0, tmpRot, 0)
         System.arraycopy(tmpMul, 0, m, 0, 16)
     }
-
-    private fun shortestAngleDelta(from: Float, to: Float): Float =
-        ((((to - from + 180f) % 360f) + 360f) % 360f) - 180f
-
-    private fun lerpAngle(from: Float, to: Float, t: Float): Float =
-        from + shortestAngleDelta(from, to) * t
 }
 
 
