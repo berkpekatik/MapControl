@@ -149,6 +149,8 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
     private var fuelCapAlertMat: MaterialInstance? = null
     private var poolHeadEntities: IntArray = IntArray(0)
     private var poolHeadVisible = true
+    private var poolFogEntities: IntArray = IntArray(0)
+    private var poolFogVisible = true
 
     // Material instances by name (multiple meshes can share the same material name)
     private val paintMats = ArrayList<MaterialInstance>()
@@ -157,6 +159,8 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
     private var plateTexture: Texture? = null
     @Volatile private var loadedPlateNumber: String? = null
     private val headMats = ArrayList<MaterialInstance>()
+    private val poolHeadMats = ArrayList<MaterialInstance>()
+    private val frontFogMats = ArrayList<MaterialInstance>()
     private val baseColorCache = CarMaterialColorCache()
     private val emissiveCache = CarMaterialColorCache()
     private val brakeMats = ArrayList<MaterialInstance>()
@@ -200,7 +204,8 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
 
     // Vehicle state
     private var lights = CarLights.OFF
-    private val lampState get() = CarLampPolicy.resolve(ThemeMode.read(context), LauncherTheme.night, lights)
+    private var lampMode: CarLampMode = CarLampMode.fromIndex(HomeScreenPrefs.carLampMode(context))
+    private val lampState get() = CarLampPolicy.resolve(lampMode, lights)
     private var blinking = false
     private var flashing = false
     private var flashUntilMs = 0L
@@ -243,6 +248,12 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
         else if (key == LicensePlate.KEY) updateLicensePlate()
         else if (key == HomeScreenPrefs.KEY_HEADLIGHT_BEAM) {
             showHeadBeam = HomeScreenPrefs.headlightBeam(context)
+            applyLightsStatic()
+            requestRender(3)
+        } else if (key == HomeScreenPrefs.KEY_CAR_LAMP_MODE) {
+            lampMode = CarLampMode.fromIndex(HomeScreenPrefs.carLampMode(context))
+            blinking = lampState.allowBlink && (lights.left || lights.right)
+            if (!lampState.allowBlink) flashing = false
             applyLightsStatic()
             requestRender(3)
         }
@@ -687,6 +698,8 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
         fuelCapAlertVisible = true
         poolHeadEntities = collectSubtreeRenderables(loaded.getFirstEntityByName("Pool_HeadBeam"))
         poolHeadVisible = true
+        poolFogEntities = collectSubtreeRenderables(loaded.getFirstEntityByName("Pool_FogBeam"))
+        poolFogVisible = true
         // Remove permanently unused GLB effect/warning meshes from the Scene so they never pay draw-call overhead.
         for (unused in arrayOf("Alert_Tire_0", "Alert_Tire_1", "Alert_Tire_2", "Alert_Tire_3", "WasherLowWarning", "Alert_Hood", "Pool_Brake", "Pool_Reverse")) {
             val e = loaded.getFirstEntityByName(unused)
@@ -714,6 +727,8 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
                     }
                     name == "NumberPlate" -> plateMats.add(mi)
                     name == "Mat_Light_Head" || name == "Mat_Light_Head_Beam" -> headMats.add(mi)
+                    name == "Mat_Pool_HeadBeam" -> poolHeadMats.add(mi)
+                    name == "Mat_T7_Fog_Projector" || name == "Mat_T7_Fog_Reflector" -> frontFogMats.add(mi)
                     name == "Mat_Light_TailBar" || name == "Mat_Light_TailSegments" -> brakeMats.add(mi)
                     name == "Mat_Light_HighBrake" -> highBrakeMats.add(mi)
                     name == "Mat_T7_Rear_Fog" -> rearFogMats.add(mi)
@@ -865,9 +880,10 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
                         // glTF Y-up ekseninde: sol kapılar (0=FL, 2=RL) dışa doğru -Z, sağ kapılar (1=FR, 3=RR) +Z.
                         if (model == CarModel.TIGGO) {
                             // The original Tiggo 7 rig uses centimetres, +Z down and +X to the driver's side.
+                            // Follow the glass tumblehome angle cleanly inside the hollow door cavity without piercing either panel.
                             val side = if (i == 0 || i == 2) 1f else -1f
-                            tmpMat[14] += 36f * next
-                            tmpMat[12] += side * 12.2f * next
+                            tmpMat[14] += 42f * next
+                            tmpMat[12] += side * 4.5f * next
                         } else {
                             val outDirZ = if (i == 0 || i == 2) -1f else 1f
                             tmpMat[13] -= 0.36f * next
@@ -1175,20 +1191,23 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
         leftLampOn: Boolean? = null,
         rightLampOn: Boolean? = null,
         rearFog: Boolean = false,
+        frontFog: Boolean = false,
+        highBeam: Boolean = false,
     ) {
         lights = CarLights(head = head, brake = brake, reverse = reverse, left = turnLeft, right = turnRight,
-            rearFog = rearFog, turnEpochMs = turnEpochMs, leftLampOn = leftLampOn, rightLampOn = rightLampOn)
-        val wantBlink = turnLeft || turnRight
+            rearFog = rearFog, frontFog = frontFog, highBeam = highBeam, turnEpochMs = turnEpochMs, leftLampOn = leftLampOn, rightLampOn = rightLampOn)
+        val wantBlink = lampState.allowBlink && (turnLeft || turnRight)
         if (wantBlink && (turnEpochMs > 0L && turnEpochMs != blinkStartMs || !blinking)) {
             blinkStartMs = turnEpochMs.takeIf { it > 0L } ?: SystemClock.uptimeMillis()
         }
         blinking = wantBlink
+        if (!lampState.allowBlink) flashing = false
         applyLightsStatic()
-        if (hazardFlash) flashHazard()
+        if (hazardFlash && lampState.allowBlink) flashHazard()
         requestRender(4)
     }
 
-    fun setLights(l: CarLights) = setLights(l.head, l.brake, l.reverse, l.blinkLeft, l.blinkRight, turnEpochMs = l.turnEpochMs, leftLampOn = l.leftLampOn, rightLampOn = l.rightLampOn, rearFog = l.rearFog)
+    fun setLights(l: CarLights) = setLights(l.head, l.brake, l.reverse, l.blinkLeft, l.blinkRight, turnEpochMs = l.turnEpochMs, leftLampOn = l.leftLampOn, rightLampOn = l.rightLampOn, rearFog = l.rearFog, frontFog = l.frontFog, highBeam = l.highBeam)
 
     fun flashHazard() {
         if (!active || blinking) return
@@ -1202,9 +1221,21 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
         if (destroyed || engine == null) return
         val lamps = lampState
         val tiggo7 = model == CarModel.TIGGO
+        val highBeam = lamps.highBeam
+        val headOn = lamps.headlights || highBeam
         // The projector and DRL use separate source geometry, so white emission cannot fill the whole housing.
-        setEmissiveAll(headMats, if (lamps.headlights) { if (tiggo7) 6.5f else 28f } else 0f, 1.0f, 0.99f, 0.97f)
-        setBaseColorAll(headMats, if (lamps.headlights) 0.8f else 0.12f, if (lamps.headlights) 0.82f else 0.13f, if (lamps.headlights) 0.84f else 0.15f)
+        val headStrength = when {
+            highBeam -> if (tiggo7) 34.0f else 56f
+            lamps.headlights -> if (tiggo7) 6.5f else 28f
+            else -> 0f
+        }
+        setEmissiveAll(headMats, headStrength, if (highBeam) 0.96f else 1.0f, if (highBeam) 0.99f else 0.99f, if (highBeam) 1.0f else 0.97f)
+        setBaseColorAll(
+            headMats,
+            if (highBeam) 1.0f else if (headOn) 0.8f else 0.12f,
+            if (highBeam) 1.0f else if (headOn) 0.82f else 0.13f,
+            if (highBeam) 1.0f else if (headOn) 0.84f else 0.15f
+        )
 
         // Arka boydan boya stop çizgisi (Mat_Light_TailBar) ve kesik kesik stop çizgileri (Mat_Light_TailSegments):
         // Normal park/far açıkken zarif yakut kırmızı (2.0f), frene basınca dışa taşmadan lens içinde net parlak fren kırmızısı (11.0f)!
@@ -1247,14 +1278,29 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
         // The spoiler-mounted 14-LED third stop lamp is brake-only, independent of position lights.
         setEmissiveAll(highBrakeMats, if (lamps.brake) { if (tiggo7) 6.5f else 11f } else 0f, 1f, 0.045f, 0.012f)
         setBaseColorAll(highBrakeMats, if (lamps.brake) 1f else 0.18f, if (lamps.brake) 0.12f else 0.012f, if (lamps.brake) 0.04f else 0.008f)
+        // Recessed round front bumper fog-lamp optics: bright warm-white LED glow ONLY when front fog is active.
+        setEmissiveAll(frontFogMats, if (lamps.frontFog) 14.0f else 0f, 1.0f, 0.97f, 0.88f)
+        setBaseColorAll(frontFogMats, if (lamps.frontFog) 1.0f else 0.16f, if (lamps.frontFog) 0.98f else 0.17f, if (lamps.frontFog) 0.92f else 0.19f)
+        scene?.let { syncPoolFogVisibility(it, lamps.frontFog && showHeadBeam) }
         // Lower-center rear bumper fog lamp: vivid crimson when rear fog is active, deep smoked ruby when off.
-        setEmissiveAll(rearFogMats, if (lights.rearFog) 7.0f else 0f, 1f, 0.035f, 0.010f)
-        setBaseColorAll(rearFogMats, if (lights.rearFog) 1f else 0.38f, if (lights.rearFog) 0.06f else 0.012f, if (lights.rearFog) 0.02f else 0.008f)
+        setEmissiveAll(rearFogMats, if (lamps.rearFog) 7.0f else 0f, 1f, 0.035f, 0.010f)
+        setBaseColorAll(rearFogMats, if (lamps.rearFog) 1f else 0.38f, if (lamps.rearFog) 0.06f else 0.012f, if (lamps.rearFog) 0.02f else 0.008f)
         // Reverse lamp lights crisp white ONLY in reverse gear; otherwise subtle smoked reflector behind lamp lens.
-        setEmissiveAll(reverseMats, if (lights.reverse) 3.5f else 0f, 0.96f, 0.98f, 1.0f)
-        if (lights.reverse) setBaseColorAll(reverseMats, 0.95f, 0.97f, 1.0f)
+        setEmissiveAll(reverseMats, if (lamps.reverse) 3.5f else 0f, 0.96f, 0.98f, 1.0f)
+        if (lamps.reverse) setBaseColorAll(reverseMats, 0.95f, 0.97f, 1.0f)
         else setBaseColorAll(reverseMats, 0.20f, 0.22f, 0.25f)
-        scene?.let { syncPoolHeadVisibility(it, lamps.headlights && showHeadBeam) }
+        val beamVisible = headOn && showHeadBeam
+        scene?.let { syncPoolHeadVisibility(it, beamVisible) }
+        if (beamVisible && poolHeadMats.isNotEmpty()) {
+            val alpha = if (highBeam) 0.92f else 0.36f
+            val em = if (highBeam) 4.2f else 0.65f
+            for (mi in poolHeadMats) {
+                try {
+                    mi.setParameter("baseColorFactor", 1f, 1f, 1f, alpha)
+                    mi.setParameter("emissiveFactor", (if (highBeam) 0.94f else 0.88f) * em, (if (highBeam) 0.98f else 0.94f) * em, em)
+                } catch (_: Throwable) {}
+            }
+        }
         updateTurnBlinkEmissive(SystemClock.uptimeMillis(), lamps)
     }
 
@@ -1262,12 +1308,12 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
         if (flashing && nowMs >= flashUntilMs) {
             flashing = false
         }
-        val activeBlink = blinking || flashing
+        val activeBlink = lamps.allowBlink && (blinking || flashing)
         val phase = if (!activeBlink) 0f else {
             ((nowMs - blinkStartMs) % CarAnimSpec.BLINK_MS).toFloat() / CarAnimSpec.BLINK_MS.toFloat()
         }
-        val leftRequested = flashing || (blinking && lights.left)
-        val rightRequested = flashing || (blinking && lights.right)
+        val leftRequested = lamps.allowBlink && (flashing || (blinking && lights.left))
+        val rightRequested = lamps.allowBlink && (flashing || (blinking && lights.right))
         val leftActive = leftRequested && (flashing || lights.leftLampOn != false)
         val rightActive = rightRequested && (flashing || lights.rightLampOn != false)
         val leftPhase = if (lights.leftLampOn == true) minOf(phase, 0.57f) else phase
@@ -1290,10 +1336,10 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
         applyTiggo7RearTurn(tiggo7RearTurnLeft, leftMirrorLvl)
         applyTiggo7RearTurn(tiggo7RearTurnRight, rightMirrorLvl)
 
-        applyTiggo7Drl(tiggo7DrlLeft, lamps.headlights)
-        applyTiggo7Drl(tiggo7DrlRight, lamps.headlights)
-        applyTiggo7Signal(tiggo7SignalLeft, leftRequested, leftActive, leftPhase, lamps.headlights)
-        applyTiggo7Signal(tiggo7SignalRight, rightRequested, rightActive, rightPhase, lamps.headlights)
+        applyTiggo7Drl(tiggo7DrlLeft, lamps)
+        applyTiggo7Drl(tiggo7DrlRight, lamps)
+        applyTiggo7Signal(tiggo7SignalLeft, leftRequested, leftActive, leftPhase, lamps)
+        applyTiggo7Signal(tiggo7SignalRight, rightRequested, rightActive, rightPhase, lamps)
 
         applyFrontSignal(frontSeqLeft, leftRequested, leftActive, leftPhase, lamps.headlights)
         applyFrontSignal(frontSeqRight, rightRequested, rightActive, rightPhase, lamps.headlights)
@@ -1303,9 +1349,20 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
         applyRearSignal(rearSeqRight, rightActive, rightPhase, peakStrength, amberR, amberG, amberB)
     }
 
-    private fun applyTiggo7Drl(materials: List<MaterialInstance>, headlights: Boolean) {
-        setEmissiveAll(materials, if (headlights) 0.8f else 1.15f, 1f, 0.99f, 0.97f)
-        setBaseColorAll(materials, 0.8f, 0.82f, 0.84f)
+    private fun applyTiggo7Drl(materials: List<MaterialInstance>, lamps: CarLampPolicy.State) {
+        if (!lamps.drl) {
+            setEmissiveAll(materials, 0f, 0.96f, 0.99f, 1.0f)
+            setBaseColorAll(materials, 0.14f, 0.15f, 0.18f)
+            return
+        }
+        // Radiant crystalline optical-guide signature glow that catches tight Filament bloom cleanly.
+        val strength = when {
+            lamps.highBeam -> 4.2f
+            lamps.headlights -> 2.6f
+            else -> 3.2f
+        }
+        setEmissiveAll(materials, strength, 0.96f, 0.99f, 1.0f)
+        setBaseColorAll(materials, 0.96f, 0.98f, 1.0f)
     }
 
     /** The outer clear rear inserts are amber indicators; when idle they stay subtle smoked silver behind the lens. */
@@ -1319,7 +1376,7 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
         }
     }
 
-    private fun applyTiggo7Signal(zones: Array<ArrayList<MaterialInstance>>, requested: Boolean, active: Boolean, phase: Float, headlights: Boolean) {
+    private fun applyTiggo7Signal(zones: Array<ArrayList<MaterialInstance>>, requested: Boolean, active: Boolean, phase: Float, lamps: CarLampPolicy.State) {
         for (i in zones.indices) {
             val materials = zones[i]
             if (requested) {
@@ -1327,9 +1384,15 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
                 setEmissiveAll(materials, level * 13.5f, 1f, 0.28f, 0.01f)
                 setTurnBaseColor(materials, level)
             } else {
-                // Match the adjacent projector lens while idle. The U-shaped DRL stays independent.
-                setEmissiveAll(materials, if (headlights) 0.8f else 0f, 1f, 0.99f, 0.97f)
-                if (headlights) setBaseColorAll(materials, 0.8f, 0.82f, 0.84f)
+                // Match the adjacent projector lens while idle; ignite brightly during high-beam / selektör flash.
+                val idleEm = when {
+                    lamps.highBeam -> 14.0f
+                    lamps.headlights -> 0.8f
+                    else -> 0f
+                }
+                setEmissiveAll(materials, idleEm, if (lamps.highBeam) 0.96f else 1f, 0.99f, if (lamps.highBeam) 1f else 0.97f)
+                if (lamps.highBeam) setBaseColorAll(materials, 1f, 1f, 1f)
+                else if (lamps.headlights) setBaseColorAll(materials, 0.8f, 0.82f, 0.84f)
                 else setBaseColorAll(materials, 0.12f, 0.13f, 0.15f)
             }
         }
@@ -1510,6 +1573,16 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
         }
     }
 
+    /** Keep front fog-lamp ground-beam pool out of the Scene while front fog is off (0 idle draw calls). */
+    private fun syncPoolFogVisibility(scn: Scene, show: Boolean) {
+        if (poolFogEntities.isEmpty()) return
+        if (show != poolFogVisible) {
+            poolFogVisible = show
+            if (show) scn.addEntities(poolFogEntities)
+            else scn.removeEntities(poolFogEntities)
+        }
+    }
+
     /** Keep fuel-cap alert mesh out of the Scene while the fuel cap is closed. */
     private fun syncFuelCapAlertVisibility(scn: Scene, show: Boolean) {
         if (fuelCapAlertEntities.isEmpty()) return
@@ -1684,6 +1757,8 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
         prefs.registerOnSharedPreferenceChangeListener(prefListener)
         setColor(CarColorPrefs.get(context, model))
         showHeadBeam = HomeScreenPrefs.headlightBeam(context)
+        lampMode = CarLampMode.fromIndex(HomeScreenPrefs.carLampMode(context))
+        blinking = lampState.allowBlink && (lights.left || lights.right)
         applyLightsStatic()
         syncActive()
     }
@@ -1708,6 +1783,8 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
         roofPaintMats.clear()
         plateMats.clear()
         headMats.clear()
+        poolHeadMats.clear()
+        frontFogMats.clear()
         baseColorCache.clear()
         emissiveCache.clear()
         brakeMats.clear()
@@ -1749,6 +1826,8 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
         tiltLegsVisible = true
         poolHeadEntities = IntArray(0)
         poolHeadVisible = true
+        poolFogEntities = IntArray(0)
+        poolFogVisible = true
         fuelCapAlertEntities = IntArray(0)
         fuelCapAlertVisible = true
         transformsDirty = true
