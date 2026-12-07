@@ -173,8 +173,7 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
 
     // Vehicle state
     private var lights = CarLights.OFF
-    private val themeMode = ThemeMode.read(context)
-    private val lampState get() = CarLampPolicy.resolve(themeMode, LauncherTheme.night, lights)
+    private val lampState get() = CarLampPolicy.resolve(lights)
     private var blinking = false
     private var flashing = false
     private var flashUntilMs = 0L

@@ -16,13 +16,17 @@ internal object CarPaintPalette {
     private val tiggo8 = listOf(CarColor.BEYAZ, CarColor.KUZEY_YESILI, CarColor.BAMBU,
         CarColor.SIYAH, CarColor.KUM_GRI)
 
+    /** 2D keeps the six colours that have raster artwork for every model; only the 3D scenes use model paints. */
     fun colors(model: CarModel, threeD: Boolean): List<CarColor> = when {
+        !threeD -> standard
         model == CarModel.TIGGO -> tiggo7
         model == CarModel.TIGGO8 -> tiggo8
         else -> standard
     }
 
-    fun normalize(model: CarModel, color: CarColor): CarColor = if (model == CarModel.TIGGO) {
+    fun normalize(model: CarModel, color: CarColor, threeD: Boolean = true): CarColor = if (!threeD) {
+        toStandard(color)
+    } else if (model == CarModel.TIGGO) {
         when (color) {
             CarColor.GRAFIT, CarColor.BAMBU, CarColor.KUZEY_YESILI -> CarColor.GOLGE_GRI
             CarColor.MAVI -> CarColor.TEKNOLOJI_GRI
@@ -36,7 +40,9 @@ internal object CarPaintPalette {
             in tiggo8 -> color
             else -> CarColor.KUM_GRI
         }
-    } else {
+    } else toStandard(color)
+
+    private fun toStandard(color: CarColor): CarColor =
         when (color) {
             CarColor.TEKNOLOJI_GRI -> CarColor.GUMUS
             CarColor.GOLGE_GRI -> CarColor.GRAFIT
@@ -47,7 +53,6 @@ internal object CarPaintPalette {
             CarColor.KUM_GRI -> CarColor.GUMUS
             else -> color
         }
-    }
 
     fun isTwoTone(color: CarColor): Boolean = color == CarColor.BEYAZ_SIYAH || color == CarColor.KIRMIZI_SIYAH
 
