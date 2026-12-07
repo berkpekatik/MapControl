@@ -87,10 +87,6 @@ object HomeScreenPrefs {
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().putBoolean(KEY_TIGGO8_3D, use3d).apply()
     }
 
-    /** Tiggo 8 seçili ve 3D görünüm etkin mi. */
-    @JvmStatic fun isTiggo83dActive(context: Context): Boolean =
-        isTiggo8Selected(context) && tiggo8Model3d(context)
-
     @JvmStatic fun supportsLicensePlate(context: Context): Boolean = is3dActive(context)
 
     /** Shared editor for the home-screen settings card and the launcher's direct Plate button. */
