@@ -130,6 +130,7 @@
     <string name="launcher_climate_air_foot">Foot vents</string>
     <string name="launcher_climate_air_window">Windshield vents</string>
     <string name="launcher_climate_recirc">Recirculation</string>
+    <string name="launcher_climate_sync">Sync (passenger follows driver)</string>
     <string name="launcher_climate_decrease">Decrease</string>
     <string name="launcher_health_row_battery">Battery</string>
     <string name="launcher_health_all_ok">All normal</string>

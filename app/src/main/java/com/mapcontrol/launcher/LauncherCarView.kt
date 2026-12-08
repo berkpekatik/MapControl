@@ -32,7 +32,7 @@ internal class LauncherCarView(context: Context) : FrameLayout(context) {
                 android.util.Log.e("LauncherCarView", "3D renderer unavailable; using raster fallback", error)
             }
         }
-        if (scene == null) art = CarStageView(context)
+        if (scene == null) art = CarStageView(context, allow3d = true)
         installContent()
     }
 
@@ -69,6 +69,13 @@ internal class LauncherCarView(context: Context) : FrameLayout(context) {
         onFallbackToRaster?.invoke()
     }
 
+    /** Jaecoo 7 3D katmanı ([Car3DLayer]) çiziliyor mu; [is3d] Tiggo 7/8 sahnesidir, yerleşimi ayrıdır. */
+    val isLayer3d: Boolean get() = art?.is3d == true
+    var onRender2d: (() -> Unit)? = null
+        set(value) { field = value; art?.onRender2d = value }
+    internal var onGlassTap: ((GlassTarget, List<FloatArray>, Float, Float) -> Unit)? = null
+        set(value) { field = value; art?.onGlassTap = value }
+    fun holdView(on: Boolean) { art?.holdView(on) }
     var onFallbackToRaster: (() -> Unit)? = null
     var onAnimatingChanged: ((Boolean) -> Unit)? = null
         set(value) { field = value; scene?.onAnimatingChanged = value; art?.onAnimatingChanged = value }

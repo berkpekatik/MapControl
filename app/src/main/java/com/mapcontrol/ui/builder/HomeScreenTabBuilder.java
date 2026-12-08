@@ -92,6 +92,7 @@ public class HomeScreenTabBuilder {
         createBottomBarSection(appearanceGrid);
         createAutoLayoutSection(appearanceGrid);
         createCarOrientationSection(appearanceGrid);
+        createCar3dSection(appearanceGrid);
         createCarModelSection(appearanceGrid);
         createModel3dSection(appearanceGrid);
         createLicensePlateSection(appearanceGrid);
@@ -354,7 +355,11 @@ public class HomeScreenTabBuilder {
                 });
     }
 
-    /** Araç ekranı: Otomatik / Tiggo 7 / Tiggo 8 / Jaecoo (sıra {@code HomeScreenPrefs.vehicleProfileIndex}); launcher bir sonraki açılışta yeniden kurulur. */
+    /**
+     * Ekran tipi (ana ekran düzeni; çizilen araç "Araç modeli"nden ayrıdır): Otomatik / Birleşik ekran / Orta ekran / Dikey ekran.
+     * Kayıtlı değerler {@code HomeScreenPrefs.vehicleProfileIndex}: 0 = Otomatik, 1 = birleşik (TIGGO7), 2 = orta (TIGGO8),
+     * 3 = dikey (PORTRAIT). Launcher bir sonraki açılışta yeniden kurulur.
+     */
     private void createVehicleScreenSection(FeatureGridLayout grid) {
         UiStyles.addSegmentedControl(context, createCard(grid),
                 context.getString(R.string.home_screen_vehicle_screen),
@@ -372,10 +377,10 @@ public class HomeScreenTabBuilder {
                 HomeScreenPrefs.vehicleProfileIndex(context),
                 index -> {
                     HomeScreenPrefs.setVehicleProfileIndex(context, index);
-                    callback.log("Ana ekran araç ekranı: " + index);
-                    // "Klima hava tuşları" Tiggo 8 ekranında görünmez: seçime göre menüyü yeniden kur.
+                    callback.log("Ana ekran ekran tipi: " + index);
+                    // "Klima hava tuşları" orta ekranda (Tiggo 8 düzeni) görünmez: seçime göre menüyü yeniden kur.
                     if (scrollView != null) scrollView.post(this::rebuild);
-                });
+                }).useTwoRows();
     }
 
     /**
@@ -434,6 +439,26 @@ public class HomeScreenTabBuilder {
                 horizontal -> {
                     HomeScreenPrefs.setCarVertical(context, !horizontal);
                     callback.log("Ana ekran araç görünümü: " + (horizontal ? "yatay" : "dikey"));
+                });
+    }
+
+    /** Ana ekrandaki araç: 2D fotoğraf ya da 3D model (3D yalnız Jaecoo 7'de; diğer modeller 2D kalır). */
+    private void createCar3dSection(FeatureGridLayout grid) {
+        // Ayar yalnız Jaecoo 7'yi etkiler; Tiggo 7/8'in kendi 3D kartı var (createModel3dSection). Model değişince sayfa yeniden kurulur.
+        if (!HomeScreenPrefs.supportsCar3d(context)) {
+            return;
+        }
+        UiStyles.addBinarySegmentedControl(context, createCard(grid),
+                context.getString(R.string.home_screen_car_render),
+                context.getString(R.string.home_screen_car_render_3d),
+                context.getString(R.string.home_screen_car_render_2d),
+                context.getString(R.string.home_screen_car_render_3d_help),
+                context.getString(R.string.home_screen_car_render_2d_help),
+                HomeScreenPrefs.car3d(context),
+                threeD -> {
+                    // Anahtar açık = soldaki seçenek (3D model).
+                    HomeScreenPrefs.setCar3d(context, threeD);
+                    callback.log("Ana ekran araç çizimi: " + (threeD ? "3D" : "2D"));
                 });
     }
 

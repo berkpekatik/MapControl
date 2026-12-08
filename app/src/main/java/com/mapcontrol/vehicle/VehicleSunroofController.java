@@ -302,6 +302,14 @@ public final class VehicleSunroofController implements VehicleMetricsRepository.
         }
     }
 
+    /** Bekleyen aç / kapat takip darbelerini iptal eder (tek komut gönderen başka bir yol devralırken). */
+    public void cancelPendingCommands() {
+        awaitingSunshadeToOpenGlass = false;
+        awaitingSunshadeToTiltGlass = false;
+        unregisterMetricsListener();
+        handler.removeCallbacksAndMessages(null);
+    }
+
     /**
      * Cam tavan hareketini durdurur.
      */

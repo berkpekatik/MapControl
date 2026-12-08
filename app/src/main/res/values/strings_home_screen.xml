@@ -31,7 +31,7 @@
     <string name="home_screen_about_title">About</string>
     <string name="home_screen_version_line">Home screen version %1$s (%2$s)</string>
     <string name="home_screen_reset_button">Reset</string>
-    <string name="home_screen_vehicle_screen">Vehicle screen</string>
+    <string name="home_screen_vehicle_screen">Screen type</string>
     <string name="home_screen_radio_command">Radio command type</string>
     <string name="home_screen_radio_type1">Type 1</string>
     <string name="home_screen_radio_type2">Type 2</string>
@@ -49,12 +49,12 @@
     <string name="home_screen_start_help_earliest">The home screen appears as soon as the app is ready at car startup.</string>
     <string name="home_screen_start_help_power">The home screen appears once the car power state is read.</string>
     <string name="home_screen_vehicle_auto">Auto</string>
-    <string name="home_screen_vehicle_t7">Tiggo 7</string>
-    <string name="home_screen_vehicle_t8">Tiggo 8</string>
-    <string name="home_screen_vehicle_jaecoo">Jaecoo</string>
+    <string name="home_screen_vehicle_t7">Combined screen (Tiggo, Omoda)</string>
+    <string name="home_screen_vehicle_t8">Center screen (Tiggo, Omoda)</string>
+    <string name="home_screen_vehicle_jaecoo">Vertical screen (Jaecoo)</string>
     <string name="home_screen_vehicle_help_auto">Chosen automatically from the screen size. Applied the next time the home screen opens.</string>
-    <string name="home_screen_vehicle_help_t7">12×6 grid and the current bottom bar. Applied the next time the home screen opens.</string>
-    <string name="home_screen_vehicle_help_t8">12×8 grid and a thin flat bottom bar; layouts are separate from Tiggo 7. Applied the next time the home screen opens.</string>
+    <string name="home_screen_vehicle_help_t7">Instrument cluster and center screen in one piece. 12×6 grid and the current bottom bar. Applied the next time the home screen opens.</string>
+    <string name="home_screen_vehicle_help_t8">One large center screen. 12×8 grid and a thin flat bottom bar; layouts are separate from the combined screen. Applied the next time the home screen opens.</string>
     <string name="home_screen_vehicle_help_jaecoo">Vertical screen: car on top, four cards in a 2×2 grid below; the home screen stays in portrait and its layouts are separate. Applied the next time the home screen opens.</string>
     <string name="home_screen_sport_mode_help_on">In Sport, a chronograph screen opens (Stage layout only).</string>
     <string name="home_screen_sport_mode_help_off">Sport keeps the original theme.</string>
