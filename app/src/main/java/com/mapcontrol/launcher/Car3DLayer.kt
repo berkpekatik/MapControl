@@ -513,11 +513,27 @@ internal class Car3DLayer(context: Context, private val assetPath: String) : Tex
             }
 
             override fun onResized(width: Int, height: Int) {
-                fView?.viewport = Viewport(0, 0, width, height)
+                // Yüzey kurulumdan önce hazırsa UiHelper.attachTo burayı 0×0 ile çağırır (desired size verilmedi):
+                // görünüm boyutuna düşülür, yoksa görünüm alanı 0 kalır ve araç hiç çizilmez.
+                applyViewport(width, height)
                 requestFrame()
             }
         }
         ui.attachTo(this)
+    }
+
+    private fun applyViewport(w: Int = width, h: Int = height) {
+        val vw = if (w > 0) w else width
+        val vh = if (h > 0) h else height
+        if (vw > 0 && vh > 0) fView?.viewport = Viewport(0, 0, vw, vh)
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        if (fView != null) {
+            applyViewport(w, h)
+            requestFrame()
+        }
     }
 
     private fun tearDown() {

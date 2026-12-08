@@ -71,7 +71,7 @@ class SahneStage(private val activity: Activity, private val portraitLayout: Boo
     private var carW = 0
     /** Araç dikey mi (burun yukarı; Ana ekran ayarı). Değişince etkinlik yeniden kurulur ([HomeScreenPrefs.signature]). */
     /** 3D araç her düzende aynı açıdan, yatay kutuda durur (dar dikey kutu çapraz aracı ve dokunuş alanını kırpar). */
-    private val vertical = HomeScreenPrefs.carVertical(activity) && !car.isLayer3d
+    private val vertical = HomeScreenPrefs.carVertical(activity) && !car.isLayer3d && !car.is3d
     /** Aracın gövde kutusu (sahne pikseli; açılan parçalar hariç); ölçü değişmedikçe yeniden hesaplanmaz. */
     private var carBox = StageFit.Box(0f, 0f, 0f, 0f)
     /**

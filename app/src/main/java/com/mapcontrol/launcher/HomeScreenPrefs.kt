@@ -45,9 +45,9 @@ object HomeScreenPrefs {
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().putBoolean(KEY_CAR_VERTICAL, vertical).apply()
     }
 
-    /** Ana ekrandaki araç 3D model mi (modelin 3D hali varsa; [CarModel.scene3d]); varsayılan açık. */
+    /** Ana ekrandaki araç 3D model mi (modelin 3D hali varsa; [CarModel.scene3d]); varsayılan kapalı (2D). */
     @JvmStatic fun car3d(context: Context): Boolean =
-        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getBoolean(KEY_CAR_3D, true)
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getBoolean(KEY_CAR_3D, false)
 
     @JvmStatic fun setCar3d(context: Context, on: Boolean) {
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().putBoolean(KEY_CAR_3D, on).apply()
@@ -88,9 +88,9 @@ object HomeScreenPrefs {
 
     @JvmStatic fun is3dActive(context: Context): Boolean = model3d(context)
 
-    /** "Tiggo 8 3D modeli": true = etkileşimli 3D sahne (varsayılan), false = klasik 2D üstten görünüm. */
+    /** "Tiggo 8 3D modeli": true = etkileşimli 3D sahne, false = klasik 2D üstten görünüm (varsayılan). */
     @JvmStatic fun tiggo8Model3d(context: Context): Boolean =
-        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getBoolean(KEY_TIGGO8_3D, true)
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getBoolean(KEY_TIGGO8_3D, false)
 
     @JvmStatic fun setTiggo8Model3d(context: Context, use3d: Boolean) {
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().putBoolean(KEY_TIGGO8_3D, use3d).apply()
