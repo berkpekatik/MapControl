@@ -40,10 +40,10 @@ internal object LicensePlate {
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 
         // Full-height face with a thin holder and no unused name strip.
-        canvas.drawColor(Color.rgb(22, 24, 28))
-        paint.color = Color.rgb(250, 250, 248)
+        canvas.drawColor(Color.rgb(18, 20, 24))
+        paint.color = Color.rgb(255, 255, 253)
         canvas.drawRoundRect(9f, 9f, 1015f, 247f, 12f, 12f, paint)
-        paint.color = Color.rgb(0, 59, 158)
+        paint.color = Color.rgb(0, 59, 166)
         canvas.drawRect(12f, 12f, 92f, 244f, paint)
         paint.color = Color.WHITE
         paint.typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
@@ -53,7 +53,10 @@ internal object LicensePlate {
 
         val plateText = number.trim().replace(Regex("\\s+"), " ").uppercase(Locale.ROOT)
         if (plateText.isNotEmpty()) {
-            paint.color = Color.rgb(12, 12, 12)
+            paint.color = Color.rgb(5, 5, 5)
+            paint.style = Paint.Style.FILL_AND_STROKE
+            paint.strokeWidth = 5.5f
+            paint.strokeJoin = Paint.Join.ROUND
             paint.typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
             paint.textAlign = Paint.Align.LEFT
             paint.textSize = 200f
@@ -65,11 +68,11 @@ internal object LicensePlate {
             val baseline = 128f - (bounds.top + bounds.bottom) / 2f
             val glyphs = plateText.codePoints().toArray().map { String(Character.toChars(it)) }
             val widths = glyphs.map { paint.measureText(it) }
-            val tracking = 8f
+            val tracking = 9f
             val naturalWidth = (widths.sum() + tracking * (glyphs.size - 1)).coerceAtLeast(1f)
-            val scaleX = minOf(1.1f, 892f / naturalWidth)
+            val scaleX = minOf(1.1f, 886f / naturalWidth)
             val drawnWidth = naturalWidth * scaleX
-            val startX = 108f + (892f - drawnWidth) / 2f
+            val startX = 110f + (886f - drawnWidth) / 2f
             canvas.save()
             canvas.translate(startX, 0f)
             canvas.scale(scaleX, 1f)
@@ -79,6 +82,8 @@ internal object LicensePlate {
                 x += widths[index] + tracking
             }
             canvas.restore()
+            paint.style = Paint.Style.FILL
+            paint.strokeWidth = 0f
         }
     }
 

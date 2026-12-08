@@ -179,6 +179,22 @@ class LauncherSettings(private val activity: Activity, private val onEditHome: (
 
         if (HomeScreenPrefs.supportsHeadlightBeam(activity)) {
             addView(gap(activity, 12, vertical = true))
+            val lampMode = CarLampMode.fromIndex(HomeScreenPrefs.carLampMode(activity))
+            addView(text(activity, LauncherTheme.LABEL_SP, LauncherTheme.TEXT_SECONDARY).apply {
+                setText(R.string.home_screen_car_lamps)
+            }, fullWidth())
+            addView(gap(activity, 8, vertical = true))
+            addView(carLampModeSegments(d, lampMode), fullWidth())
+            addView(gap(activity, 4, vertical = true))
+            addView(text(activity, LauncherTheme.LABEL_SP - 2f, LauncherTheme.TEXT_SECONDARY, maxLines = 2).apply {
+                setText(when (lampMode) {
+                    CarLampMode.VEHICLE -> R.string.home_screen_car_lamps_help_vehicle
+                    CarLampMode.ALWAYS_ON -> R.string.home_screen_car_lamps_help_on
+                    CarLampMode.ALWAYS_OFF -> R.string.home_screen_car_lamps_help_off
+                })
+            }, fullWidth())
+
+            addView(gap(activity, 12, vertical = true))
             val beamOn = HomeScreenPrefs.headlightBeam(activity)
             addView(onOffControl(R.string.home_screen_headlight_beam, beamOn) { value ->
                 d.dismiss()
@@ -282,6 +298,40 @@ class LauncherSettings(private val activity: Activity, private val onEditHome: (
                 d.dismiss()
                 LauncherEdition.openSettings(activity)
             }, fullWidth())
+        }
+    }
+
+    /** 3D araç dış ışık davranışı: Araç durumu / Sürekli açık / Kapalı (temadan bağımsız). */
+    private fun carLampModeSegments(d: Dialog, current: CarLampMode): View {
+        val options = arrayOf(
+            CarLampMode.VEHICLE to R.string.home_screen_car_lamps_vehicle,
+            CarLampMode.ALWAYS_ON to R.string.home_screen_car_lamps_on,
+            CarLampMode.ALWAYS_OFF to R.string.home_screen_car_lamps_off,
+        )
+        return LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = rounded(activity, LauncherTheme.CONTROL, SEGMENT_RADIUS_DP)
+            val p = activity.dp(6)
+            setPadding(p, p, p, p)
+            options.forEachIndexed { i, (mode, labelRes) ->
+                if (i > 0) addView(gap(activity, 6))
+                val selected = mode == current
+                addView(text(activity, LauncherTheme.BODY_SP,
+                    if (selected) LauncherTheme.ON_ACCENT else LauncherTheme.TEXT, medium = true).apply {
+                    setText(labelRes)
+                    gravity = Gravity.CENTER
+                    if (selected) background = rounded(activity, LauncherTheme.ACCENT, SEGMENT_RADIUS_DP - 4)
+                    isClickable = true
+                    isFocusable = true
+                    isSelected = selected
+                    contentDescription = activity.getString(R.string.home_screen_car_lamps) + ": " + activity.getString(labelRes)
+                    setOnClickListener {
+                        d.dismiss()
+                        if (mode != current) HomeScreenPrefs.setCarLampMode(activity, mode.index)
+                    }
+                    pressFeedback()
+                }, LinearLayout.LayoutParams(0, activity.dp(LauncherTheme.TOUCH_MIN_DP), 1f))
+            }
         }
     }
 

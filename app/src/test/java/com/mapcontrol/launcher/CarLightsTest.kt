@@ -33,7 +33,9 @@ class CarLightsTest {
         CarLightSignals.read { asked += it; 0 }
         assertTrue(com.desaysv.ivi.extra.project.carinfo.ReadOnlyID.ID_BRAKE_PEDAL in asked)
         assertTrue(com.desaysv.ivi.extra.project.carinfo.ReadOnlyID.ID_HAZARD_LIGHT in asked)
-        assertEquals(6, asked.size)
+        assertTrue(com.desaysv.ivi.extra.project.carinfo.ReadOnlyID.ID_HIGH_BEAM_STS in asked)
+        assertTrue(com.desaysv.ivi.extra.project.carinfo.ReadOnlyID.ID_FRONT_FOG_LIGHT_STS in asked)
+        assertEquals(8, asked.size)
     }
 
     @Test
@@ -95,6 +97,22 @@ class CarLightsTest {
             assertEquals(CarLights(head = true, rearFog = true), CarLights.parse("head,$alias"))
         }
         assertFalse(CarLights.parse("head,brake,reverse,hazard").rearFog)
+    }
+
+    @Test
+    fun highBeamAndFrontFogDecodeAndParseAliases() {
+        val hb = CarLightSignals.decode(head = 0, left = 0, right = 0, gear = 1, brake = 0, hazard = 0, highBeam = 1, frontFog = 1)
+        assertTrue(hb.highBeam)
+        assertTrue(hb.frontFog)
+        assertFalse(hb.head)
+        assertFalse(CarLightSignals.decode(head = 1, left = 0, right = 0, gear = 1, brake = 0, hazard = 0, highBeam = 0, frontFog = 0).highBeam)
+        assertFalse(CarLightSignals.decode(head = 1, left = 0, right = 0, gear = 1, brake = 0, hazard = 0, highBeam = 0, frontFog = 0).frontFog)
+        for (alias in listOf("high_beam", "highbeam", "selektor", "flash")) {
+            assertEquals(CarLights(highBeam = true), CarLights.parse(alias))
+        }
+        for (alias in listOf("front_fog", "frontfog", "on_sis")) {
+            assertEquals(CarLights(frontFog = true), CarLights.parse(alias))
+        }
     }
 
     @Test

@@ -439,6 +439,10 @@ data class CarLights(
     val hazard: Boolean = false,
     /** Arka sis lambası (tampon altı ortadaki kırmızı sis; CAN ID doğrulanana dek araçta false, demoda "rear_fog" / "fog"). */
     val rearFog: Boolean = false,
+    /** Ön sis farları (ID_FRONT_FOG_LIGHT_STS = 22; demoda "front_fog" / "frontfog" / "on_sis"). */
+    val frontFog: Boolean = false,
+    /** Uzun far / selektör (ID_HIGH_BEAM_STS = 23; demoda "high_beam" / "selektor" / "flash"). */
+    val highBeam: Boolean = false,
     /** Start time from the vehicle notification, shared by all light renderers. */
     val turnEpochMs: Long = 0L,
     val leftLampOn: Boolean? = null,
@@ -450,7 +454,7 @@ data class CarLights(
     companion object {
         @JvmField val OFF = CarLights()
 
-        /** Demo listesi (`--es launcher_demo_lights "head,brake,left,right,reverse,hazard,rear_fog"`); bilinmeyen ad yok sayılır. */
+        /** Demo listesi (`--es launcher_demo_lights "head,high_beam,front_fog,brake,left,right,reverse,hazard,rear_fog"`); bilinmeyen ad yok sayılır. */
         fun parse(raw: String?): CarLights {
             val k = raw.orEmpty().split(',').map { it.trim().lowercase(java.util.Locale.ROOT) }.toSet()
             return CarLights(
@@ -461,6 +465,8 @@ data class CarLights(
                 right = "right" in k,
                 hazard = "hazard" in k,
                 rearFog = "rear_fog" in k || "fog" in k,
+                frontFog = "front_fog" in k || "frontfog" in k || "on_sis" in k,
+                highBeam = "high_beam" in k || "highbeam" in k || "selektor" in k || "flash" in k,
             )
         }
     }
@@ -490,20 +496,34 @@ internal object CarLightSignals {
     /** ID_BRAKE_PEDAL (80): 1 = basılı, 0 = bırakılmış (araçta doğrulandı 2026-11-06). */
     val BRAKE_ON_VALUE: Int? = 1
 
-    /**
-     * ID_HAZARD_LIGHT (79): 1 = dörtlüler açık (araçta doğrulandı 2026-11-06; o sırada 35 ve 34 de 1 okunur). Selektör / uzun far
-     * için değişen bir sinyal görülmedi, okunmaz.
-     */
+    /** ID_HAZARD_LIGHT (79): 1 = dörtlüler açık (araçta doğrulandı 2026-11-06; o sırada 35 ve 34 de 1 okunur). */
     val HAZARD_ON_VALUE: Int? = 1
 
+    /** ID_HIGH_BEAM_STS (23): 1 = uzun far / selektör açık. */
+    val HIGH_BEAM_ON_VALUE: Int? = 1
+
+    /** ID_FRONT_FOG_LIGHT_STS (22): 1 = ön sis farları açık. */
+    val FRONT_FOG_ON_VALUE: Int? = 1
+
     /** Ham değerlerden ışık durumu (saf). Değeri null olan sinyalin ham okuması yok sayılır. */
-    fun decode(head: Int?, left: Int?, right: Int?, gear: Int?, brake: Int?, hazard: Int?): CarLights = CarLights(
+    fun decode(
+        head: Int?,
+        left: Int?,
+        right: Int?,
+        gear: Int?,
+        brake: Int?,
+        hazard: Int?,
+        highBeam: Int? = null,
+        frontFog: Int? = null,
+    ): CarLights = CarLights(
         head = HEAD_ON_VALUE != null && head == HEAD_ON_VALUE,
         brake = BRAKE_ON_VALUE != null && brake == BRAKE_ON_VALUE,
         reverse = REVERSE_GEAR_VALUE != null && gear == REVERSE_GEAR_VALUE,
         left = TURN_ON_VALUE != null && left == TURN_ON_VALUE,
         right = TURN_ON_VALUE != null && right == TURN_ON_VALUE,
         hazard = HAZARD_ON_VALUE != null && hazard == HAZARD_ON_VALUE,
+        frontFog = FRONT_FOG_ON_VALUE != null && frontFog == FRONT_FOG_ON_VALUE,
+        highBeam = HIGH_BEAM_ON_VALUE != null && highBeam == HIGH_BEAM_ON_VALUE,
     )
 
     /** Yalnızca değeri bilinen sinyalleri okur ([ro]: ReadOnly kimliği → ham değer). */
@@ -514,5 +534,7 @@ internal object CarLightSignals {
         gear = REVERSE_GEAR_VALUE?.let { ro(ReadOnlyID.ID_GEARBOX_STATE) },
         brake = BRAKE_ON_VALUE?.let { ro(ReadOnlyID.ID_BRAKE_PEDAL) },
         hazard = HAZARD_ON_VALUE?.let { ro(ReadOnlyID.ID_HAZARD_LIGHT) },
+        highBeam = HIGH_BEAM_ON_VALUE?.let { ro(ReadOnlyID.ID_HIGH_BEAM_STS) },
+        frontFog = FRONT_FOG_ON_VALUE?.let { ro(ReadOnlyID.ID_FRONT_FOG_LIGHT_STS) },
     )
 }
