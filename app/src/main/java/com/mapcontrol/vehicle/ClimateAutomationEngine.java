@@ -22,6 +22,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -47,6 +48,7 @@ public final class ClimateAutomationEngine {
         WAITING_START_DELAY,
         ACTIVE,
         COMPLETED_TIMEOUT,
+        COOLDOWN_SKIPPED,
         MANUAL_OVERRIDE,
         UNSUPPORTED
     }
@@ -97,11 +99,16 @@ public final class ClimateAutomationEngine {
     private static final long DRIVE_REARM_GAP_MS = TimeUnit.SECONDS.toMillis(30);
     /**
      * Araç ilk çalıştığında (PowerMode 1 veya 2 geçişinde) BCM/klima ünitesinin ilk paketi
-     * kaçırmaması için en fazla 3 deneme (0s, 2s, 4s) yapılır; ardından komut kilitlenir ve
-     * sürüş boyunca bir daha gönderilmez. Böylece sürücü araç ekranından manuel kapattığında
-     * otomasyon tekrar açmaz.
+     * kaçırmaması için aralıklı olarak en fazla 4 deneme (en az 2 sn arayla) yapılır ve
+     * son denemeden sonra 3 sn geri bildirim beklenir; yanıt alınamazsa komut bu sürüş için
+     * kilitlenir. Böylece marş anındaki uyanma gecikmelerinde erken "desteklenmiyor" uyarısı
+     * oluşmaz ve manuel kapatma / donanım eksikliğinde sonsuz tekrar yapılmaz.
      */
-    private static final int MAX_STARTUP_SEND_ATTEMPTS = 3;
+    static final int MAX_STARTUP_SEND_ATTEMPTS = 4;
+    static final long MIN_SEND_RETRY_INTERVAL_MS = 2_000L;
+    static final long FINAL_FEEDBACK_GRACE_MS = 3_000L;
+    private static final long COMMAND_BURST_GAP_MS = 120L;
+    static final long OFF_ECHO_SUPPRESS_MS = 800L;
     private static final int MODULE_HVAC = VDEventCarInfo.MODULE_HVAC;
     private static final int MODULE_SETTING = VDEventCarInfo.MODULE_CAR_SETTING;
     private static final int MODULE_READONLY = VDEventCarInfo.MODULE_READONLY_INFO;
@@ -135,26 +142,30 @@ public final class ClimateAutomationEngine {
     private final SharedPreferences prefs;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final Set<Listener> listeners = new CopyOnWriteArraySet<>();
-    private final Set<String> firedThisDrive = new HashSet<>();
-    private final Set<String> appliedThisDrive = new HashSet<>();
-    private final Set<String> appliedWhileReady = new HashSet<>();
-    private final Set<String> manualOverridesThisDrive = new HashSet<>();
-    private final Set<String> pendingDeactivation = new HashSet<>();
+    private final Set<String> firedThisDrive = ConcurrentHashMap.newKeySet();
+    private final Set<String> appliedThisDrive = ConcurrentHashMap.newKeySet();
+    private final Set<String> appliedWhileReady = ConcurrentHashMap.newKeySet();
+    private final Set<String> manualOverridesThisDrive = ConcurrentHashMap.newKeySet();
+    /** Bu sürüşte kapatma süresini doldurup tamamlanan kurallar (sıcaklık dalgalansa da tekrar açılmaz). */
+    private final Set<String> completedThisDrive = ConcurrentHashMap.newKeySet();
+    /** Kısa mola soğuma süresi nedeniyle bu sürüşte atlanan kurallar. */
+    private final Set<String> skippedByCooldownThisDrive = ConcurrentHashMap.newKeySet();
+    private final Set<String> pendingDeactivation = ConcurrentHashMap.newKeySet();
     /** Araç geri bildirimiyle gerçekten aktif olduğu görülen kurallar (bu sürüş). */
-    private final Set<String> confirmedActive = new HashSet<>();
-    private final Set<String> awaitingActivationFeedback = new HashSet<>();
+    private final Set<String> confirmedActive = ConcurrentHashMap.newKeySet();
+    private final Set<String> awaitingActivationFeedback = ConcurrentHashMap.newKeySet();
     /**
      * Bu sürüşte ön cam kuralı için ID_AC_MAX_FRONT_DEFOREST (24) açıldı mı. Kapatma, o anki mod
      * tercihine değil buna göre yapılır; böylece kural aktifken Fan → Rezistans geçişinde 24 açık kalmaz.
      */
     private boolean windshieldFanAppliedThisDrive;
     private final Set<String> feedbackReadErrorsReported = new HashSet<>();
-    private final Map<String, Integer> sendAttemptsThisPhase = new HashMap<>();
-    private final Map<String, Long> lastSentElapsedMs = new HashMap<>();
+    private final Map<String, Integer> sendAttemptsThisPhase = new ConcurrentHashMap<>();
+    private final Map<String, Long> lastSentElapsedMs = new ConcurrentHashMap<>();
     private final Map<String, String> lastRuleEvaluationStates = new HashMap<>();
     private final Map<String, String> lastCommandErrors = new HashMap<>();
-    private final Map<String, Long> ruleActivatedAtMs = new HashMap<>();
-    private final Map<String, Long> ruleEnabledAtMs = new HashMap<>();
+    private final Map<String, Long> ruleActivatedAtMs = new ConcurrentHashMap<>();
+    private final Map<String, Long> ruleEnabledAtMs = new ConcurrentHashMap<>();
     private final ScheduledExecutorService io = Executors.newSingleThreadScheduledExecutor();
 
     private volatile boolean started;
@@ -318,6 +329,7 @@ public final class ClimateAutomationEngine {
             try {
                 if (!CarInfoProxy.getInstance().isServiceConnnected()) {
                     if (lastPowerMode != -1) {
+                        recordActiveRulesLastRun(System.currentTimeMillis());
                         lastPowerMode = -1;
                         ignitionOnAtMs = 0;
                         driveReadySinceMs = 0;
@@ -328,9 +340,13 @@ public final class ClimateAutomationEngine {
                         callbacksRegistered = false;
                         firedThisDrive.clear();
                         appliedThisDrive.clear();
+                        confirmedActive.clear();
+                        completedThisDrive.clear();
+                        skippedByCooldownThisDrive.clear();
                         windshieldFanAppliedThisDrive = false;
                         appliedWhileReady.clear();
                         sendAttemptsThisPhase.clear();
+                        lastSentElapsedMs.clear();
                         ruleActivatedAtMs.clear();
                         lastSuccessfulPollElapsedMs = 0;
                         log("Araç veri bağlantısı kesildi; sonraki bağlantıda otomasyon yeniden başlatılacak");
@@ -361,6 +377,7 @@ public final class ClimateAutomationEngine {
     }
 
     private void rearmAfterPollingGap() {
+        recordActiveRulesLastRun(System.currentTimeMillis());
         lastPowerMode = -1;
         ignitionOnAtMs = 0;
         driveReadySinceMs = 0;
@@ -368,9 +385,13 @@ public final class ClimateAutomationEngine {
         engineStartedThisDrive = false;
         firedThisDrive.clear();
         appliedThisDrive.clear();
+        confirmedActive.clear();
+        completedThisDrive.clear();
+        skippedByCooldownThisDrive.clear();
         windshieldFanAppliedThisDrive = false;
         appliedWhileReady.clear();
         sendAttemptsThisPhase.clear();
+        lastSentElapsedMs.clear();
         ruleActivatedAtMs.clear();
         lastSuccessfulPollElapsedMs = SystemClock.elapsedRealtime();
         log("Konfor otomasyonu: 30 saniyeden uzun izleme kesintisi; "
@@ -387,7 +408,10 @@ public final class ClimateAutomationEngine {
             }
             firedThisDrive.clear();
             sendAttemptsThisPhase.clear();
+            lastSentElapsedMs.clear();
             manualOverridesThisDrive.clear();
+            completedThisDrive.clear();
+            skippedByCooldownThisDrive.clear();
             ruleActivatedAtMs.clear();
             refreshFromBus();
             evaluate("rules");
@@ -395,16 +419,37 @@ public final class ClimateAutomationEngine {
         });
     }
 
+    public void notifyRearmCooldownChanged() {
+        io.execute(() -> {
+            int cooldownMin = ClimateAutomationStore.getRearmCooldownMinutes(prefs);
+            long nowMs = System.currentTimeMillis();
+            for (String id : new HashSet<>(skippedByCooldownThisDrive)) {
+                long lastRunAt = ClimateAutomationStore.getLastRuleRunAtMs(prefs, id);
+                if (remainingRearmCooldownMs(cooldownMin, lastRunAt, driveReadySinceMs, nowMs) <= 0L) {
+                    skippedByCooldownThisDrive.remove(id);
+                }
+            }
+            evaluate("rearm_cooldown");
+            notifyListeners();
+        });
+    }
+
     public void notifyRuleChanged(String id) {
         io.execute(() -> {
+            ClimateAutomationStore.Rule rule = ClimateAutomationStore.getRule(prefs, id);
             manualOverridesThisDrive.remove(id);
+            completedThisDrive.remove(id);
+            skippedByCooldownThisDrive.remove(id);
             sendAttemptsThisPhase.remove(id);
+            lastSentElapsedMs.remove(id);
+            if (rule.enabled) {
+                ClimateAutomationStore.clearLastRuleRunAtMs(prefs, id);
+            }
             if (!appliedThisDrive.contains(id)) {
                 ruleActivatedAtMs.remove(id);
                 ruleEnabledAtMs.put(id, System.currentTimeMillis());
             }
             refreshFromBus();
-            ClimateAutomationStore.Rule rule = ClimateAutomationStore.getRule(prefs, id);
             Double temp = outsideTempC;
             boolean tempMatches = temp != null
                     && ClimateAutomationStore.matchesTemperature(temp, rule.compare, rule.tempC);
@@ -429,6 +474,7 @@ public final class ClimateAutomationEngine {
                 firedThisDrive.remove(id);
             } else if (appliedThisDrive.contains(id)) {
                 if (applyRule(id, rule)) {
+                    lastSentElapsedMs.put(id, SystemClock.elapsedRealtime());
                     ruleActivatedAtMs.putIfAbsent(id, System.currentTimeMillis());
                     firedThisDrive.add(id);
                     if (lastPowerMode == 1) {
@@ -446,6 +492,9 @@ public final class ClimateAutomationEngine {
 
     public void disableRule(String id) {
         io.execute(() -> {
+            completedThisDrive.remove(id);
+            skippedByCooldownThisDrive.remove(id);
+            lastSentElapsedMs.remove(id);
             ruleActivatedAtMs.remove(id);
             deactivateRule(id);
             refreshFromBus();
@@ -461,7 +510,10 @@ public final class ClimateAutomationEngine {
             }
             firedThisDrive.clear();
             sendAttemptsThisPhase.clear();
+            lastSentElapsedMs.clear();
             manualOverridesThisDrive.clear();
+            completedThisDrive.clear();
+            skippedByCooldownThisDrive.clear();
             ruleActivatedAtMs.clear();
             notifyListeners();
         });
@@ -511,8 +563,12 @@ public final class ClimateAutomationEngine {
                 map.put(id, new RuleStatus(RuleRunState.MANUAL_OVERRIDE, 0));
                 continue;
             }
-            if (isRuleTimedOut(id, rule, nowMs)) {
+            if (completedThisDrive.contains(id) || isRuleTimedOut(id, rule, nowMs)) {
                 map.put(id, new RuleStatus(RuleRunState.COMPLETED_TIMEOUT, 0));
+                continue;
+            }
+            if (skippedByCooldownThisDrive.contains(id)) {
+                map.put(id, new RuleStatus(RuleRunState.COOLDOWN_SKIPPED, 0));
                 continue;
             }
             if (!connected || !hasIgnitionPower) {
@@ -672,12 +728,6 @@ public final class ClimateAutomationEngine {
             // elle açıp kapatması kuralın aktif / manuel müdahale durumunu etkilemez.
             return;
         }
-        Long sentAt = lastSentElapsedMs.get(ruleId);
-        long nowElapsed = SystemClock.elapsedRealtime();
-        // Kendi gönderdiğimiz komutun hemen ardından gelen ilk yansımayı (800ms) yoksay
-        if (sentAt != null && (nowElapsed - sentAt) < 800L) {
-            return;
-        }
         boolean isOffNotification;
         boolean isOnNotification;
         if (ClimateAutomationStore.usesHeatLevel(ruleId)) {
@@ -694,19 +744,77 @@ public final class ClimateAutomationEngine {
             isOffNotification = (raw == 0);
             isOnNotification = (raw > 0);
         }
+        Long sentAt = lastSentElapsedMs.get(ruleId);
+        long nowElapsed = SystemClock.elapsedRealtime();
+        // Kendi gönderdiğimiz komutun hemen ardından gelen kapalı yankısını (800ms) yoksay;
+        // ancak aracın "açıldı" onayını (isOnNotification) hiçbir zaman bastırma.
+        if (shouldIgnoreComfortNotifyEcho(isOnNotification, isOffNotification, sentAt, nowElapsed)) {
+            return;
+        }
         if (shouldDetectManualOverride(confirmedActive.contains(ruleId), isOffNotification)) {
+            confirmedActive.remove(ruleId);
+            appliedThisDrive.remove(ruleId);
             firedThisDrive.add(ruleId);
             awaitingActivationFeedback.remove(ruleId);
+            ClimateAutomationStore.setLastRuleRunAtMs(prefs, ruleId, System.currentTimeMillis());
             if (manualOverridesThisDrive.add(ruleId)) {
                 log("Manuel müdahale algılandı (" + ruleId
                         + "); otomasyon bu sürüşte yeniden açmayacak");
             }
+            notifyListeners();
         } else if (isOnNotification) {
             // Araç özelliği aktif ettiğini bildirdi; artık tekrar göndermeye gerek yok
-            confirmedActive.add(ruleId);
+            long nowMs = System.currentTimeMillis();
+            boolean newlyConfirmed = confirmedActive.add(ruleId);
             firedThisDrive.add(ruleId);
             awaitingActivationFeedback.remove(ruleId);
+            ruleActivatedAtMs.putIfAbsent(ruleId, nowMs);
+            if (newlyConfirmed) {
+                ClimateAutomationStore.setLastRuleRunAtMs(prefs, ruleId, nowMs);
+            }
+            notifyListeners();
         }
+    }
+
+    static boolean shouldIgnoreComfortNotifyEcho(
+            boolean isOnNotification,
+            boolean isOffNotification,
+            Long lastSentElapsedMs,
+            long nowElapsedMs) {
+        if (isOnNotification || !isOffNotification || lastSentElapsedMs == null) {
+            return false;
+        }
+        return (nowElapsedMs - lastSentElapsedMs) < OFF_ECHO_SUPPRESS_MS;
+    }
+
+    static boolean isSendRetryReady(Long lastSentElapsedMs, long nowElapsedMs, long minIntervalMs) {
+        return lastSentElapsedMs == null || (nowElapsedMs - lastSentElapsedMs) >= minIntervalMs;
+    }
+
+    static boolean hasFinalFeedbackTimedOut(Long lastSentElapsedMs, long nowElapsedMs, long graceMs) {
+        return lastSentElapsedMs != null && (nowElapsedMs - lastSentElapsedMs) >= graceMs;
+    }
+
+    static long remainingRearmCooldownMs(
+            int cooldownMinutes, long lastRunAtMs, long driveReadySinceMs, long nowMs) {
+        if (cooldownMinutes <= 0 || lastRunAtMs <= 0L || nowMs <= 0L) {
+            return 0L;
+        }
+        // Kısa mola beklemesi yalnızca önceki sürüşten kalan çalışma zamanı için geçerlidir;
+        // aynı sürüş içinde sıcaklık yükselip kapanan sürekli kuralları "kısa mola" sayma.
+        if (driveReadySinceMs > 0L && lastRunAtMs >= driveReadySinceMs) {
+            return 0L;
+        }
+        long elapsedMs = nowMs - lastRunAtMs;
+        if (elapsedMs < 0L) {
+            return 0L;
+        }
+        long cooldownMs = cooldownMinutes * 60_000L;
+        return elapsedMs < cooldownMs ? (cooldownMs - elapsedMs) : 0L;
+    }
+
+    static boolean shouldClearStateOnTempMismatch(boolean completedOrTimedOut, boolean manualOverride) {
+        return !completedOrTimedOut && !manualOverride;
     }
 
     /** Rezistans modunda ön cam kuralı için 24 (ID_AC_MAX_FRONT_DEFOREST) bildirimleri yok sayılır. */
@@ -829,8 +937,13 @@ public final class ClimateAutomationEngine {
             engineStartedThisDrive = false;
             awaitingRestartAfterPowerDown = false;
             firedThisDrive.clear();
+            appliedThisDrive.clear();
+            windshieldFanAppliedThisDrive = false;
             confirmedActive.clear();
+            completedThisDrive.clear();
+            skippedByCooldownThisDrive.clear();
             sendAttemptsThisPhase.clear();
+            lastSentElapsedMs.clear();
             ruleActivatedAtMs.clear();
             if (previous == 0) {
                 manualOverridesThisDrive.clear();
@@ -839,13 +952,20 @@ public final class ClimateAutomationEngine {
                     + mode + "), koşullar izleniyor");
             evaluate("power_mode");
         } else if (mode == 1 && previous >= 2) {
+            recordActiveRulesLastRun(System.currentTimeMillis());
             ignitionOnAtMs = 0;
             driveReadySinceMs = 0;
             awaitingRestartAfterPowerDown = true;
             engineStartedThisDrive = false;
             firedThisDrive.clear();
+            appliedThisDrive.clear();
+            windshieldFanAppliedThisDrive = false;
             appliedWhileReady.clear();
+            confirmedActive.clear();
+            completedThisDrive.clear();
+            skippedByCooldownThisDrive.clear();
             sendAttemptsThisPhase.clear();
+            lastSentElapsedMs.clear();
             ruleActivatedAtMs.clear();
             log("PowerMode 2→1; otomasyon PowerMode 1'de iki saniyelik aralıklarla koşulları değerlendirecek");
         } else if (mode >= 2 && previous == 1) {
@@ -854,10 +974,15 @@ public final class ClimateAutomationEngine {
                 ignitionOnAtMs = nowMs;
                 driveReadySinceMs = nowMs;
                 awaitingRestartAfterPowerDown = false;
+                appliedThisDrive.clear();
+                windshieldFanAppliedThisDrive = false;
+                completedThisDrive.clear();
+                skippedByCooldownThisDrive.clear();
                 ruleActivatedAtMs.clear();
                 log("Kontak yeniden açıldı (PowerMode 1→2); otomasyon kuralları tekrar değerlendiriliyor");
             }
             sendAttemptsThisPhase.clear();
+            lastSentElapsedMs.clear();
             if (!appliedWhileReady.isEmpty()) {
                 // PowerMode 1'de gönderilip araç tarafından hiç onaylanmayan (BCM'in kaçırdığı) komutlar
                 // "manuel müdahale" sayılmış olabilir; bunlar kullanıcı kapatması değildir, yeniden denenmeli.
@@ -877,14 +1002,20 @@ public final class ClimateAutomationEngine {
             }
             evaluate("power_mode_2");
         } else if (mode == 0) {
+            recordActiveRulesLastRun(System.currentTimeMillis());
             ignitionOnAtMs = 0;
             driveReadySinceMs = 0;
             awaitingRestartAfterPowerDown = false;
             engineStartedThisDrive = false;
             firedThisDrive.clear();
+            appliedThisDrive.clear();
+            windshieldFanAppliedThisDrive = false;
             appliedWhileReady.clear();
             confirmedActive.clear();
+            completedThisDrive.clear();
+            skippedByCooldownThisDrive.clear();
             sendAttemptsThisPhase.clear();
+            lastSentElapsedMs.clear();
             manualOverridesThisDrive.clear();
             ruleActivatedAtMs.clear();
             ruleEnabledAtMs.clear();
@@ -893,19 +1024,42 @@ public final class ClimateAutomationEngine {
 
     private void applyEngineRunningSignal(String source) {
         if (shouldRearmOnEngineRunning(lastPowerMode, engineStartedThisDrive, true)) {
+            recordActiveRulesLastRun(System.currentTimeMillis());
             engineStartedThisDrive = true;
             awaitingRestartAfterPowerDown = false;
             driveReadySinceMs = System.currentTimeMillis();
             firedThisDrive.clear();
+            appliedThisDrive.clear();
+            windshieldFanAppliedThisDrive = false;
             appliedWhileReady.clear();
             confirmedActive.clear();
+            completedThisDrive.clear();
+            skippedByCooldownThisDrive.clear();
             sendAttemptsThisPhase.clear();
+            lastSentElapsedMs.clear();
             manualOverridesThisDrive.clear();
             awaitingActivationFeedback.clear();
             ruleActivatedAtMs.clear();
             log("Motor çalışıyor algılandı (" + source
                     + "); konfor otomasyonu kuralları değerlendiriliyor");
             evaluate("car_power_run");
+        }
+    }
+
+    private void recordActiveRulesLastRun(long nowMs) {
+        for (String id : confirmedActive) {
+            ClimateAutomationStore.setLastRuleRunAtMs(prefs, id, nowMs);
+        }
+    }
+
+    private static void sleepQuietly(long ms) {
+        if (ms <= 0L) {
+            return;
+        }
+        try {
+            Thread.sleep(ms);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         }
     }
 
@@ -945,6 +1099,8 @@ public final class ClimateAutomationEngine {
         if (driveReadySinceMs == 0L) {
             driveReadySinceMs = now;
         }
+        int rearmCooldownMinutes = ClimateAutomationStore.getRearmCooldownMinutes(prefs);
+        boolean sentCommandThisPass = false;
         for (String id : ClimateAutomationStore.ALL_IDS) {
             ClimateAutomationStore.Rule rule = ClimateAutomationStore.getRule(prefs, id);
             boolean conditionMatches = ClimateAutomationStore.matchesTemperatureWithHysteresis(
@@ -952,15 +1108,21 @@ public final class ClimateAutomationEngine {
             int startDelayRem = remainingStartDelayMinutes(
                     rule, effectiveStartDelayBase(id, driveReadySinceMs), now);
             boolean startDelayPending = startDelayRem > 0;
-            boolean timedOut = isRuleTimedOut(id, rule, now);
+            boolean timedOut = completedThisDrive.contains(id) || isRuleTimedOut(id, rule, now);
+            if (timedOut) {
+                completedThisDrive.add(id);
+            }
 
             if ((!rule.enabled || !conditionMatches || startDelayPending || timedOut) && appliedThisDrive.contains(id)) {
                 if (timedOut) {
                     log("Konfor otomasyonu kapatma süresi doldu (" + id
                             + "); açıldıktan sonra " + rule.delayMinutes + " dk tamamlandığından kapatılıyor");
+                    ClimateAutomationStore.setLastRuleRunAtMs(prefs, id, now);
+                } else if (confirmedActive.contains(id)) {
+                    ClimateAutomationStore.setLastRuleRunAtMs(prefs, id, now);
                 }
                 deactivateRule(id);
-                if (!rule.enabled || !conditionMatches || startDelayPending) {
+                if (!rule.enabled || startDelayPending || (!conditionMatches && !timedOut)) {
                     ruleActivatedAtMs.remove(id);
                 }
             }
@@ -968,26 +1130,16 @@ public final class ClimateAutomationEngine {
                 firedThisDrive.remove(id);
                 awaitingActivationFeedback.remove(id);
                 manualOverridesThisDrive.remove(id);
+                completedThisDrive.remove(id);
+                skippedByCooldownThisDrive.remove(id);
                 sendAttemptsThisPhase.remove(id);
+                lastSentElapsedMs.remove(id);
                 ruleActivatedAtMs.remove(id);
                 logRuleEvaluationState(id, "kural kapalı");
                 continue;
             }
-            if (!conditionMatches) {
-                firedThisDrive.remove(id);
-                awaitingActivationFeedback.remove(id);
-                manualOverridesThisDrive.remove(id);
-                sendAttemptsThisPhase.remove(id);
-                ruleActivatedAtMs.remove(id);
-                logRuleEvaluationState(id, "sıcaklık koşulu eşleşmiyor");
-                continue;
-            }
-            if (startDelayPending) {
-                firedThisDrive.remove(id);
-                awaitingActivationFeedback.remove(id);
-                sendAttemptsThisPhase.remove(id);
-                ruleActivatedAtMs.remove(id);
-                logRuleEvaluationState(id, "açılış gecikmesi bekleniyor (" + startDelayRem + " dk kaldı)");
+            if (manualOverridesThisDrive.contains(id)) {
+                logRuleEvaluationState(id, "manuel kapatıldı");
                 continue;
             }
             if (timedOut) {
@@ -995,16 +1147,55 @@ public final class ClimateAutomationEngine {
                 logRuleEvaluationState(id, "kapatma süresi doldu (" + rule.delayMinutes + " dk)");
                 continue;
             }
-            if (manualOverridesThisDrive.contains(id)) {
+            if (!conditionMatches) {
+                if (shouldClearStateOnTempMismatch(
+                        completedThisDrive.contains(id), manualOverridesThisDrive.contains(id))) {
+                    firedThisDrive.remove(id);
+                    awaitingActivationFeedback.remove(id);
+                    sendAttemptsThisPhase.remove(id);
+                    lastSentElapsedMs.remove(id);
+                    ruleActivatedAtMs.remove(id);
+                }
+                logRuleEvaluationState(id, "sıcaklık koşulu eşleşmiyor");
+                continue;
+            }
+            if (skippedByCooldownThisDrive.contains(id)) {
+                logRuleEvaluationState(id, "kısa mola beklemesi nedeniyle bu sürüşte atlandı");
+                continue;
+            }
+            if (!appliedThisDrive.contains(id) && !confirmedActive.contains(id)) {
+                long lastRunAt = ClimateAutomationStore.getLastRuleRunAtMs(prefs, id);
+                long cooldownRemMs = remainingRearmCooldownMs(
+                        rearmCooldownMinutes, lastRunAt, driveReadySinceMs, now);
+                if (cooldownRemMs > 0L) {
+                    skippedByCooldownThisDrive.add(id);
+                    int remMin = Math.max(1, (int) Math.ceil(cooldownRemMs / 60_000.0));
+                    log("Konfor otomasyonu kısa mola nedeniyle atlandı (" + id
+                            + "): son çalışmadan bu yana " + rearmCooldownMinutes
+                            + " dk dolmadı (" + remMin + " dk kaldı)");
+                    logRuleEvaluationState(id, "kısa mola beklemesi (" + remMin + " dk kaldı)");
+                    continue;
+                }
+            }
+            if (startDelayPending) {
+                firedThisDrive.remove(id);
+                awaitingActivationFeedback.remove(id);
+                sendAttemptsThisPhase.remove(id);
+                lastSentElapsedMs.remove(id);
+                ruleActivatedAtMs.remove(id);
+                logRuleEvaluationState(id, "açılış gecikmesi bekleniyor (" + startDelayRem + " dk kaldı)");
                 continue;
             }
             Boolean activationFeedback = readActivationFeedback(id, rule);
             if (Boolean.TRUE.equals(activationFeedback)) {
-                confirmedActive.add(id);
+                boolean newlyConfirmed = confirmedActive.add(id);
                 awaitingActivationFeedback.remove(id);
                 feedbackReadErrorsReported.remove(id);
                 lastCommandErrors.remove(id);
                 ruleActivatedAtMs.putIfAbsent(id, now);
+                if (newlyConfirmed) {
+                    ClimateAutomationStore.setLastRuleRunAtMs(prefs, id, now);
+                }
                 if (!firedThisDrive.contains(id)) {
                     firedThisDrive.add(id);
                     appliedThisDrive.add(id);
@@ -1024,10 +1215,30 @@ public final class ClimateAutomationEngine {
                         confirmedActive.contains(id),
                         Boolean.FALSE.equals(activationFeedback))
                         && manualOverridesThisDrive.add(id)) {
+                    confirmedActive.remove(id);
+                    appliedThisDrive.remove(id);
                     awaitingActivationFeedback.remove(id);
+                    ClimateAutomationStore.setLastRuleRunAtMs(prefs, id, now);
                     log("Manuel müdahale algılandı (" + id
                             + "); otomasyon bu sürüşte yeniden açmayacak");
                 }
+                continue;
+            }
+            int attemptsSoFar = sendAttemptsThisPhase.getOrDefault(id, 0);
+            long nowElapsedMs = SystemClock.elapsedRealtime();
+            Long lastSent = lastSentElapsedMs.get(id);
+            if (attemptsSoFar >= MAX_STARTUP_SEND_ATTEMPTS) {
+                if (hasFinalFeedbackTimedOut(lastSent, nowElapsedMs, FINAL_FEEDBACK_GRACE_MS)) {
+                    firedThisDrive.add(id);
+                    awaitingActivationFeedback.remove(id);
+                    lastRuleEvaluationStates.remove(id);
+                    lastAction = id;
+                    log("Konfor otomasyonu yanıt alınamadı (" + id + "); "
+                            + attemptsSoFar + " deneme sonrası bu sürüşte tekrar denenmeyecek");
+                }
+                continue;
+            }
+            if (attemptsSoFar > 0 && !isSendRetryReady(lastSent, nowElapsedMs, MIN_SEND_RETRY_INTERVAL_MS)) {
                 continue;
             }
             // Karşıt kural (ısıtma <-> havalandırma) önceden açılmışsa onu derhal kapat
@@ -1037,14 +1248,18 @@ public final class ClimateAutomationEngine {
                 deactivateRule(partnerId);
                 ruleActivatedAtMs.remove(partnerId);
             }
+            if (sentCommandThisPass) {
+                sleepQuietly(COMMAND_BURST_GAP_MS);
+            }
             if (applyRule(id, rule)) {
+                sentCommandThisPass = true;
                 lastCommandErrors.remove(id);
                 appliedThisDrive.add(id);
                 lastSentElapsedMs.put(id, SystemClock.elapsedRealtime());
                 if (lastPowerMode == 1) {
                     appliedWhileReady.add(id);
                 }
-                int attempts = sendAttemptsThisPhase.getOrDefault(id, 0) + 1;
+                int attempts = attemptsSoFar + 1;
                 sendAttemptsThisPhase.put(id, attempts);
                 lastRuleEvaluationStates.remove(id);
                 lastAction = id;
@@ -1052,14 +1267,6 @@ public final class ClimateAutomationEngine {
                     log("Konfor otomasyonu komutu gönderildi: " + id
                             + " (dış ortam " + String.format(java.util.Locale.getDefault(), "%.1f", temp)
                             + "°C, PowerMode=" + lastPowerMode + ", " + reason + ")");
-                }
-                // Başlangıçtaki 3 deneme (0s, 2s, 4s) tamamlandığında komutu bu sürüş için kilitle;
-                // böylece araç ekranından manuel kapatıldığında veya donanım desteklemediğinde sonsuz tekrar yapılmaz.
-                if (attempts >= MAX_STARTUP_SEND_ATTEMPTS) {
-                    firedThisDrive.add(id);
-                    awaitingActivationFeedback.remove(id);
-                    lastRuleEvaluationStates.remove(id);
-                    lastAction = id;
                 }
             }
         }

@@ -763,7 +763,7 @@
     <string name="climate_auto_rear_defrost">Rear window and mirror heat</string>
     <string name="climate_auto_climate">Climate (AUTO)</string>
     <string name="climate_auto_delay_off">Do not auto shut off (continuous)</string>
-    <string name="climate_auto_delay">Auto shut off %1$d min after ignition</string>
+    <string name="climate_auto_delay">Auto shut off %1$d min after activation</string>
     <string name="climate_auto_temp">Threshold: %1$d°C</string>
     <string name="climate_auto_level">Level: %1$d</string>
     <string name="climate_auto_log_on">Comfort automation enabled</string>
@@ -1232,6 +1232,12 @@
     <string name="climate_auto_windshield_mode_fan">Mode: Fan</string>
     <string name="climate_auto_windshield_mode_heater">Mode: Heater</string>
     <string name="climate_auto_windshield_mode_heater_toast">Only works on vehicles with a heated front windshield (e.g. Jaecoo)</string>
+    <string name="climate_auto_rule_status_cooldown">● Short stop • Skipped this drive</string>
+    <string name="climate_auto_rearm_cooldown_title">Short-stop cooldown</string>
+    <string name="climate_auto_rearm_cooldown_desc_off">Off — automation triggers again on every restart.</string>
+    <string name="climate_auto_rearm_cooldown_desc_min">If the car is restarted within %1$d min of the last run, automation will not re-trigger.</string>
+    <string name="climate_auto_rearm_cooldown_chip_off">Off</string>
+    <string name="climate_auto_rearm_cooldown_chip_min">%1$d min</string>
     <!-- Service mode -->
     <string name="service_mode_title">Service Mode</string>
     <string name="service_mode_desc">Hides apps without uninstalling them before a service visit. System apps of the car are left alone; only apps installed later are hidden (Apps &gt; Local list). To restore, put a file named %1$s in the root of a USB drive, write your password in it and plug the drive in.</string>

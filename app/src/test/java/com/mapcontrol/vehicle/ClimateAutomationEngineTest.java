@@ -243,4 +243,74 @@ public class ClimateAutomationEngineTest {
                 ClimateAutomationEngine.resolveRearDefrostCommand(false, new int[] {0}, new int[] {1}));
         assertNull(ClimateAutomationEngine.resolveRearDefrostCommand(false, new int[] {0}, new int[] {0}));
     }
+
+    @Test
+    public void sendRetryEnforcesMinimumSpacingAndFinalFeedbackGrace() {
+        long sentAt = 10_000L;
+        assertTrue(ClimateAutomationEngine.isSendRetryReady(null, sentAt, 2_000L));
+        assertFalse(ClimateAutomationEngine.isSendRetryReady(sentAt, sentAt + 200L, 2_000L));
+        assertFalse(ClimateAutomationEngine.isSendRetryReady(sentAt, sentAt + 1_999L, 2_000L));
+        assertTrue(ClimateAutomationEngine.isSendRetryReady(sentAt, sentAt + 2_000L, 2_000L));
+
+        assertFalse(ClimateAutomationEngine.hasFinalFeedbackTimedOut(null, sentAt + 5_000L, 3_000L));
+        assertFalse(ClimateAutomationEngine.hasFinalFeedbackTimedOut(sentAt, sentAt + 1_000L, 3_000L));
+        assertFalse(ClimateAutomationEngine.hasFinalFeedbackTimedOut(sentAt, sentAt + 2_999L, 3_000L));
+        assertTrue(ClimateAutomationEngine.hasFinalFeedbackTimedOut(sentAt, sentAt + 3_000L, 3_000L));
+    }
+
+    @Test
+    public void comfortNotifyEchoSuppressesImmediateOffButAcceptsImmediateOn() {
+        long sentAt = 5_000L;
+        // Fast ON confirmation (< 800ms) must NEVER be ignored
+        assertFalse(ClimateAutomationEngine.shouldIgnoreComfortNotifyEcho(true, false, sentAt, sentAt + 50L));
+        assertFalse(ClimateAutomationEngine.shouldIgnoreComfortNotifyEcho(true, false, sentAt, sentAt + 799L));
+
+        // Stale OFF echo right after sending (< 800ms) IS ignored
+        assertTrue(ClimateAutomationEngine.shouldIgnoreComfortNotifyEcho(false, true, sentAt, sentAt + 100L));
+        assertTrue(ClimateAutomationEngine.shouldIgnoreComfortNotifyEcho(false, true, sentAt, sentAt + 799L));
+
+        // OFF notification after 800ms is NOT ignored (genuine manual off)
+        assertFalse(ClimateAutomationEngine.shouldIgnoreComfortNotifyEcho(false, true, sentAt, sentAt + 800L));
+        assertFalse(ClimateAutomationEngine.shouldIgnoreComfortNotifyEcho(false, true, null, sentAt + 100L));
+    }
+
+    @Test
+    public void shortStopRearmCooldownSkipsWithinWindowAndHandlesClockJump() {
+        long lastRunAt = 10_000_000L;
+        long nextDriveStart = lastRunAt + 10 * 60_000L;
+        // Cooldown disabled (0 min): never blocks
+        assertEquals(0L, ClimateAutomationEngine.remainingRearmCooldownMs(
+                0, lastRunAt, nextDriveStart, nextDriveStart));
+        // Never ran before: never blocks
+        assertEquals(0L, ClimateAutomationEngine.remainingRearmCooldownMs(
+                30, 0L, nextDriveStart, nextDriveStart));
+
+        // 10-minute stop with 30-minute cooldown: 20 minutes remaining
+        assertEquals(20 * 60_000L, ClimateAutomationEngine.remainingRearmCooldownMs(
+                30, lastRunAt, nextDriveStart, nextDriveStart));
+
+        // Exact boundary (30 min) and past boundary: ready to re-arm
+        long thirtyMinLater = lastRunAt + 30 * 60_000L;
+        assertEquals(0L, ClimateAutomationEngine.remainingRearmCooldownMs(
+                30, lastRunAt, thirtyMinLater, thirtyMinLater));
+        assertEquals(0L, ClimateAutomationEngine.remainingRearmCooldownMs(
+                30, lastRunAt, lastRunAt + 45 * 60_000L, lastRunAt + 45 * 60_000L));
+
+        // Backward RTC/NTP clock jump: never deadlock
+        assertEquals(0L, ClimateAutomationEngine.remainingRearmCooldownMs(
+                30, lastRunAt, lastRunAt - 60_000L, lastRunAt - 60_000L));
+
+        // Same-drive deactivation (lastRunAt >= driveReadySinceMs) must NOT be treated as a short stop
+        long sameDriveStart = lastRunAt - 5 * 60_000L;
+        assertEquals(0L, ClimateAutomationEngine.remainingRearmCooldownMs(
+                30, lastRunAt, sameDriveStart, lastRunAt + 5 * 60_000L));
+    }
+
+    @Test
+    public void midDriveTempMismatchPreservesCompletedAndManualOverrideLatches() {
+        assertFalse(ClimateAutomationEngine.shouldClearStateOnTempMismatch(true, false));
+        assertFalse(ClimateAutomationEngine.shouldClearStateOnTempMismatch(false, true));
+        assertFalse(ClimateAutomationEngine.shouldClearStateOnTempMismatch(true, true));
+        assertTrue(ClimateAutomationEngine.shouldClearStateOnTempMismatch(false, false));
+    }
 }
