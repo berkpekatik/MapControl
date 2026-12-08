@@ -23,6 +23,7 @@ object HomeScreenPrefs {
     private const val KEY_CAR_MODEL = "car_model"
     private const val KEY_T7_AIR_BUTTONS = "t7_air_buttons"
     const val KEY_HEADLIGHT_BEAM = "headlight_beam"
+    const val KEY_CAR_LAMP_MODE = "car_lamp_mode"
     private const val KEY_TIGGO8_3D = "tiggo8_3d"
     private const val KEY_TIGGO7_3D = "tiggo7_3d"
 
@@ -122,6 +123,17 @@ object HomeScreenPrefs {
 
     @JvmStatic fun setHeadlightBeam(context: Context, on: Boolean) {
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().putBoolean(KEY_HEADLIGHT_BEAM, on).apply()
+    }
+
+    /** "Araç ışıkları": 0 = Araç durumu (varsayılan), 1 = Her zaman açık, 2 = Kapalı. */
+    @JvmStatic fun carLampMode(context: Context): Int =
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getInt(KEY_CAR_LAMP_MODE, CarLampMode.VEHICLE.index)
+            .let { CarLampMode.fromIndex(it).index }
+
+    @JvmStatic fun setCarLampMode(context: Context, mode: Int) {
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putInt(KEY_CAR_LAMP_MODE, CarLampMode.fromIndex(mode).index).apply()
     }
 
     @JvmStatic fun climateWholeDegree(context: Context): Boolean =

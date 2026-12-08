@@ -76,7 +76,8 @@ internal object CarLightSource {
     private val samples = CarLightSamples()
     private val ids = intArrayOf(ReadOnlyID.ID_BRAKE_PEDAL, ReadOnlyID.ID_DIRECTION_IND_LEFT,
         ReadOnlyID.ID_DIRECTION_IND_RIGHT, ReadOnlyID.ID_HAZARD_LIGHT,
-        ReadOnlyID.ID_PARKING_LAMP_STATE, ReadOnlyID.ID_GEARBOX_STATE,
+        ReadOnlyID.ID_PARKING_LAMP_STATE, ReadOnlyID.ID_HIGH_BEAM_STS,
+        ReadOnlyID.ID_FRONT_FOG_LIGHT_STS, ReadOnlyID.ID_GEARBOX_STATE,
         ReadOnlyID.ID_LH_TURN_LIGHT_STS, ReadOnlyID.ID_RH_TURN_LIGHT_STS)
     private var task: ScheduledFuture<*>? = null
     private val eventVersions = HashMap<Int, Long>()
