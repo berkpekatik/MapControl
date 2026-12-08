@@ -18,12 +18,17 @@ import android.graphics.PorterDuffXfermode
 import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.animation.AccelerateDecelerateInterpolator
 import android.view.animation.LinearInterpolator
 import android.view.animation.PathInterpolator
 import com.mapcontrol.R
+
+/** 3D araçta kapı ve cam sırası ([Car3DLayer.NODE_DOORS] / [Car3DLayer.NODE_WINDOWS]): sol ön, sağ ön, sol arka, sağ arka. */
+private val DOORS_3D = arrayOf(CarPart.DOOR_FL, CarPart.DOOR_FR, CarPart.DOOR_RL, CarPart.DOOR_RR)
+private val WINDOWS_3D = arrayOf(BodyPart.WINDOW_LF, BodyPart.WINDOW_RF, BodyPart.WINDOW_LR, BodyPart.WINDOW_RR)
 
 /**
  * Sahne'nin ortasındaki araç: kapalı gövde (base) ve her açılır parça için boşluk → parça → açık hal fotoğrafı katmanları
@@ -44,7 +49,7 @@ import com.mapcontrol.R
  * görünümlerdir; zemindekiler gövdenin altında, lambalar üstünde çizilir. [setActive] false iken (ekran görünmezken)
  * yanıp sönme ve parlama durur.
  */
-class CarStageView(context: Context) : ViewGroup(context) {
+class CarStageView(context: Context, allow3d: Boolean = false) : ViewGroup(context) {
 
     /**
      * Bu görünümün modeli: kurulurken etkin olan. Ölçüler, görseller ve yerleşim hep bundan okunur; [CarModel.active] sonradan
@@ -52,6 +57,19 @@ class CarStageView(context: Context) : ViewGroup(context) {
      */
     val model: CarModel = CarModel.active
     private val geo = model.geometry
+
+    /**
+     * 3D araç ([Car3DLayer]): yalnız [allow3d] isteyen ekranda (Sahne), modelin 3D hali varsa ve "3D araç" tercihi açıksa.
+     * Varken 2D gövde ve ışık katmanları çizilmez; kapı, bagaj, yan cam, tavan, renk ve ışık durumları ona aktarılır. Kaput
+     * ve lastik / kapak uyarıları 3D'de gösterilmez. Sürükleyince araç döner, dokununca yine araç detayı açılır.
+     */
+    private val layer3d: Car3DLayer? =
+        model.scene3d?.takeIf { allow3d && HomeScreenPrefs.car3d(context) }?.let { Car3DLayer(context, it) }
+    /** Çalışan 3D katman; kurulamadıysa null (2D çizim sürer, 2D durumu hep güncel tutulur). */
+    private val view3d: Car3DLayer? get() = layer3d?.takeUnless { it.failed }
+    /** Araç şu an 3D çiziliyor mu; 3D kurulamayıp 2D'ye dönülünce [onRender2d] çağrılır. */
+    val is3d: Boolean get() = view3d != null
+    var onRender2d: (() -> Unit)? = null
 
     private val parts = CarPart.values()
     private val specs = Array(parts.size) { geo.parts.getValue(parts[it]) }
@@ -211,6 +229,9 @@ class CarStageView(context: Context) : ViewGroup(context) {
         val right = (blinking && l.right) || flashing
         for (t in turnLeft) t.alpha = if (left) { if (flashing) level else l.leftLampOn?.let { if (it) 1f else 0f } ?: level } else 0f
         for (t in turnRight) t.alpha = if (right) { if (flashing) level else l.rightLampOn?.let { if (it) 1f else 0f } ?: level } else 0f
+        view3d?.setTurn(
+            if (left) { if (flashing) level else l.leftLampOn?.let { if (it) 1f else 0f } ?: level } else 0f,
+            if (right) { if (flashing) level else l.rightLampOn?.let { if (it) 1f else 0f } ?: level } else 0f)
     }
 
     private fun showTurns() {
@@ -220,6 +241,7 @@ class CarStageView(context: Context) : ViewGroup(context) {
 
     /** Sinyal kapandı: yanık köşe kısa sürede söner, sonra çizimden çıkar. */
     private fun hideTurns() {
+        view3d?.setTurn(0f, 0f)
         for (t in turnLeft + turnRight) {
             t.animate().cancel()
             if (t.visibility != VISIBLE || t.alpha == 0f) { t.alpha = 0f; t.visibility = GONE; continue }
@@ -236,6 +258,11 @@ class CarStageView(context: Context) : ViewGroup(context) {
         addView(roofLayer)
         for (v in over) addView(v)
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
+        layer3d?.let {
+            addView(it)
+            it.setColor(CarColorPrefs.get(context, model))
+            it.onFailed = { applyLights(animate = false); scheduleGlint(); invalidate(); onRender2d?.invoke() }
+        }
         bitmaps = CarBitmaps.get(context, CarColorPrefs.get(context, model), model)
         bitmaps?.let { reflection.setMask(it.reflection); hood.setMask(it.hoodMask); tail.setMask(it.tailBar); tailEnds?.setMask(it.tailEnds); tailOpen?.setMask(it.tailOpen) }
         glint.mask = bitmaps?.base
@@ -267,6 +294,9 @@ class CarStageView(context: Context) : ViewGroup(context) {
      */
     fun setOpen(open: Set<CarPart>, animate: Boolean) {
         val anim = animate && isAttachedToWindow && isLaidOut
+        view3d?.setTrunk(CarPart.TRUNK in open, anim)
+        view3d?.setHood(CarPart.HOOD in open, anim)
+        view3d?.setDoors(BooleanArray(DOORS_3D.size) { DOORS_3D[it] in open }, anim)
         for (i in parts.indices) {
             val want = parts[i] in open
             val m = motions[i]
@@ -304,6 +334,8 @@ class CarStageView(context: Context) : ViewGroup(context) {
      * bir geçişle belirir / söner.
      */
     internal fun setGlass(windows: Collection<BodyPart>, sunroof: Boolean, animate: Boolean) {
+        view3d?.setWindows(BooleanArray(WINDOWS_3D.size) { WINDOWS_3D[it] in windows },
+            animate && isAttachedToWindow && isLaidOut)
         var changed = false
         for (i in glasses.indices) {
             val want = if (glassKeys[i] == null) sunroof else glassKeys[i] in windows
@@ -351,6 +383,7 @@ class CarStageView(context: Context) : ViewGroup(context) {
         roof = state
         if (state != null && roofArt == null) roofArt = RoofArt.get(context, model)
         RoofFeed.apply(shadeMotion, glassMotion, prev, state, anim, now)
+        pushRoof3d(now)
         roofLayer.visibility = if (state != null) VISIBLE else GONE
         // Tavan var / yok değişince eski buz mavisi tavan camı da değişir (gövde katmanı); yoksa yalnız tavan katmanı.
         if ((prev == null) != (state == null)) invalidate() else roofLayer.invalidate()
@@ -363,12 +396,28 @@ class CarStageView(context: Context) : ViewGroup(context) {
         val now = android.os.SystemClock.uptimeMillis()
         shadeMotion.at(now)
         glassMotion.at(now)
+        pushRoof3d(now)
         roofLayer.invalidate()
         if (shadeMotion.active(now) || glassMotion.active(now)) postOnAnimation(roofTick)
     }
 
+    /** 3D görüntünün kutunun kısa kenarı boyunca iki yandan taşma payı (açık bagaj, perspektif); [clipChildren] kapalı. */
+    private fun overflow3d(h: Int): Int = (h * Car3DLayer.OVERFLOW).toInt()
+
+    /** 3D tavan: perde ve ön panel 2D ile aynı takipçiden ([RoofFollower]) okunur; sinyal yoksa kapalı. */
+    private fun pushRoof3d(now: Long) {
+        val v = view3d ?: return
+        val r = roof
+        if (r == null) {
+            v.setRoof(0f, 0f, false)
+            return
+        }
+        v.setRoof(if (r.shade != null) CarAnimSpec.clamp01(shadeMotion.at(now)) else 0f, CarAnimSpec.clamp01(glassMotion.at(now)), r.tilt)
+    }
+
     /** Renk takımını değiştirir (tercih dinleyicisi ve ayar panelinden); görseller hemen değişir. */
     fun setColor(color: CarColor) {
+        view3d?.setColor(color)
         if (bitmaps?.color == color && bitmaps?.model == model) return
         bitmaps = CarBitmaps.get(context, color, model)
         reflection.setMask(bitmaps?.reflection)
@@ -426,6 +475,7 @@ class CarStageView(context: Context) : ViewGroup(context) {
         val next = wheel?.takeIf { it in 0..3 }
         if (next == tireWheel) return
         tireWheel = next
+        view3d?.setTireAlert(next, isAttachedToWindow && isLaidOut)
         for (i in tires.indices) showPart(tires[i], i == next, pulse = true)
     }
 
@@ -490,6 +540,7 @@ class CarStageView(context: Context) : ViewGroup(context) {
         val now = wantActive && attached && shownNow
         if (now == active) return
         active = now
+        view3d?.setActive(now)
         if (now) {
             applyLights(animate = false)
             scheduleGlint()
@@ -503,6 +554,7 @@ class CarStageView(context: Context) : ViewGroup(context) {
 
     private fun applyLights(animate: Boolean) {
         val l = lights
+        view3d?.setLights(l, animate)
         fade(beamTop, l.head, animate)
         fade(beamBottom, l.head, animate)
         fade(headTop, l.head, animate)
@@ -560,6 +612,7 @@ class CarStageView(context: Context) : ViewGroup(context) {
 
     private fun scheduleGlint() {
         removeCallbacks(glintRun)
+        if (view3d != null) return
         if (active) postDelayed(glintRun, CarAnimSpec.GLINT_EVERY_MS)
     }
 
@@ -575,6 +628,8 @@ class CarStageView(context: Context) : ViewGroup(context) {
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.getSize(heightMeasureSpec))
         val k = measuredWidth / (CarAnimSpec.BASE_W + geo.padLeft + geo.padRight)
+        view3d?.measure(MeasureSpec.makeMeasureSpec(measuredWidth, MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec(measuredHeight + 2 * overflow3d(measuredHeight), MeasureSpec.EXACTLY))
         for (i in 0 until childCount) {
             val c = getChildAt(i)
             val b = boxes[c] ?: continue
@@ -584,6 +639,7 @@ class CarStageView(context: Context) : ViewGroup(context) {
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        view3d?.let { val o = overflow3d(b - t); it.layout(0, -o, r - l, b - t + o) }
         val k = k
         for (i in 0 until childCount) {
             val c = getChildAt(i)
@@ -597,9 +653,54 @@ class CarStageView(context: Context) : ViewGroup(context) {
     /** Çocuklar dokunuş almaz: araç dokunuşu (detay) görünümün kendisinde. */
     override fun onInterceptTouchEvent(ev: android.view.MotionEvent): Boolean = true
 
+    /** 3D araçta sürükleme aracı döndürür (basılı hal iptal edilir, tıklama olmaz); sürüklenmeyen dokunuş araç detayını açar. */
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        val v = view3d ?: return super.onTouchEvent(event)
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) dragCancelled = false
+        if (v.onDrag(event) || dragCancelled) {
+            if (!dragCancelled) {
+                dragCancelled = true
+                val c = MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_CANCEL }
+                super.onTouchEvent(c)
+                c.recycle()
+            }
+            return true
+        }
+        val tap = onGlassTap
+        if (tap != null && event.actionMasked == MotionEvent.ACTION_UP) {
+            // Katman dokunuş kutusundan taşar: koordinat katmanın kendi köşesine göre.
+            val hit = v.hitGlass(event.x - v.left, event.y - v.top)
+            if (hit != null) {
+                val c = MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_CANCEL }
+                super.onTouchEvent(c)
+                c.recycle()
+                val at = IntArray(2)
+                v.getLocationInWindow(at)
+                val self = IntArray(2)
+                getLocationInWindow(self)
+                tap(hit.first, hit.second.map { floatArrayOf(it[0] + at[0], it[1] + at[1]) }, event.x + self[0], event.y + self[1])
+                return true
+            }
+        }
+        return super.onTouchEvent(event)
+    }
+
+    /**
+     * 3D araçta cama / tavana dokunuş (hedef, camın pencere koordinatındaki köşeleri, dokunuş yeri); verilmezse her
+     * dokunuş araç detayını açar.
+     */
+    internal var onGlassTap: ((GlassTarget, List<FloatArray>, Float, Float) -> Unit)? = null
+
+    fun holdView(on: Boolean) {
+        view3d?.holdView(on)
+    }
+
+    private var dragCancelled = false
+
     /** Sıra: zemin ışıkları ve yansıma → gövde ve açılan parçalar → lambalar, halka ve parlama. */
     override fun dispatchDraw(canvas: Canvas) {
         val t = drawingTime
+        view3d?.let { drawChild(canvas, it, t); return }
         for (v in under) if (v.visibility == VISIBLE) drawChild(canvas, v, t)
         drawCar(canvas)
         for (v in over) if (v.visibility == VISIBLE) drawChild(canvas, v, t)

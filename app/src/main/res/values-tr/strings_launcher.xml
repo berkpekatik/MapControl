@@ -130,6 +130,7 @@
     <string name="launcher_climate_air_foot">Ayağa üfleme</string>
     <string name="launcher_climate_air_window">Ön cama üfleme</string>
     <string name="launcher_climate_recirc">İç hava sirkülasyonu</string>
+    <string name="launcher_climate_sync">SYNC (yolcu sürücüyü izler)</string>
     <string name="launcher_climate_decrease">Azalt</string>
     <string name="launcher_health_row_battery">Akü</string>
     <string name="launcher_health_all_ok">Her şey normal</string>

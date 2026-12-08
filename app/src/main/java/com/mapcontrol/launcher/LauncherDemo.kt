@@ -388,6 +388,19 @@ internal object LauncherDemo {
      */
     const val EXTRA_NAV = "launcher_demo_nav"
 
+    /** Cam / tavan balonunun demo komutları ([GlassCar]): açık parçalar ve tavan bellekte değişir. Ana iş parçacığı. */
+    fun previewWindows(keys: List<String>, open: Boolean) {
+        openParts = if (open) openParts + keys else openParts - keys.toSet()
+        onBodyChanged?.run()
+    }
+
+    fun previewRoof(state: RoofState, open: Boolean) {
+        main.removeCallbacks(roofSim)
+        roof = state
+        openParts = if (open) openParts + "sunroof" else openParts - "sunroof"
+        onBodyChanged?.run()
+    }
+
     /** Virgüllü parça listesi → kart anahtarları (lf, lr, rf, rr, trunk, hood; tanınmayan olduğu gibi, ör. sunroof). */
     internal fun parseOpen(raw: String?): Set<String> =
         raw.orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }.map { CarPart.parse(it)?.demoKey ?: it }.toSet()
@@ -494,6 +507,8 @@ internal object LauncherDemo {
     /** Demo hava yönü ve devridaim (HVAC 6 / 8 yerine): Tiggo 8 alt çubuk düğmeleri araç yerine bunları değiştirir. */
     @Volatile var airFlow: AirFlow = AirFlow(face = false, foot = true, window = false)
     @Volatile var recirc: Boolean = false
+    /** Demo SYNC (HVAC 3 yerine). */
+    @Volatile var sync: Boolean = false
     val DRIVER_VENT_LEVEL get() = seatLevel(vent = true, driver = true)
     val PASSENGER_VENT_LEVEL get() = seatLevel(vent = true, driver = false)
 

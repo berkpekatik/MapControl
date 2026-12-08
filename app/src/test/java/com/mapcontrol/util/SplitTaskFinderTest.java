@@ -1,6 +1,7 @@
 package com.mapcontrol.util;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
@@ -60,5 +61,60 @@ public class SplitTaskFinderTest {
         assertTrue(Arrays.asList(a).contains("events"));
         assertTrue(Arrays.asList(a).contains("wm_new_intent"));
         assertTrue(Arrays.asList(a).contains("-d"));
+    }
+
+    private static final String GM = AppLaunchHelper.GOOGLE_MAPS_PACKAGE;
+
+    /** Android 11 {@code dumpsys activity activities} kesiti: harita hem ana ekranda hem göstergede. */
+    private static final String DUMP_CLUSTER = "ACTIVITY MANAGER ACTIVITIES (dumpsys activity activities)\n"
+            + "Display #0 (activities from top to bottom):\n"
+            + "  * Task{1 #1881 visible=true type=standard A=10095:" + GM + " U=0 mode=freeform}\n"
+            + "    * Hist #0: ActivityRecord{aa1 u0 " + GM + "/com.google.android.maps.MapsActivity t1881}\n"
+            + "Display #2 (activities from top to bottom):\n"
+            + "  * Task{2 #1866 visible=true type=standard A=10095:" + GM + " U=0 mode=fullscreen}\n"
+            + "    * Hist #0: ActivityRecord{bb2 u0 " + GM + "/" + AppLaunchHelper.GOOGLE_MAPS_CLUSTER_ACTIVITY + " t1866}\n";
+
+    @Test
+    public void detectsPackageOnClusterDisplay() {
+        assertTrue(SplitTaskFinder.onSecondaryDisplay(DUMP_CLUSTER, GM));
+    }
+
+    @Test
+    public void mainDisplayOnlyIsNotSecondary() {
+        String dump = "Display #0 (activities from top to bottom):\n"
+                + "    * Hist #0: ActivityRecord{aa1 u0 " + GM + "/com.google.android.maps.MapsActivity t1881}\n"
+                + "Display #2 (activities from top to bottom):\n"
+                + "    * Hist #0: ActivityRecord{cc3 u0 ru.yandex.yandexmaps/.app.MapActivity t1900}\n";
+        assertFalse(SplitTaskFinder.onSecondaryDisplay(dump, GM));
+        assertTrue(SplitTaskFinder.onSecondaryDisplay(dump, YX));
+    }
+
+    @Test
+    public void secondaryDisplayIgnoresPrefixPackagesAndEmptyInput() {
+        String dump = "Display #2 (activities from top to bottom):\n"
+                + "    * Hist #0: ActivityRecord{cc3 u0 ru.yandex.yandexmapsx/.Main t5}\n";
+        assertFalse(SplitTaskFinder.onSecondaryDisplay(dump, YX));
+        assertFalse(SplitTaskFinder.onSecondaryDisplay(null, YX));
+        assertFalse(SplitTaskFinder.onSecondaryDisplay("", YX));
+        // Başlıktan önceki kayıtlar (ekranı bilinmeyen) sayılmaz.
+        assertFalse(SplitTaskFinder.onSecondaryDisplay("* Hist #0: ActivityRecord{1 u0 " + YX + "/.Main t1}\n", YX));
+    }
+
+    @Test
+    public void globalFocusLinesAfterLastDisplayAreNotCounted() {
+        // Dökümün sonundaki genel odak satırları son başlığın ekranına ait değildir (öykünücü dökümü, 8 Aralık).
+        String dump = "Display #2 (activities from top to bottom):\n"
+                + "    * Hist #0: ActivityRecord{1 u0 com.other/.Main t3}\n"
+                + "  ResumedActivity: ActivityRecord{2 u0 " + YX + "/.Main t4}\n"
+                + "  mFocusedApp=ActivityRecord{2 u0 " + YX + "/.Main t4}\n";
+        assertFalse(SplitTaskFinder.onSecondaryDisplay(dump, YX));
+    }
+
+    @Test
+    public void parsesDisplayHeader() {
+        assertEquals(2, SplitTaskFinder.displayHeader("Display #2 (activities from top to bottom):"));
+        assertEquals(0, SplitTaskFinder.displayHeader("  Display #0 (activities from top to bottom):"));
+        assertEquals(SplitTaskFinder.NO_DISPLAY, SplitTaskFinder.displayHeader("Display #x"));
+        assertEquals(SplitTaskFinder.NO_DISPLAY, SplitTaskFinder.displayHeader("  * Task{1 #1881}"));
     }
 }

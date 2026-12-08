@@ -44,8 +44,8 @@ android {
         applicationId "com.mapcontrol"
         minSdk 29
         targetSdk 28
-        versionCode 31
-        versionName "1.5.5"
+        versionCode 32
+        versionName "1.5.5b"
         buildConfigField 'String', 'GIT_SHA', groovy.json.JsonOutput.toJson(gitSha())
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
         buildConfigField 'String', 'GLITCHTIP_DSN', groovy.json.JsonOutput.toJson(readSetting('GLITCHTIP_DSN') ?: '')
@@ -98,6 +98,11 @@ android {
 
     kotlinOptions {
         jvmTarget = '1.8'
+    }
+
+    androidResources {
+        // 3D araç modeli olduğu gibi okunur (zaten sıkıştırılmış ikili)
+        noCompress 'glb'
     }
 
     packaging {
