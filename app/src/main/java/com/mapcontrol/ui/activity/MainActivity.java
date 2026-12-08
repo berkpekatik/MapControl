@@ -961,7 +961,7 @@ public class MainActivity extends AppCompatActivity {
                         ScrollView.LayoutParams.MATCH_PARENT,
                         ScrollView.LayoutParams.WRAP_CONTENT));
 
-        vehicleMetricsRepository = new VehicleMetricsRepository(getApplicationContext());
+        vehicleMetricsRepository = VehicleMetricsRepository.getInstance(getApplicationContext());
         headerStatusMonitor = new HeaderStatusMonitor(this, topBarBuilder,
                 () -> webServerManager != null && webServerManager.isRunning());
         if (activityStarted) headerStatusMonitor.start();
@@ -2449,9 +2449,7 @@ public class MainActivity extends AppCompatActivity {
         if (vehicleInfoTabBuilder != null) {
             vehicleInfoTabBuilder.release();
         }
-        if (vehicleMetricsRepository != null) {
-            vehicleMetricsRepository.release();
-        }
+        // Ortak VehicleMetricsRepository singleton'ı launcher/TripRecorder ile paylaşılır; release() çağrılmaz.
         if (systemTts != null) {
             systemTts.stop();
             systemTts.shutdown();

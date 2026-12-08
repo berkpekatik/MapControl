@@ -272,6 +272,7 @@ class VehicleHeroCard(private val context: Context) : SizedWidget, Themeable, St
         }
         render()
         metrics.addListener(metricsListener)
+        if (!LauncherDemo.enabled) metrics.refresh()
         controls().addListener(lockListener)
         main.removeCallbacks(tirePoll)
         startup.forEach { it.cancel() }
