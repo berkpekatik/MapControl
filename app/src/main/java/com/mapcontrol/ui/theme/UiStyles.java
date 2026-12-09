@@ -666,6 +666,10 @@ public final class UiStyles {
             track.removeAllViews();
             track.setOrientation(LinearLayout.VERTICAL);
             int gap = Math.round(10f * track.getResources().getDisplayMetrics().density);
+            float density = track.getResources().getDisplayMetrics().density;
+            int hPad = Math.round(12f * density);
+            int vPad = Math.round(12f * density);
+            int rbGap = Math.round(6f * density);
             int firstRowCount = (segs.length + 1) / 2;
             int[][] ranges = {{0, firstRowCount}, {firstRowCount, segs.length}};
             for (int rowIndex = 0; rowIndex < ranges.length; rowIndex++) {
@@ -675,6 +679,30 @@ public final class UiStyles {
                 LinearLayout row = new LinearLayout(track.getContext());
                 row.setOrientation(LinearLayout.HORIZONTAL);
                 for (int i = start; i < end; i++) {
+                    if (segs[i] instanceof LinearLayout) {
+                        LinearLayout card = (LinearLayout) segs[i];
+                        card.setPadding(hPad, vPad, hPad, vPad);
+                        card.setGravity(Gravity.CENTER);
+                        if (card.getChildCount() >= 2) {
+                            View rb = card.getChildAt(0);
+                            if (rb.getLayoutParams() instanceof LinearLayout.LayoutParams) {
+                                ((LinearLayout.LayoutParams) rb.getLayoutParams()).setMarginEnd(rbGap);
+                            }
+                            View label = card.getChildAt(1);
+                            if (label instanceof TextView) {
+                                TextView tv = (TextView) label;
+                                androidx.core.widget.TextViewCompat.setAutoSizeTextTypeWithDefaults(
+                                        tv, androidx.core.widget.TextViewCompat.AUTO_SIZE_TEXT_TYPE_NONE);
+                                setTextSize(tv, R.dimen.text_size_normal);
+                                tv.setMaxLines(1);
+                                tv.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                                tv.setGravity(Gravity.CENTER_VERTICAL);
+                                tv.setLayoutParams(new LinearLayout.LayoutParams(
+                                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                                        LinearLayout.LayoutParams.WRAP_CONTENT));
+                            }
+                        }
+                    }
                     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
                     if (i > start) lp.setMarginStart(gap);
                     row.addView(segs[i], lp);
@@ -717,8 +745,8 @@ public final class UiStyles {
             int initialModeId,
             Consumer<Integer> onCommit) {
         final int n = labels.length;
-        if (n < 2 || n > 4 || helps.length != n || modeIds.length != n) {
-            throw new IllegalArgumentException("labels, helps, modeIds must have the same length (2..4)");
+        if (n < 2 || n > 6 || helps.length != n || modeIds.length != n) {
+            throw new IllegalArgumentException("labels, helps, modeIds must have the same length (2..6)");
         }
 
         if (title != null && !title.isEmpty()) {

@@ -1,0 +1,108 @@
+3D Model Attribution — Chery Tiggo 8 Pro Max (tiggo_8_pro_max.glb)
+
+Model development and MapControl integration: Eray Burak ÇAKIR.
+Custom modeling, wheel design, interior and door detailing, material authoring,
+lighting, animation adaptation and real-time optimization were developed for
+MapControl under the project owner's reference-based design direction.
+
+Retained base geometry attribution:
+- Title: 2022 Chery Tiggo 8 Pro e+
+- Author: Ddiaz Design
+- Source: https://sketchfab.com/3d-models/2022-chery-tiggo-8-pro-e-93f32e8306b440f49d26544b9c20a45e
+- License: CC BY-NC-SA 4.0 (Attribution-NonCommercial-ShareAlike 4.0 International)
+  https://creativecommons.org/licenses/by-nc-sa/4.0/
+
+Additional shared headlamp, cabin and panoramic-roof geometry:
+- Author: vinishows-1753d1
+- Source: https://sketchfab.com/3d-models/chery-tiggo-7-pro-2026-5257c2750cc84f8b97beeaaf7d5d43ca
+- License: CC BY 4.0 — https://creativecommons.org/licenses/by/4.0/
+- MapControl Tiggo 7 adaptation: Eray Burak ÇAKIR; see tiggo7_model_attribution.txt.
+
+Additional user-supplied geometry:
+- The rear assembly was supplied by the project owner and integrated into the
+  MapControl model with geometry fitting, material work and animation controls.
+
+Final MapControl adaptation (Tiggo 8 Pro Max):
+- Retains the existing Pro Max front body, four articulated doors/windows, hood,
+  under-hood engine bay, showroom platform and light pools.
+- Binds the inner door steel returns outside the weatherstrips to dynamic body
+  paint, preserving separate black seals, lower exterior cladding and door cards.
+  Consolidates the painted faces with each door's existing paint primitive.
+- Retains the original black rubber rings and restores the upper door-card
+  backing beside the pull handles. Door plastic is two-sided independently of
+  body/roof plastic, with backing faces merged into the existing door draw.
+- Adds a thin silver upper-panel surround, a modest perforated speaker grille
+  and shallow patterned insert on all four doors. Fits actual Tiggo 7 silver
+  pull-lever geometry inside the existing handle recesses. The additions share
+  the existing moving doors' metal/plastic draws without new renderable nodes.
+- Matches each native insert backing and large lower pull grip to the same
+  brown leather finish, eliminating black islands through the donor leather.
+  The upper silver release lever, switches and rubber seals remain separate.
+  Merges these faces into the existing articulated leather-insert draw.
+- Paints the complete left/right aperture stampings identified in the user's
+  blue diagnostic reference: pillar returns, metal sill and rear arch return.
+  The separate cabin floor and inner trim remain unchanged.
+- Enables two-sided body paint only on the hood shell so its metal underside
+  remains visible from low front viewpoints; retains the separate acoustic felt.
+- Rebuilds the four 19-inch rims with five substantial dished star arms, dark
+  alloy faces, machined borders, recessed brakes, five lugs and centre emblems.
+- Fits the complete Tiggo 7 steering, dashboard, console controls, seats and
+  articulated brown door inserts. The selector alone is replaced with a
+  bevelled Pro Max palm-rest design. Upholstery follows supplied sRGB colours
+  #5C3A28 / #42281B / #754C36, #A67B5B stitching and #232426 anthracite.
+- Preserves the uploaded third-row Seat_T upholstery in its original location
+  and shape, with matching brown upholstery and the original cargo trim.
+- Imports the complete Tiggo 7 panoramic glass, fabric, pleats, frame, joint
+  crossmember, tracks, deflector and supports. The shade retains its inclined
+  rail basis so retraction changes length without flattening its crown/width.
+  Precisely trims the old roof/headliner to the rounded panoramic aperture.
+- Fits the inner roof surround inside the Pro Max roof shoulders/windscreen
+  edge and conceals the fully retracted cloth/drawbar in a rear cassette.
+  Panoramic glass is adapted to smoked 66% alpha so the cabin remains visible
+  through the closed glass when the blind is open; ceramic borders stay opaque.
+- Applies the Tiggo 7 privacy glass material independently to rear door glass,
+  fixed quarter panes and tailgate glass; front glazing remains separate.
+- Binds the original lower bumper LED-lens surfaces as independent front fog
+  lamps, driven by MapControl's existing front_fog state / CAN lamp policy.
+  The textured fog beam's starting edge follows those same curved lenses;
+  the lower inherited Tiggo 7 placement and duplicate effect layer are removed.
+- Adds moulded black engine-side aprons, cowl and radiator-cover panels trimmed
+  to the actual bonnet footprint. They follow existing closed-hood culling.
+- Replaces the complete rear body behind the rear-door seam with the uploaded
+  Tiggo 8 geometry, including quarter panels, rear glazing, spoiler, tailgate,
+  rear bumper, four exhaust outlets, physical lettering and plate recess.
+- Preserves the uploaded rear lamp geometry, including its side-facing lenses.
+  Original red optics drive tail/brake lights. The original clear-strip geometry
+  is partitioned into reverse inserts and six independently controlled amber
+  turn zones per side. The archive contains no sequential-light animation;
+  MapControl drives the zones from its existing vehicle lamp policy.
+- Preserves the native tailgate clip and five support/strut clips in their source
+  coordinate rig, sampled together during opening and closing.
+- Replaces the previous custom front-lamp approximation with the complete
+  optical assembly from MapControl's Tiggo 7: original guides, projectors,
+  housings, covers and seven signal elements per side. Placement is a rigid
+  longitudinal offset; the guides are neither reshaped nor scaled.
+- Uses the same dynamic PBR body paint across the rear graft boundary and
+  retains the seven supplied OEM colour entries. Display RGB values are visual
+  approximations rather than manufacturer colour measurements.
+- Keeps editable front and rear NumberPlate artwork; the rear plate uses the
+  uploaded recessed mesh with remapped UVs.
+- Replaces the low rear badge with chrome TIGGO8 and red (#C91C2D) PROMAX text,
+  fitted to the curved surface and parented to the native animated tailgate.
+- The runtime's restrained pearl-like paint finish adjusts existing metallic,
+  roughness and clear-coat uniforms for selected Pro Max colours. It adds no
+  flake texture, extra material pass or iridescence shader; it is an appearance
+  approximation rather than a physical mica simulation.
+- Fits the uploaded rear seam to the native front body, matches moulded black
+  cladding, restores continuous native roof rails and complete uncut rear
+  quarter panes. Exterior wheel-arch/lower-door plastic stays independent of paint.
+- Side windows use preclipped aperture frames selected by the existing runtime:
+  one frame per pane is drawn, with none at full opening, preventing glass from
+  protruding through the doors while preserving original closed-glass geometry.
+- Deduplicates geometry, removes unused data and applies Draco compression.
+  Functional material names remain independent for runtime light control.
+- Build provenance and source hashes are stored in asset.extras.mapcontrol_transplant
+  and asset.extras.mapcontrol_details.
+
+The retained original Sketchfab body remains subject to CC BY-NC-SA 4.0.
+The shared Tiggo 7 geometry remains credited under CC BY 4.0 as listed above.

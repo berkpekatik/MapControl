@@ -1004,10 +1004,12 @@
     <string name="home_screen_car_model_tiggo">Tiggo 7</string>
     <string name="home_screen_car_model_jaecoo7">Jaecoo 7</string>
     <string name="home_screen_car_model_tiggo8">Tiggo 8</string>
+    <string name="home_screen_car_model_tiggo8_pm">Tiggo 8 PM</string>
     <string name="home_screen_car_model_help_auto">Follows the screen type: Tiggo 7 on the combined screen, Tiggo 8 on the center screen, Jaecoo 7 on the vertical screen.</string>
     <string name="home_screen_car_model_help_tiggo">The home screen shows the Tiggo 7 (2D by default; 3D can be turned on).</string>
     <string name="home_screen_car_model_help_jaecoo7">The home screen shows the Jaecoo 7.</string>
     <string name="home_screen_car_model_help_tiggo8">The home screen shows the Tiggo 8 (3D by default; can be switched to 2D).</string>
+    <string name="home_screen_car_model_help_tiggo8_pm">The home screen shows the Tiggo 8 Pro Max (3D by default; can be switched to 2D).</string>
     <string name="climate_auto_badge_driver">DRIVER</string>
     <string name="climate_auto_badge_passenger">PASSENGER</string>
     <string name="climate_auto_cond_gt">Turn on above %1$d°C</string>
@@ -1274,4 +1276,5 @@
     <string name="camera360_adv_render_cpu_help">Frames are converted on the CPU. Use it if GPU recording shows glitches; uses more processor.</string>
     <string name="camera360_adv_fast_read">Camera fast read</string>
     <string name="camera360_adv_fast_read_help">Cached camera buffers. Changing it restarts the cameras.</string>
+    <string name="overlay_permission_settings_unavailable">This vehicle has no overlay permission settings screen. Enable the permission through the vehicle setup.</string>
 </resources>
