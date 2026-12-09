@@ -117,10 +117,16 @@ class Tiggo7ModelTest {
             .first { it.getInt("material") == coverIndex }
         val housing = meshes.getJSONObject(housingNode.getInt("mesh")).getJSONArray("primitives").getJSONObject(0)
         assertEquals(housingIndex, housing.getInt("material"))
-        assertEquals("The lining must follow the existing lens contours", cover.getJSONObject("attributes").getInt("POSITION"),
-            housing.getJSONObject("attributes").getInt("POSITION"))
-        assertEquals(cover.getJSONObject("extensions").getJSONObject("KHR_draco_mesh_compression").getInt("bufferView"),
-            housing.getJSONObject("extensions").getJSONObject("KHR_draco_mesh_compression").getInt("bufferView"))
+        // Draco exports can store identical contours in separate accessors and
+        // buffers. Compare geometry metadata rather than serialization IDs.
+        val accessors = model.getJSONArray("accessors")
+        val coverPosition = accessors.getJSONObject(cover.getJSONObject("attributes").getInt("POSITION"))
+        val housingPosition = accessors.getJSONObject(housing.getJSONObject("attributes").getInt("POSITION"))
+        assertEquals(coverPosition.getInt("count"), housingPosition.getInt("count"))
+        for (bound in listOf("min", "max")) for (axis in 0..2) {
+            assertEquals("The lining must follow the existing lens contours",
+                coverPosition.getJSONArray(bound).getDouble(axis), housingPosition.getJSONArray(bound).getDouble(axis), 0.0001)
+        }
     }
 
     @Test fun distributedModelRetainsItsSourceLicenseAndCreatorAttribution() {

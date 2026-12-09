@@ -42,6 +42,18 @@ class CarPaintPaletteTest {
         }
     }
 
+    @Test fun tiggo8ProMaxOffersItsSevenOemPaints() {
+        val pm = CarPaintPalette.colors(CarModel.TIGGO8_PM, true)
+        assertEquals(7, pm.size)
+        assertTrue(CarColor.SIYAH in pm)
+        assertTrue(CarColor.BEYAZ in pm)
+        assertTrue(CarColor.GUMUS in pm)
+        assertTrue(CarColor.TEKNOLOJI_GRI in pm)
+        assertTrue(CarColor.YILDIZ_MORU in pm)
+        assertTrue(CarColor.MAVI in pm)
+        assertTrue(CarColor.ZUMRUT_YESILI in pm)
+    }
+
     @Test fun legacyPaintsMigrateToAValidColourForEachVehicle() {
         for (model in CarModel.values()) for (color in CarColor.values()) {
             assertTrue(CarPaintPalette.normalize(model, color) in CarPaintPalette.colors(model, true))

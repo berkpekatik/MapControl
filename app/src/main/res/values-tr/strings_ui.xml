@@ -1023,10 +1023,12 @@
     <string name="home_screen_car_model_tiggo">Tiggo 7</string>
     <string name="home_screen_car_model_jaecoo7">Jaecoo 7</string>
     <string name="home_screen_car_model_tiggo8">Tiggo 8</string>
+    <string name="home_screen_car_model_tiggo8_pm">Tiggo 8 PM</string>
     <string name="home_screen_car_model_help_auto">Ekran tipini izler: birleşik ekranda Tiggo 7, orta ekranda Tiggo 8, dikey ekranda Jaecoo 7.</string>
     <string name="home_screen_car_model_help_tiggo">Ana ekranda Tiggo 7 görünür (varsayılan 2D; istenirse 3D açılabilir).</string>
     <string name="home_screen_car_model_help_jaecoo7">Ana ekranda Jaecoo 7 görünür.</string>
     <string name="home_screen_car_model_help_tiggo8">Ana ekranda Tiggo 8 görünür (varsayılan 3D; istenirse 2D\'ye alınabilir).</string>
+    <string name="home_screen_car_model_help_tiggo8_pm">Ana ekranda Tiggo 8 Pro Max görünür (varsayılan 3D; istenirse 2D\'ye alınabilir).</string>
     <string name="climate_auto_badge_driver">SÜRÜCÜ</string>
     <string name="climate_auto_badge_passenger">YOLCU</string>
     <string name="climate_auto_cond_gt">%1$d°C üzerindeyken aç</string>
@@ -1293,4 +1295,5 @@
     <string name="camera360_adv_render_cpu_help">Kareler CPU\'da dönüştürülür. GPU kaydında bozulma olursa kullanın; işlemciyi daha çok yorar.</string>
     <string name="camera360_adv_fast_read">Kamera hızlı okuma</string>
     <string name="camera360_adv_fast_read_help">Önbellekli kamera tamponu. Değiştirince kameralar yeniden başlar.</string>
+    <string name="overlay_permission_settings_unavailable">Bu araçta üstte gösterme izni ekranı bulunmuyor. İzni araç kurulumundan etkinleştirin.</string>
 </resources>

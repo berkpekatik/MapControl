@@ -73,6 +73,7 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
     val model: CarModel = CarModel.active
     private val modelAssetPath = when (model) {
         CarModel.TIGGO -> "models/tiggo7_2026_prestige.glb"
+        CarModel.TIGGO8_PM -> "models/tiggo_8_pro_max.glb"
         else -> "models/tiggo8_3d.glb"
     }
     private val geo = model.geometry
@@ -106,6 +107,7 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
     private var asset: FilamentAsset? = null
     private var vehicleAnimator: Animator? = null
     private val partAnimations = HashMap<CarPart, Int>()
+    private var trunkFollowerAnimations = IntArray(0)
     private var indirectLight: IndirectLight? = null
     private var envCubemap: Texture? = null
 
@@ -535,18 +537,22 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
         // Assign immediately so fallback also releases partially loaded resources.
         asset = loaded
         resLoader.loadResources(loaded)
-        if (model == CarModel.TIGGO) {
+        if (model == CarModel.TIGGO || model == CarModel.TIGGO8_PM) {
             vehicleAnimator = loaded.instance.animator.also { animator ->
-                val clips = mapOf(
+                val clips = if (model == CarModel.TIGGO) mapOf(
                     "front_left_door_open" to CarPart.DOOR_FL,
                     "front_right_door_open" to CarPart.DOOR_FR,
                     "rear_left_door_open" to CarPart.DOOR_RL,
                     "rear_right_door_open" to CarPart.DOOR_RR,
                     "trunk_open" to CarPart.TRUNK,
-                )
+                ) else mapOf("Trunk|Take 001|BaseLayer" to CarPart.TRUNK)
+                val followers = ArrayList<Int>()
                 for (i in 0 until animator.animationCount) {
                     clips[animator.getAnimationName(i)]?.let { partAnimations[it] = i }
+                    if (model == CarModel.TIGGO8_PM && (animator.getAnimationName(i).startsWith("gg|") ||
+                        animator.getAnimationName(i).startsWith("60_"))) followers.add(i)
                 }
+                trunkFollowerAnimations = followers.toIntArray()
             }
         }
         loaded.releaseSourceData()
@@ -828,6 +834,11 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
                         val duration = animator.getAnimationDuration(clip)
                         // gltfio loops at exactly the duration; keep the open pose just before that boundary.
                         animator.applyAnimation(clip, (duration * next).coerceAtMost((duration - 0.0001f).coerceAtLeast(0f)))
+                        if (p == CarPart.TRUNK) for (follower in trunkFollowerAnimations) {
+                            val followerDuration = animator.getAnimationDuration(follower)
+                            animator.applyAnimation(follower, (followerDuration * next)
+                                .coerceAtMost((followerDuration - 0.0001f).coerceAtLeast(0f)))
+                        }
                     }
                     continue
                 }
@@ -840,7 +851,11 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
                 when (p) {
                     CarPart.DOOR_FL, CarPart.DOOR_RL -> rotateMatrixY(tmpMat, -62f * next)
                     CarPart.DOOR_FR, CarPart.DOOR_RR -> rotateMatrixY(tmpMat, 62f * next)
-                    CarPart.HOOD -> if (model == CarModel.TIGGO) rotateMatrixX(tmpMat, -64f * next) else rotateMatrixZ(tmpMat, 42f * next)
+                    CarPart.HOOD -> when (model) {
+                        CarModel.TIGGO -> rotateMatrixX(tmpMat, -64f * next)
+                        CarModel.TIGGO8_PM -> rotateMatrixZ(tmpMat, 62f * next)
+                        else -> rotateMatrixZ(tmpMat, 42f * next)
+                    }
                     CarPart.TRUNK -> rotateMatrixZ(tmpMat, -64f * next)
                 }
                 tm.setTransform(inst, tmpMat)
@@ -972,17 +987,26 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
                 if (sunshadeEntity != 0) {
                     baseMatrices[sunshadeEntity]?.let { base ->
                         System.arraycopy(base, 0, tmpMat, 0, 16)
-                        if (model == CarModel.TIGGO) GlMatrix.scaleM(tmpMat, 0, 1f, zScale, 1f)
-                        else scaleMatrixZ(tmpMat, zScale)
+                        when (model) {
+                            CarModel.TIGGO -> GlMatrix.scaleM(tmpMat, 0, 1f, zScale, 1f)
+                            // The PM blind keeps the T7's inclined rail in its local X basis.
+                            CarModel.TIGGO8_PM -> GlMatrix.scaleM(tmpMat, 0, zScale, 1f, 1f)
+                            else -> scaleMatrixZ(tmpMat, zScale)
+                        }
                         tm.getInstance(sunshadeEntity).takeIf { it != 0 }?.let { tm.setTransform(it, tmpMat) }
                     }
                 }
-                if (sunshadeBarEntity != 0 && model == CarModel.TIGGO) {
+                if (sunshadeBarEntity != 0 && (model == CarModel.TIGGO || model == CarModel.TIGGO8_PM)) {
                     baseMatrices[sunshadeBarEntity]?.let { base ->
                         System.arraycopy(base, 0, tmpMat, 0, 16)
                         val travel = (1f - zScale).coerceIn(0f, 0.96f)
-                        tmpMat[13] += -1.370f * travel * 100f
-                        tmpMat[14] -= 0.038f * travel * 100f
+                        if (model == CarModel.TIGGO) {
+                            tmpMat[13] += -1.370f * travel * 100f
+                            tmpMat[14] -= 0.038f * travel * 100f
+                        } else {
+                            tmpMat[12] -= 1.370f * travel
+                            tmpMat[13] += 0.038f * travel
+                        }
                         tm.getInstance(sunshadeBarEntity).takeIf { it != 0 }?.let { tm.setTransform(it, tmpMat) }
                     }
                 }
@@ -996,25 +1020,36 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
                     val slideEase = smoothStep01(roofSlideCurrent)
                     val tiltEase = smoothStep01(roofTiltCurrent)
 
-                    if (model == CarModel.TIGGO) {
-                        val dy = 0.040f * liftEase + 0.052f * slideEase
-                        val dz = -0.56f * slideEase
-                        val pitchDeg = 7.5f * tiltEase + 2.0f * liftEase - 6.8f * slideEase
-                        tmpMat[14] -= dy * 100f
-                        tmpMat[13] += dz * 100f
-                        if (abs(pitchDeg) > 0.01f) rotateMatrixX(tmpMat, pitchDeg)
-                    } else {
-                        val dy = 0.036f * liftEase + 0.044f * slideEase
-                        val dz = -0.57f * slideEase
-                        val pitchDeg = 7.5f * tiltEase + 1.8f * liftEase - 5.95f * slideEase
-                        tmpMat[13] += dy
-                        tmpMat[14] += dz
-                        if (abs(pitchDeg) > 0.01f) rotateMatrixX(tmpMat, pitchDeg)
+                    when (model) {
+                        CarModel.TIGGO -> {
+                            val dy = 0.040f * liftEase + 0.052f * slideEase
+                            val dz = -0.56f * slideEase
+                            val pitchDeg = 7.5f * tiltEase + 2.0f * liftEase - 6.8f * slideEase
+                            tmpMat[14] -= dy * 100f
+                            tmpMat[13] += dz * 100f
+                            if (abs(pitchDeg) > 0.01f) rotateMatrixX(tmpMat, pitchDeg)
+                        }
+                        CarModel.TIGGO8_PM -> {
+                            val dy = 0.040f * liftEase + 0.052f * slideEase
+                            val dx = -0.56f * slideEase
+                            val pitchDeg = 7.5f * tiltEase + 2.0f * liftEase - 6.8f * slideEase
+                            tmpMat[12] += dx
+                            tmpMat[13] += dy
+                            if (abs(pitchDeg) > 0.01f) rotateMatrixZ(tmpMat, -pitchDeg)
+                        }
+                        else -> {
+                            val dy = 0.036f * liftEase + 0.044f * slideEase
+                            val dz = -0.57f * slideEase
+                            val pitchDeg = 7.5f * tiltEase + 1.8f * liftEase - 5.95f * slideEase
+                            tmpMat[13] += dy
+                            tmpMat[14] += dz
+                            if (abs(pitchDeg) > 0.01f) rotateMatrixX(tmpMat, pitchDeg)
+                        }
                     }
                     tm.getInstance(sunroofEntity).takeIf { it != 0 }?.let { tm.setTransform(it, tmpMat) }
                 }
             }
-            if (glassChanged && model == CarModel.TIGGO && sunroofTiltLegsEntity != 0) {
+            if (glassChanged && (model == CarModel.TIGGO || model == CarModel.TIGGO8_PM) && sunroofTiltLegsEntity != 0) {
                 val liftEase = smoothStep01(roofLiftCurrent)
                 val slideEase = smoothStep01(roofSlideCurrent)
                 val tiltEase = smoothStep01(roofTiltCurrent)
@@ -1024,20 +1059,28 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
                 if (showLegs) {
                     baseMatrices[sunroofTiltLegsEntity]?.let { base ->
                         System.arraycopy(base, 0, tmpMat, 0, 16)
-                        tmpMat[13] += -0.56f * slideEase * 100f
-                        GlMatrix.scaleM(tmpMat, 0, 1f, 1f, legHeight)
+                        if (model == CarModel.TIGGO) {
+                            tmpMat[13] += -0.56f * slideEase * 100f
+                            GlMatrix.scaleM(tmpMat, 0, 1f, 1f, legHeight)
+                        } else {
+                            tmpMat[12] -= 0.56f * slideEase
+                            GlMatrix.scaleM(tmpMat, 0, 1f, legHeight, 1f)
+                        }
                         tm.getInstance(sunroofTiltLegsEntity).takeIf { it != 0 }?.let { tm.setTransform(it, tmpMat) }
                     }
                 }
             }
 
             val deflectorChanged = roofDeflectorCurrent != prevDeflector || forceTransforms
-            if (deflectorChanged && model == CarModel.TIGGO) {
+            if (deflectorChanged && (model == CarModel.TIGGO || model == CarModel.TIGGO8_PM)) {
                 val deflectorEase = smoothStep01(roofDeflectorCurrent)
                 if (sunroofDeflectorEntity != 0) {
                     baseMatrices[sunroofDeflectorEntity]?.let { base ->
                         System.arraycopy(base, 0, tmpMat, 0, 16)
-                        if (deflectorEase > 0.005f) rotateMatrixX(tmpMat, -19f * deflectorEase)
+                        if (deflectorEase > 0.005f) {
+                            if (model == CarModel.TIGGO) rotateMatrixX(tmpMat, -19f * deflectorEase)
+                            else rotateMatrixZ(tmpMat, 19f * deflectorEase)
+                        }
                         tm.getInstance(sunroofDeflectorEntity).takeIf { it != 0 }?.let { tm.setTransform(it, tmpMat) }
                     }
                 }
@@ -1046,7 +1089,8 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
                 if (showMesh && sunroofDeflectorMeshEntity != 0) {
                     baseMatrices[sunroofDeflectorMeshEntity]?.let { base ->
                         System.arraycopy(base, 0, tmpMat, 0, 16)
-                        GlMatrix.scaleM(tmpMat, 0, 1f, deflectorEase, deflectorEase)
+                        if (model == CarModel.TIGGO) GlMatrix.scaleM(tmpMat, 0, 1f, deflectorEase, deflectorEase)
+                        else GlMatrix.scaleM(tmpMat, 0, deflectorEase, deflectorEase, 1f)
                         tm.getInstance(sunroofDeflectorMeshEntity).takeIf { it != 0 }?.let { tm.setTransform(it, tmpMat) }
                     }
                 }
@@ -1160,6 +1204,7 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
             g = Math.pow((Color.green(c) / 255.0), 2.2).toFloat()
             b = Math.pow((Color.blue(c) / 255.0), 2.2).toFloat()
         }
+        val finish = CarPaintFinish.forColor(model, bodyColor)
         for (mi in paintMats) {
             try {
                 mi.setParameter(
@@ -1169,6 +1214,9 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
                     (b * PAINT_BRIGHTNESS_GAIN).coerceAtMost(1f),
                     1f
                 )
+                if (finish != null) {
+                    CarPaintFinish.applyTo(mi, finish)
+                }
             } catch (e: Exception) {
                 Log.w(TAG, "Failed to update paint baseColorFactor", e)
             }
@@ -1178,6 +1226,16 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
             if (blackRoof) 0.004f else (r * PAINT_BRIGHTNESS_GAIN).coerceAtMost(1f),
             if (blackRoof) 0.0045f else (g * PAINT_BRIGHTNESS_GAIN).coerceAtMost(1f),
             if (blackRoof) 0.0055f else (b * PAINT_BRIGHTNESS_GAIN).coerceAtMost(1f))
+        val roofFinish = if (blackRoof) CarPaintFinish.forColor(model, CarColor.SIYAH) else finish
+        if (roofFinish != null) {
+            for (mi in roofPaintMats) {
+                try {
+                    CarPaintFinish.applyTo(mi, roofFinish)
+                } catch (e: Exception) {
+                    Log.w(TAG, "Failed to update roof paint finish", e)
+                }
+            }
+        }
     }
 
     fun setLights(
@@ -1802,6 +1860,7 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
         reverseMats.clear()
         vehicleAnimator = null
         partAnimations.clear()
+        trunkFollowerAnimations = IntArray(0)
         frontSeqLeft.forEach { it.clear() }
         frontSeqRight.forEach { it.clear() }
         rearSeqLeft.forEach { it.clear() }

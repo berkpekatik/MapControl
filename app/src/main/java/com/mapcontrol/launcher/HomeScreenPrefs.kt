@@ -26,6 +26,7 @@ object HomeScreenPrefs {
     const val KEY_HEADLIGHT_BEAM = "headlight_beam"
     const val KEY_CAR_LAMP_MODE = "car_lamp_mode"
     private const val KEY_TIGGO8_3D = "tiggo8_3d"
+    private const val KEY_TIGGO8_PM_3D = "tiggo8_pm_3d"
     private const val KEY_TIGGO7_3D = "tiggo7_3d"
 
     /** "Araç ekranı": 0 = Otomatik (ekrandan), 1 = Tiggo 7, 2 = Tiggo 8, 3 = Dikey (Jaecoo). Launcher bir sonraki öne gelişinde yeniden kurulur. */
@@ -62,12 +63,12 @@ object HomeScreenPrefs {
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getInt(KEY_CAR_MODEL, CarModel.OVERRIDE_AUTO)
             .let { if (it in CarModel.OVERRIDE_AUTO..CarModel.OVERRIDE_MAX) it else CarModel.OVERRIDE_AUTO }
 
-    /** Etkin araç modeli Tiggo 8 mi. */
+    /** Etkin araç modeli Tiggo 8 (veya Tiggo 8 PM) mi. */
     @JvmStatic fun isTiggo8Selected(context: Context): Boolean =
-        CarModel.compute(context) == CarModel.TIGGO8
+        CarModel.compute(context) in setOf(CarModel.TIGGO8, CarModel.TIGGO8_PM)
 
     @JvmStatic fun supportsModel3d(context: Context): Boolean =
-        CarModel.compute(context) in setOf(CarModel.TIGGO, CarModel.TIGGO8)
+        CarModel.compute(context) in setOf(CarModel.TIGGO, CarModel.TIGGO8, CarModel.TIGGO8_PM)
 
     /** Independent 3D/2D selections: changing Tiggo 7 never changes the saved Tiggo 8 choice. Tiggo 7 starts in 2D until tested on the car. */
     @JvmStatic fun model3d(context: Context): Boolean = model3d(context, CarModel.compute(context))
@@ -75,6 +76,7 @@ object HomeScreenPrefs {
     fun model3d(context: Context, model: CarModel): Boolean = when (model) {
         CarModel.TIGGO -> context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getBoolean(KEY_TIGGO7_3D, false)
         CarModel.TIGGO8 -> tiggo8Model3d(context)
+        CarModel.TIGGO8_PM -> context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getBoolean(KEY_TIGGO8_PM_3D, true)
         else -> false
     }
 
@@ -82,6 +84,7 @@ object HomeScreenPrefs {
         val key = when (CarModel.compute(context)) {
             CarModel.TIGGO -> KEY_TIGGO7_3D
             CarModel.TIGGO8 -> KEY_TIGGO8_3D
+            CarModel.TIGGO8_PM -> KEY_TIGGO8_PM_3D
             else -> return
         }
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().putBoolean(key, use3d).apply()
@@ -208,6 +211,7 @@ object HomeScreenPrefs {
         val modelName = when (CarModel.compute(context)) {
             CarModel.TIGGO -> com.mapcontrol.R.string.home_screen_car_model_tiggo
             CarModel.TIGGO8 -> com.mapcontrol.R.string.home_screen_car_model_tiggo8
+            CarModel.TIGGO8_PM -> com.mapcontrol.R.string.home_screen_car_model_tiggo8_pm
             CarModel.JAECOO7 -> com.mapcontrol.R.string.home_screen_car_model_jaecoo7
         }
         return context.getString(com.mapcontrol.R.string.home_screen_car_color_model, context.getString(modelName))
