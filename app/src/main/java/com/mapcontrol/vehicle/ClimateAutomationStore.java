@@ -30,11 +30,14 @@ public final class ClimateAutomationStore {
     public static final int TEMP_MAX = 40;
     public static final double HYSTERESIS_C = 1.0;
     public static final int DELAY_MAX_MINUTES = 30;
+    public static final int REARM_COOLDOWN_MAX_MINUTES = 120;
     public static final int LEVEL_MIN = 1;
     public static final int LEVEL_MAX = 3;
 
     private static final String MASTER_KEY = "climateAutoEnabled";
     private static final String WINDSHIELD_HEAT_ONLY_KEY = "climateAuto_windshield_heat_only";
+    private static final String REARM_COOLDOWN_KEY = "climateAuto_rearm_cooldown_min";
+    private static final String RUNTIME_LAST_RUN_PREFIX = "climateRuntime_last_run_ms_";
 
     public static final class Rule {
         public boolean enabled;
@@ -62,6 +65,28 @@ public final class ClimateAutomationStore {
 
     public static void setWindshieldHeatOnly(SharedPreferences prefs, boolean heatOnly) {
         prefs.edit().putBoolean(WINDSHIELD_HEAT_ONLY_KEY, heatOnly).apply();
+    }
+
+    public static int getRearmCooldownMinutes(SharedPreferences prefs) {
+        return clamp(prefs.getInt(REARM_COOLDOWN_KEY, 0), 0, REARM_COOLDOWN_MAX_MINUTES);
+    }
+
+    public static void setRearmCooldownMinutes(SharedPreferences prefs, int minutes) {
+        prefs.edit().putInt(REARM_COOLDOWN_KEY, clamp(minutes, 0, REARM_COOLDOWN_MAX_MINUTES)).apply();
+    }
+
+    public static long getLastRuleRunAtMs(SharedPreferences prefs, String id) {
+        return prefs.getLong(RUNTIME_LAST_RUN_PREFIX + id, 0L);
+    }
+
+    public static void setLastRuleRunAtMs(SharedPreferences prefs, String id, long timestampMs) {
+        if (timestampMs > 0L) {
+            prefs.edit().putLong(RUNTIME_LAST_RUN_PREFIX + id, timestampMs).apply();
+        }
+    }
+
+    public static void clearLastRuleRunAtMs(SharedPreferences prefs, String id) {
+        prefs.edit().remove(RUNTIME_LAST_RUN_PREFIX + id).apply();
     }
 
     public static boolean usesHeatLevel(String id) {

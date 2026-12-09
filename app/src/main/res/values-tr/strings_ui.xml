@@ -782,7 +782,7 @@
     <string name="climate_auto_rear_defrost">Arka cam ve ayna ısıtma</string>
     <string name="climate_auto_climate">Klima (AUTO)</string>
     <string name="climate_auto_delay_off">Otomatik kapatılmaz (sürekli açık)</string>
-    <string name="climate_auto_delay">Kontaktan %1$d dakika sonra kapatılır</string>
+    <string name="climate_auto_delay">Açıldıktan %1$d dakika sonra kapatılır</string>
     <string name="climate_auto_temp">Eşik: %1$d°C</string>
     <string name="climate_auto_level">Seviye: %1$d</string>
     <string name="climate_auto_log_on">Konfor otomasyonu açıldı</string>
@@ -1251,6 +1251,12 @@
     <string name="climate_auto_windshield_mode_fan">Mod: Fan</string>
     <string name="climate_auto_windshield_mode_heater">Mod: Rezistans</string>
     <string name="climate_auto_windshield_mode_heater_toast">Sadece ön camında rezistans bulunan araçlarda çalışır (örn. Jaecoo)</string>
+    <string name="climate_auto_rule_status_cooldown">● Kısa mola • Bu sürüşte atlandı</string>
+    <string name="climate_auto_rearm_cooldown_title">Kısa mola beklemesi</string>
+    <string name="climate_auto_rearm_cooldown_desc_off">Kapalı — araç her yeniden çalıştırıldığında otomasyon tekrar devreye girer.</string>
+    <string name="climate_auto_rearm_cooldown_desc_min">Son çalışmadan sonraki %1$d dakika içinde araç yeniden çalıştırılırsa otomasyon tekrar devreye girmez.</string>
+    <string name="climate_auto_rearm_cooldown_chip_off">Kapalı</string>
+    <string name="climate_auto_rearm_cooldown_chip_min">%1$d dk</string>
     <!-- Servis modu -->
     <string name="service_mode_title">Servis Modu</string>
     <string name="service_mode_desc">Servise giderken uygulamaları silmeden gizler. Aracın sistem uygulamalarına dokunulmaz; yalnızca sonradan yüklenenler gizlenir (Uygulamalar &gt; Yerel listesi). Geri açmak için USB belleğin köküne %1$s dosyasını koyup içine şifrenizi yazın ve USB\'yi takın.</string>

@@ -726,7 +726,7 @@ private void populateGestureGrid(float density) {
         tvTitle.setText(actionTitle);
         UiStyles.setTextSize(tvTitle, R.dimen.text_size_medium);
         UiStyles.setFontStyle(tvTitle, Typeface.BOLD);
-        tvTitle.setTextColor(0xFFFFFFFF);
+        tvTitle.setTextColor(UiStyles.color(context, R.color.textPrimary));
         textCol.addView(tvTitle);
 
         pill.addView(textCol, new LinearLayout.LayoutParams(
