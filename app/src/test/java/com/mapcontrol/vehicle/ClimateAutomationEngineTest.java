@@ -313,4 +313,15 @@ public class ClimateAutomationEngineTest {
         assertFalse(ClimateAutomationEngine.shouldClearStateOnTempMismatch(true, true));
         assertTrue(ClimateAutomationEngine.shouldClearStateOnTempMismatch(false, false));
     }
+
+    @Test
+    public void rearmCooldownDoesNotSkipFeatureStillActiveOnVehicle() {
+        // Bekleme bitti: hiç atlanmaz.
+        assertFalse(ClimateAutomationEngine.shouldSkipForRearmCooldown(0L, null));
+        // Bekleme sürüyor, araç kapalı ya da bilinmiyor: atlanır.
+        assertTrue(ClimateAutomationEngine.shouldSkipForRearmCooldown(60_000L, null));
+        assertTrue(ClimateAutomationEngine.shouldSkipForRearmCooldown(60_000L, Boolean.FALSE));
+        // Bekleme sürüyor ama araç özelliği açık bildiriyor (VDBus kopması / uygulama yeniden başlaması): devralınır.
+        assertFalse(ClimateAutomationEngine.shouldSkipForRearmCooldown(60_000L, Boolean.TRUE));
+    }
 }

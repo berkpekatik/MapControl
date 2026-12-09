@@ -813,6 +813,11 @@ public final class ClimateAutomationEngine {
         return elapsedMs < cooldownMs ? (cooldownMs - elapsedMs) : 0L;
     }
 
+    /** Kısa mola beklemesi kuralı atlatır; ancak araç özelliğin zaten açık olduğunu bildiriyorsa atlatmaz. */
+    static boolean shouldSkipForRearmCooldown(long cooldownRemainingMs, Boolean activationFeedback) {
+        return cooldownRemainingMs > 0L && !Boolean.TRUE.equals(activationFeedback);
+    }
+
     static boolean shouldClearStateOnTempMismatch(boolean completedOrTimedOut, boolean manualOverride) {
         return !completedOrTimedOut && !manualOverride;
     }
@@ -1167,7 +1172,10 @@ public final class ClimateAutomationEngine {
                 long lastRunAt = ClimateAutomationStore.getLastRuleRunAtMs(prefs, id);
                 long cooldownRemMs = remainingRearmCooldownMs(
                         rearmCooldownMinutes, lastRunAt, driveReadySinceMs, now);
-                if (cooldownRemMs > 0L) {
+                // Bağlantı kesintisi / uygulama yeniden başlaması sürüş başlangıcını sıfırlar; özellik araçta hâlâ
+                // açıksa atlanmaz, devralınır (yoksa açık kalır ve kapatma süresi hiç işlemez).
+                if (shouldSkipForRearmCooldown(cooldownRemMs,
+                        cooldownRemMs > 0L ? readActivationFeedback(id, rule) : null)) {
                     skippedByCooldownThisDrive.add(id);
                     int remMin = Math.max(1, (int) Math.ceil(cooldownRemMs / 60_000.0));
                     log("Konfor otomasyonu kısa mola nedeniyle atlandı (" + id
