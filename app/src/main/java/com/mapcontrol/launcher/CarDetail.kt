@@ -175,7 +175,18 @@ internal class CarDetailSheet(private val activity: Activity) {
         val (doors, doorsOpen) = list(m.doors, DOOR_NAMES)
         row(s(R.string.launcher_detail_doors), doors, doorsOpen)
         row(s(R.string.launcher_trunk), openClosed(m.trunk), m.trunk == true)
-        row(s(R.string.launcher_body_hood), openClosed(m.hood), m.hood == true)
+        val hoodPreview = LauncherDemo.enabled
+        row(s(R.string.launcher_body_hood), if (hoodPreview) s(if (m.hood == true)
+            R.string.launcher_hood_preview_close else R.string.launcher_hood_preview_open) else openClosed(m.hood), m.hood == true)
+        if (hoodPreview) rows.getChildAt(rows.childCount - 1).apply {
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                LauncherDemo.toggleHoodPreview()
+                dialog?.dismiss()
+            }
+            pressFeedback()
+        }
         val (windows, windowsOpen) = list(m.windows, WINDOW_NAMES)
         row(s(R.string.launcher_detail_windows), windows, windowsOpen)
         row(s(R.string.launcher_detail_sunroof), openClosed(m.sunroof), m.sunroof == true)
