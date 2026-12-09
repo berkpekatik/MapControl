@@ -67,6 +67,10 @@
     <string name="car_color_kum_gri">Kum Gri</string>
     <string name="car_color_karbon_siyah">Karbon Siyah</string>
     <string name="car_color_tas_beyaz">Taş Beyaz</string>
+    <string name="car_color_inci_siyah">İnci Siyah</string>
+    <string name="car_color_yildiz_moru">Yıldız Moru</string>
+    <string name="car_color_gece_mavisi">Gece Mavisi</string>
+    <string name="car_color_zumrut_yesili">Zümrüt Yeşili</string>
     <string name="launcher_glass_roof">Cam tavan</string>
     <string name="launcher_glass_all">Tüm camlar</string>
     <string name="launcher_glass_open">Camı aç</string>
@@ -91,4 +95,6 @@
     <string name="launcher_glass_shade_opening">Perde açılıyor…</string>
     <string name="launcher_glass_shade_closing">Perde kapanıyor…</string>
     <string name="launcher_glass_roof_moving">Tavan hareket ediyor…</string>
+    <string name="launcher_hood_preview_open">Kaputu aç (önizleme)</string>
+    <string name="launcher_hood_preview_close">Kaputu kapat (önizleme)</string>
 </resources>
