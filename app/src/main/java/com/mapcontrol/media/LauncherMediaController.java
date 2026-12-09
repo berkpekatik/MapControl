@@ -633,7 +633,7 @@ public final class LauncherMediaController {
     }
 
     @Nullable
-    private static MediaController pickController(@Nullable List<MediaController> controllers,
+    static MediaController pickController(@Nullable List<MediaController> controllers,
                                                   @Nullable MediaController current) {
         if (controllers == null || controllers.isEmpty()) {
             return null;

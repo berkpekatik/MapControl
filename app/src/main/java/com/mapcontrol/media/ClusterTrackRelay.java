@@ -25,6 +25,7 @@ import com.desaysv.ivi.vdb.event.id.carlan.bean.VDMusicPlayStatus;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
@@ -97,11 +98,31 @@ public final class ClusterTrackRelay {
             }
             lastPlaybackCode = code;
             schedulePull();
+            // Seçili oturum durdu: başka çalan varsa ona geç.
+            if (code != PlaybackState.STATE_PLAYING) {
+                mainHandler.post(ClusterTrackRelay.this::reloadSessions);
+            }
         }
 
         @Override
         public void onSessionDestroyed() {
             mainHandler.post(ClusterTrackRelay.this::reloadSessions);
+        }
+    };
+
+    /**
+     * Seçili olmayan oturumlar da izlenir; biri çalmaya başlarsa yeniden seçilir.
+     * 9 Aralık araç: Spotify parça geçişinde bir an durunca duraklatılmış BT oturumu seçildi; Spotify yeniden çaldığında
+     * oturum listesi değişmediğinden gösterge BT'de (Pause) kaldı. Launcher kartındaki düzeltmenin aynısı.
+     */
+    private final List<MediaController> watched = new ArrayList<>();
+
+    private final MediaController.Callback watcherCallback = new MediaController.Callback() {
+        @Override
+        public void onPlaybackStateChanged(PlaybackState state) {
+            if (state != null && state.getState() == PlaybackState.STATE_PLAYING) {
+                mainHandler.post(ClusterTrackRelay.this::reloadSessions);
+            }
         }
     };
 
@@ -200,22 +221,58 @@ public final class ClusterTrackRelay {
         adopt(controllers);
     }
 
+    /** Seçim launcher müzik kartıyla aynı kuralla yapılır ({@link LauncherMediaController#pickController}). */
     private void adopt(@Nullable List<MediaController> controllers) {
-        MediaController next = chooseController(controllers);
-        if (next == activeController) {
-            schedulePull();
-            return;
+        MediaController next = LauncherMediaController.pickController(controllers, activeController);
+        // Liste her okunuşta yeni örnekler verir: aynı oturum kimlikle (token) tanınır.
+        if (next != null && activeController != null
+                && next.getSessionToken().equals(activeController.getSessionToken())) {
+            next = activeController;
         }
-        detachController();
-        lastPlaybackCode = Integer.MIN_VALUE;
-        activeController = next;
-        if (activeController != null) {
-            activeController.registerCallback(controllerCallback, mainHandler);
+        if (next != activeController) {
+            detachController();
+            lastPlaybackCode = Integer.MIN_VALUE;
+            activeController = next;
+            if (activeController != null) {
+                activeController.registerCallback(controllerCallback, mainHandler);
+            }
         }
+        watchOthers(controllers);
         schedulePull();
     }
 
+    private void watchOthers(@Nullable List<MediaController> controllers) {
+        unwatchOthers();
+        if (controllers == null) {
+            return;
+        }
+        for (MediaController c : controllers) {
+            if (c == activeController || (activeController != null
+                    && c.getSessionToken().equals(activeController.getSessionToken()))) {
+                continue;
+            }
+            try {
+                c.registerCallback(watcherCallback, mainHandler);
+                watched.add(c);
+            } catch (Exception ignored) {
+                // oturum kapanmış olabilir
+            }
+        }
+    }
+
+    private void unwatchOthers() {
+        for (MediaController c : watched) {
+            try {
+                c.unregisterCallback(watcherCallback);
+            } catch (Exception ignored) {
+                // no-op
+            }
+        }
+        watched.clear();
+    }
+
     private void detachController() {
+        unwatchOthers();
         if (activeController != null) {
             activeController.unregisterCallback(controllerCallback);
             activeController = null;
@@ -370,30 +427,6 @@ public final class ClusterTrackRelay {
     }
 
     @Nullable
-    private static MediaController chooseController(@Nullable List<MediaController> controllers) {
-        if (controllers == null || controllers.isEmpty()) {
-            return null;
-        }
-        MediaController playingWithoutText = null;
-        MediaController withText = null;
-        for (MediaController controller : controllers) {
-            PlaybackState state = controller.getPlaybackState();
-            boolean playing = state != null && state.getState() == PlaybackState.STATE_PLAYING;
-            boolean titled = hasText(controller);
-            if (playing && titled) {
-                return controller;
-            }
-            if (playing && playingWithoutText == null) {
-                playingWithoutText = controller;
-            }
-            if (withText == null && titled) {
-                withText = controller;
-            }
-        }
-        return playingWithoutText != null ? playingWithoutText : withText;
-    }
-
-    @Nullable
     private byte[] encodeCover(TrackDraft draft) {
         Bitmap source = draft.cover;
         boolean owned = false;
@@ -513,17 +546,6 @@ public final class ClusterTrackRelay {
 
     private ComponentName listenerComponent() {
         return new ComponentName(appContext, LauncherMediaNotificationListener.class);
-    }
-
-    private static boolean hasText(MediaController controller) {
-        MediaMetadata metadata = controller.getMetadata();
-        if (metadata == null) {
-            return false;
-        }
-        if (!text(metadata, MediaMetadata.METADATA_KEY_TITLE).isEmpty()) {
-            return true;
-        }
-        return !text(metadata, MediaMetadata.METADATA_KEY_DISPLAY_TITLE).isEmpty();
     }
 
     private static String text(@Nullable MediaMetadata metadata, String key) {
