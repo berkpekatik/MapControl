@@ -34,6 +34,14 @@ Fairs the hood within its original perimeter and adds two longitudinal creases.
 Smooths the lower door contours and uses the Tiggo 7 chrome material on the original
 inlays in the dark lower door cladding.
 
+Aligns the front and rear door skins at the closed seams on both sides. Fits the upper
+chrome trim along the side-window frames and around the rear quarter glass. Recesses
+the backing behind the quarter glass and removes overlapping faces.
+
+Repositions the lower interior trim and the right front door pocket trim within the
+door panels. Removes detached sill faces from all four doors and retains the original
+hinge pivots and animation clips.
+
 Adjusts the outer tire profile to the reference photographs while preserving the rims.
 
 Preserves the rear lamp housings. Follows the supplied close-up with a red parking
