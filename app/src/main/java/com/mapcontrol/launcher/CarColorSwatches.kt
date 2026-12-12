@@ -39,7 +39,7 @@ object CarColorSwatches {
         val group = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
         }
-        val rows = if (model == CarModel.TIGGO) palette.chunked(4) else listOf(palette)
+        val rows = if (model.usesTiggo7Rig) palette.chunked(4) else listOf(palette)
         for (colors in rows) {
             val row = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -97,7 +97,8 @@ object CarColorSwatches {
             setStroke(context.dp(1), outline)
         }
         val dot = if (CarPaintPalette.isTwoTone(color)) {
-            val roof = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xFF111318.toInt()) }
+            val roofColor = if (model == CarModel.TIGGO7_PM) CarPaintPalette.tiggo7ProMaxRoofColor else 0xFF111318.toInt()
+            val roof = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(roofColor) }
             LayerDrawable(arrayOf(base, ClipDrawable(roof, Gravity.TOP, ClipDrawable.VERTICAL).apply { level = 5000 }))
         } else base
         return LayerDrawable(arrayOf(ringD, dot)).apply {

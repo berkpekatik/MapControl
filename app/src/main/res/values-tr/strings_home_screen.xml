@@ -49,13 +49,13 @@
     <string name="home_screen_start_help_earliest">Ana ekran, araç açılışında uygulama hazır olur olmaz gelir.</string>
     <string name="home_screen_start_help_power">Ana ekran, araç güç bilgisi okununca gelir.</string>
     <string name="home_screen_vehicle_auto">Otomatik</string>
-    <string name="home_screen_vehicle_t7">Birleşik ekran (Tiggo, Omoda)</string>
-    <string name="home_screen_vehicle_t8">Orta ekran (Tiggo, Omoda)</string>
-    <string name="home_screen_vehicle_jaecoo">Dikey ekran (Jaecoo)</string>
+    <string name="home_screen_vehicle_t7">Birleşik ekran</string>
+    <string name="home_screen_vehicle_t8">Orta ekran</string>
+    <string name="home_screen_vehicle_jaecoo">Dikey ekran</string>
     <string name="home_screen_vehicle_help_auto">Ekran boyutundan otomatik seçilir. Değişiklik ana ekran bir sonraki açılışında uygulanır.</string>
-    <string name="home_screen_vehicle_help_t7">Gösterge ile orta ekran tek parça. 12×6 ızgara ve mevcut alt çubuk. Ana ekran bir sonraki açılışında uygulanır.</string>
-    <string name="home_screen_vehicle_help_t8">Ortada tek büyük ekran. 12×8 ızgara ve ince düz alt çubuk; düzenleri birleşik ekrandan ayrıdır. Ana ekran bir sonraki açılışında uygulanır.</string>
-    <string name="home_screen_vehicle_help_jaecoo">Dikey ekran: araç üstte, altında 2×2 dört kart; ana ekran dikey kalır ve düzenleri ayrıdır. Ana ekran bir sonraki açılışında uygulanır.</string>
+    <string name="home_screen_vehicle_help_t7">Tiggo 7, Tiggo 8 Pro Max, Omoda — Gösterge ile orta ekran tek parça. 12×6 ızgara ve mevcut alt çubuk. Ana ekran bir sonraki açılışında uygulanır.</string>
+    <string name="home_screen_vehicle_help_t8">Tiggo 8 — Ortada tek büyük ekran. 12×8 ızgara ve ince düz alt çubuk; düzenleri birleşik ekrandan ayrıdır. Ana ekran bir sonraki açılışında uygulanır.</string>
+    <string name="home_screen_vehicle_help_jaecoo">Jaecoo 7 / J8 — Dikey ekran: araç üstte, altında 2×2 dört kart; ana ekran dikey kalır ve düzenleri ayrıdır. Ana ekran bir sonraki açılışında uygulanır.</string>
     <string name="home_screen_sport_mode_help_on">Spor\'da kronograf ekranı açılır (yalnız Sahne düzeni).</string>
     <string name="home_screen_sport_mode_help_off">Spor\'da da orijinal tema kalır.</string>
     <string name="home_screen_air_buttons">Klima hava tuşları</string>
@@ -81,6 +81,9 @@
     <string name="plate_editor_reset">Sıfırla</string>
     <string name="plate_editor_save">Kaydet</string>
     <string name="home_screen_tiggo7_3d">Tiggo 7 3D modeli</string>
+    <string name="home_screen_tiggo7_pm_3d">Tiggo 7 PM 3D modeli</string>
+    <string name="home_screen_tiggo7_pm_3d_help_on">Tiggo 7 PM platform üzerinde etkileşimli 3D model ile gösterilir.</string>
+    <string name="home_screen_tiggo7_pm_3d_help_off">Tiggo 7 PM klasik 2D üstten görünüm modeliyle gösterilir.</string>
     <string name="home_screen_tiggo7_3d_help_on">Tiggo 7 platform üzerinde etkileşimli 3D model ile gösterilir.</string>
     <string name="home_screen_tiggo7_3d_help_off">Tiggo 7 klasik 2D üstten görünüm modeliyle gösterilir (varsayılan).</string>
     <string name="home_screen_plate_help">Plakayı girin; aracın ön ve arka plakaları kaydedince anında güncellenir.</string>
@@ -93,4 +96,6 @@
     <string name="plate_editor_error_format">Örnek: 01ABC01 veya 34 AB 1234. Sıra: il kodu, harfler, rakamlar. Türkçe harf, Q, W, X ve noktalama kullanmayın.</string>
     <string name="home_screen_model_credits">3B model kaynağı ve lisansı</string>
     <string name="home_screen_model_credits_hint">Tiggo 7: vinishows-1753d1 · CC BY 4.0</string>
+    <string name="home_screen_car_model_tiggo7_pm">Tiggo 7 Pro Max</string>
+    <string name="home_screen_car_model_help_tiggo7_pm">Tiggo 7 Pro Max: siyah iç mekân, panoramik tavan ve bağımsız boya seçenekleri.</string>
 </resources>

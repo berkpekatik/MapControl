@@ -697,7 +697,7 @@ class SahneStage(private val activity: Activity, private val portraitLayout: Boo
         val trunkLeft = carBox.left + carBox.width * trunkOverlayX / CarAnimSpec.BASE_W
         trunkShiftNeed = if (tall) StageFit.tallTrunkShift(w.toFloat(), frameBox, context.dpF(FIT_GAP_DP), trunkFrac, noseFrac)
         else (rangeRight + context.dpF(FIT_GAP_DP) - trunkLeft).coerceIn(0f, context.dpF(TRUNK_SHIFT_MAX_DP))
-        if (car.isLayer3d) trunkShiftNeed = 0f // 3D kapak yana taşmaz; büyük araç kaydırılırsa ekran dışına çıkar
+        if (car.isLayer3d || car.is3d) trunkShiftNeed = 0f // Both 3D renderers keep a fixed camera/platform.
         if (shiftAnim == null) applyShift(if (trunkOpen) trunkShiftNeed else 0f)
         // Dikey ekranda şerit yokken araç sahnenin tam ortasında durur (kutu şerit payına göre yerleştiği için yukarıda kalır).
         centerNeed = if (VehicleProfile.active.portrait) {
@@ -753,6 +753,12 @@ class SahneStage(private val activity: Activity, private val portraitLayout: Boo
         trunkOpen = open
         shiftAnim?.cancel()
         shiftAnim = null
+        if (car.is3d || car.isLayer3d) {
+            // Raster tailgate artwork extends sideways; the native 3D lid does
+            // not. Never translate the complete showroom scene to make room.
+            applyShift(0f)
+            return
+        }
         val target = if (open) trunkShiftNeed else 0f
         if (!animate || !ValueAnimator.areAnimatorsEnabled()) {
             applyShift(target)

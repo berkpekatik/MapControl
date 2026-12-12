@@ -49,13 +49,13 @@
     <string name="home_screen_start_help_earliest">The home screen appears as soon as the app is ready at car startup.</string>
     <string name="home_screen_start_help_power">The home screen appears once the car power state is read.</string>
     <string name="home_screen_vehicle_auto">Auto</string>
-    <string name="home_screen_vehicle_t7">Combined screen (Tiggo, Omoda)</string>
-    <string name="home_screen_vehicle_t8">Center screen (Tiggo, Omoda)</string>
-    <string name="home_screen_vehicle_jaecoo">Vertical screen (Jaecoo)</string>
+    <string name="home_screen_vehicle_t7">Combined screen</string>
+    <string name="home_screen_vehicle_t8">Center screen</string>
+    <string name="home_screen_vehicle_jaecoo">Vertical screen</string>
     <string name="home_screen_vehicle_help_auto">Chosen automatically from the screen size. Applied the next time the home screen opens.</string>
-    <string name="home_screen_vehicle_help_t7">Instrument cluster and center screen in one piece. 12×6 grid and the current bottom bar. Applied the next time the home screen opens.</string>
-    <string name="home_screen_vehicle_help_t8">One large center screen. 12×8 grid and a thin flat bottom bar; layouts are separate from the combined screen. Applied the next time the home screen opens.</string>
-    <string name="home_screen_vehicle_help_jaecoo">Vertical screen: car on top, four cards in a 2×2 grid below; the home screen stays in portrait and its layouts are separate. Applied the next time the home screen opens.</string>
+    <string name="home_screen_vehicle_help_t7">Tiggo 7, Tiggo 8 Pro Max, Omoda — Instrument cluster and center screen in one piece. 12×6 grid and the current bottom bar. Applied the next time the home screen opens.</string>
+    <string name="home_screen_vehicle_help_t8">Tiggo 8 — One large center screen. 12×8 grid and a thin flat bottom bar; layouts are separate from the combined screen. Applied the next time the home screen opens.</string>
+    <string name="home_screen_vehicle_help_jaecoo">Jaecoo 7 / J8 — Vertical screen: car on top, four cards in a 2×2 grid below; the home screen stays in portrait and its layouts are separate. Applied the next time the home screen opens.</string>
     <string name="home_screen_sport_mode_help_on">In Sport, a chronograph screen opens (Stage layout only).</string>
     <string name="home_screen_sport_mode_help_off">Sport keeps the original theme.</string>
     <string name="home_screen_air_buttons">Climate air buttons</string>
@@ -81,6 +81,9 @@
     <string name="plate_editor_reset">Reset</string>
     <string name="plate_editor_save">Save</string>
     <string name="home_screen_tiggo7_3d">Tiggo 7 3D model</string>
+    <string name="home_screen_tiggo7_pm_3d">Tiggo 7 PM 3D model</string>
+    <string name="home_screen_tiggo7_pm_3d_help_on">Shows the interactive 3D Tiggo 7 PM model on a showroom platform.</string>
+    <string name="home_screen_tiggo7_pm_3d_help_off">Shows the classic 2D top-down Tiggo 7 PM model.</string>
     <string name="home_screen_tiggo7_3d_help_on">Shows the interactive 3D Tiggo 7 model on a showroom platform.</string>
     <string name="home_screen_tiggo7_3d_help_off">Shows the classic 2D top-down Tiggo 7 model (default).</string>
     <string name="home_screen_plate_help">Enter your plate number; the front and rear plates update as soon as you save.</string>
@@ -93,4 +96,6 @@
     <string name="plate_editor_error_format">Example: 01ABC01 or 34 AB 1234. Order: province code, letters, digits. Do not use Turkish letters, Q, W, X or punctuation.</string>
     <string name="home_screen_model_credits">3D model source and license</string>
     <string name="home_screen_model_credits_hint">Tiggo 7: vinishows-1753d1 · CC BY 4.0</string>
+    <string name="home_screen_car_model_tiggo7_pm">Tiggo 7 Pro Max</string>
+    <string name="home_screen_car_model_help_tiggo7_pm">Tiggo 7 Pro Max: black cabin, panoramic roof and independent paint choices.</string>
 </resources>

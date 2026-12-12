@@ -1,0 +1,187 @@
+Tiggo 7 Pro Max — MapControl Adaptation
+
+Uploaded Exterior Source
+
+Title: CHERY TIGGO 7 PRO 2022
+Author: GARAGISTA / vinishows-1753d1
+Source: https://sketchfab.com/3d-models/chery-tiggo-7-pro-2022-128458f37a254a32aa65e98dfad56946
+License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+License Terms: https://creativecommons.org/licenses/by/4.0/
+
+Additional geometry: MapControl's existing Tiggo 7 model (CC BY 4.0 source by
+vinishows-1753d1), including the dashboard, console, cabin, wheels, articulated rig,
+engine bay, showroom, and panoramic-roof mechanism.
+
+Original donor credits and source information are provided below.
+
+Adaptation by Eray Burak ÇAKIR / MapControl
+
+Preserves the uploaded headlamp outlines and clear lenses. Adds outer dipped-beam
+optics, independent inner high-beam optics, and a continuous lower guide with seven
+sequential signal zones per side.
+
+Replaces the source cabin and wheels with the existing Tiggo 7 geometry; cabin leather
+and shade are black. The original Tiggo 7 remains unchanged.
+
+Refines the existing lower bumper from aligned front and oblique photographs. Adds
+tapered creases in the painted cheeks, recessed trapezoidal openings, and beveled
+blue-tipped ribs over the shared lower daytime-running-light trim.
+
+Replaces the grille with intersecting diagonal bars and beveled chrome diamonds over a
+recessed backing. Retains the emblem and source opening.
+
+Fairs the hood within its original perimeter and adds two longitudinal creases.
+Smooths the lower door contours and uses the Tiggo 7 chrome material on the original
+inlays in the dark lower door cladding.
+
+Aligns the front and rear door skins at the closed seams on both sides. Fits the upper
+chrome trim along the side-window frames and around the rear quarter glass. Recesses
+the backing behind the quarter glass and removes overlapping faces.
+
+Repositions the lower interior trim and the right front door pocket trim within the
+door panels. Removes detached sill faces from all four doors and retains the original
+hinge pivots and animation clips.
+
+Adjusts the outer tire profile to the reference photographs while preserving the rims.
+
+Preserves the rear lamp housings. Follows the supplied close-up with a red parking
+guide, upper outboard indicators, adjoining inboard reverse optics, and dedicated
+brake chambers beneath the indicators.
+
+Keeps the uploaded TIGGO7Pro badge and adds red MAX text.
+
+Uses body-colour outer door handles. The black roof extends to the A-pillars, mirror
+caps, antenna, and rear spoiler on white/black and red/black configurations, using the
+existing Tiggo 7 paint boundaries as a reference.
+
+Reuses the donor animated doors, tailgate and panoramic mechanism, clipped side-window
+frames, user-editable license plates, and existing lighting controls.
+
+Implements the user-supplied 3D paint palette: Pearl White (#E8E7E3), Black (#202124),
+Metallic Grey (#777D82), Chery Red (#B51F32), White/Black and Red/Black (roof
+#17181B), and Artemis Black (#101114).
+
+Applies deduplication, unused-data pruning, and Draco mesh compression.
+
+This model is an independent visual adaptation, not manufacturer-supplied CAD data or
+an official vehicle model.
+
+No endorsement or sponsorship by the original creators is implied.
+
+Donor Model Attribution
+
+CHERY TIGGO 7 PRO 2026
+
+Original 3D Model: CHERY TIGGO 7 PRO 2026
+Original Creator: vinishows-1753d1
+Creator Profile: https://sketchfab.com/vinishows-1753d1
+Original Source: https://sketchfab.com/3d-models/chery-tiggo-7-pro-2026-5257c2750cc84f8b97beeaaf7d5d43ca
+Original License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+License Terms: https://creativecommons.org/licenses/by/4.0/
+
+MapControl Adaptation
+
+Adapted and enhanced by Eray Burak ÇAKIR for the MapControl project.
+
+The original geometry was recentered, optimized, and adapted for interactive real-time
+visualization.
+
+The adaptation includes:
+
+Articulated doors (with integrated lower black cladding, symmetrical chrome sill trim,
+and unified four-door interior door cards), hood, tailgate (with telescopic struts and
+curved OEM-style rear wiper), side windows, and centered wheels.
+
+Panoramic sunroof mechanism with extruded guide tracks, leveled two-stage sliding and
+tilting dark-tinted glass with upper clearance gap, articulated rear-corner tilt/slide
+support legs, automatic pop-up front woven-mesh wind deflector, and an independent
+brown roller sunshade with rigid drawbar.
+
+Dynamic exterior paint and two-tone roof, A-pillar, mirror-cap, roof-colored shark-fin
+antenna, and rear spoiler variants, plus factory-style rear and tailgate privacy glass
+tinting.
+
+Dynamic lighting with user-selectable lamp mode, high-beam flash, functional recessed
+front fog lamps, sequential front turn indicators, dedicated rear stop strips, curved
+14-LED spoiler third brake lamp, functional lower-center rear bumper fog lamp, reverse
+lamps, and mirror/rear turn indicators.
+
+Neutral clear headlamp covers, recessed dark inner housings, and glossy
+projector/signal optics independent of the exterior paint.
+
+Flush-mounted editable front and rear license plates with an OEM-style rear plate
+frame.
+
+Removal of Chinese-market lettering, retention of the source model's CHERY wordmark,
+and independently authored TIGGO 7 rear branding.
+
+Reference-based engine bay detailing, adjusted recessed round front fog-lamp optics,
+and textured black lower grille inserts.
+
+Custom unified four-door brown and black cabin materials, stitching, perforated
+upholstery, and speaker grilles.
+
+Custom 19-inch two-tone aerodynamic wheel designs featuring twin diamond-cut silver
+spokes, sculpted gloss-black turbine blades, hooked stealth-chevron inserts with
+bright machined borders, smoked gunmetal metallic bays, recessed five-lug center hubs,
+ventilated front and solid rear brake discs, sculpted fixed calipers, and rear
+electronic parking brake (EPB) actuators.
+
+Engine-bay covers fitted and adapted to the original body geometry, with Draco mesh
+compression and runtime scene-level culling for stowed hardware and engine-bay meshes.
+
+This adaptation represents independent 3D modeling, geometry modification, material
+authoring, performance optimization, and interactive scene integration.
+
+It is a visual adaptation based on the original community-created model, not
+manufacturer-supplied CAD data or an official CHERY vehicle model.
+
+Additional MapControl Body-Fit Repair (2026-12-09)
+
+Side-window travel is clipped to the original aperture; only the selected frame is
+visible, and fully lowered panes are removed from the scene.
+
+Completes the fixed inner sheet-metal returns beside the tail lamps with 32 triangles
+sharing existing body paint, keeping native lid/strut animation clips intact.
+
+Cargo Aperture Finishing (2026-12-09)
+
+Completes the curved inner return above the third recessed fastener while retaining
+the lower recesses and dark cargo trim.
+
+Exterior mounting flanges share the dynamic body paint; the original lid/support
+animation clips remain intact.
+
+Attribution and Licensing
+
+The original source models remain subject to their respective Creative Commons
+Attribution 4.0 International (CC BY 4.0) licenses.
+
+Attribution to the original creators is retained, together with the original source
+links, applicable license information, and documentation of the modifications made for
+the MapControl project.
+
+CC BY 4.0 License Terms:
+https://creativecommons.org/licenses/by/4.0/
+
+The CC BY 4.0 license does not grant trademark rights.
+
+Disclaimer
+
+MapControl is an independent, unofficial project. The vehicle models and their
+adaptations are intended for interactive visual representation.
+
+CHERY, TIGGO, and associated trademarks and logos belong to their respective owners.
+They are used for vehicle identification and visual representation purposes.
+
+MapControl and its developers are not affiliated with, endorsed by, authorized by, or
+sponsored by CHERY or its subsidiaries.
+
+No endorsement, sponsorship, or official association with the original model creators
+is implied.
+
+The adapted models are not manufacturer-supplied CAD data, official vehicle models, or
+manufacturer-certified representations.
+
+All original creator credits, applicable third-party licenses, and respective
+intellectual property rights are retained and acknowledged.

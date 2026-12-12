@@ -67,6 +67,10 @@
     <string name="car_color_kum_gri">Sand Grey</string>
     <string name="car_color_karbon_siyah">Carbon Black</string>
     <string name="car_color_tas_beyaz">Stone White</string>
+    <string name="car_color_inci_siyah">Ink Black</string>
+    <string name="car_color_yildiz_moru">Starry Purple</string>
+    <string name="car_color_gece_mavisi">Deep Sea Blue</string>
+    <string name="car_color_zumrut_yesili">Aurora Green</string>
     <string name="launcher_glass_roof">Panoramic roof</string>
     <string name="launcher_glass_all">All windows</string>
     <string name="launcher_glass_open">Open window</string>
@@ -91,4 +95,12 @@
     <string name="launcher_glass_shade_opening">Shade is opening…</string>
     <string name="launcher_glass_shade_closing">Shade is closing…</string>
     <string name="launcher_glass_roof_moving">Roof is moving…</string>
+    <string name="launcher_hood_preview_open">Kaputu aç (önizleme)</string>
+    <string name="launcher_hood_preview_close">Kaputu kapat (önizleme)</string>
+    <string name="car_color_artemis_siyah">Artemis Black (Black Edition)</string>
+    <string name="car_color_tiggo7_pm_pearl_white">Pearl White</string>
+    <string name="car_color_tiggo7_pm_metallic_grey">Metallic Grey</string>
+    <string name="car_color_tiggo7_pm_chery_red">Chery Red</string>
+    <string name="car_color_tiggo7_pm_white_black">White – Black</string>
+    <string name="car_color_tiggo7_pm_red_black">Red – Black</string>
 </resources>

@@ -394,6 +394,13 @@ internal object LauncherDemo {
         onBodyChanged?.run()
     }
 
+    /** Emulator-only hood inspection; this never sends a vehicle command. */
+    fun toggleHoodPreview() {
+        if (!enabled) return
+        openParts = if ("hood" in openParts) openParts - "hood" else openParts + "hood"
+        onBodyChanged?.run()
+    }
+
     fun previewRoof(state: RoofState, open: Boolean) {
         main.removeCallbacks(roofSim)
         roof = state
