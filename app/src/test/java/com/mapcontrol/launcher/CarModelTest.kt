@@ -113,7 +113,7 @@ class CarModelTest {
     }
 
     @Test fun modelsUseDistinctResourcePrefixes() {
-        assertEquals(listOf("car_", "car_j7_", "car_t8_", "car_t8_"), CarModel.values().map { it.prefix })
+        assertEquals(listOf("car_", "car_j7_", "car_t8_", "car_t8_", "car_"), CarModel.values().map { it.prefix })
         assertEquals(CarModel.values().size, CarModel.values().map { it.key }.toSet().size)
         // Bir modelin ön eki diğerinin renk dosyalarıyla çakışmaz ("car_j7_" hiçbir "car_<renk>_" ile başlamaz).
         for (c in CarColor.values()) assertTrue(c.key, !"car_j7_".startsWith("car_${c.key}_") && !c.key.startsWith("j7"))

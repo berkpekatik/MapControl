@@ -97,4 +97,10 @@
     <string name="launcher_glass_roof_moving">Roof is moving…</string>
     <string name="launcher_hood_preview_open">Open hood (preview)</string>
     <string name="launcher_hood_preview_close">Close hood (preview)</string>
+    <string name="car_color_artemis_siyah">Artemis Black (Black Edition)</string>
+    <string name="car_color_tiggo7_pm_pearl_white">Pearl White</string>
+    <string name="car_color_tiggo7_pm_metallic_grey">Metallic Grey</string>
+    <string name="car_color_tiggo7_pm_chery_red">Chery Red</string>
+    <string name="car_color_tiggo7_pm_white_black">White – Black</string>
+    <string name="car_color_tiggo7_pm_red_black">Red – Black</string>
 </resources>

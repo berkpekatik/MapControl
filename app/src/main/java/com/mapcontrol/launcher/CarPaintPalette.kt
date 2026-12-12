@@ -15,13 +15,16 @@ internal object CarPaintPalette {
     // Tiggo 8 3D paint options.
     private val tiggo8 = listOf(CarColor.BEYAZ, CarColor.KUZEY_YESILI, CarColor.BAMBU,
         CarColor.SIYAH, CarColor.KUM_GRI)
-    // User-supplied Pro Max names/codes; sRGB values below are visual approximations.
+    private val tiggo7Pm = listOf(CarColor.BEYAZ, CarColor.SIYAH, CarColor.TEKNOLOJI_GRI,
+        CarColor.KIRMIZI, CarColor.BEYAZ_SIYAH, CarColor.KIRMIZI_SIYAH, CarColor.ARTEMIS_SIYAH)
+    // User-supplied Tiggo 8 Pro Max sRGB approximations.
     // BAB (alternative BAA), WAA (solid-white alternative WAB), SAA, GAA, PAA, LAA.
     private val tiggo8Pm = listOf(CarColor.SIYAH, CarColor.BEYAZ, CarColor.GUMUS,
         CarColor.TEKNOLOJI_GRI, CarColor.YILDIZ_MORU, CarColor.MAVI, CarColor.ZUMRUT_YESILI)
 
-    /** 2D keeps the six colours that have raster artwork for every model; only the 3D scenes use model paints. */
+    /** Tiggo 7 Pro Max uses one catalogue; its 2D view resolves artwork via CarColor.rasterColor. */
     fun colors(model: CarModel, threeD: Boolean): List<CarColor> = when {
+        model == CarModel.TIGGO7_PM -> tiggo7Pm
         !threeD -> standard
         model == CarModel.TIGGO -> tiggo7
         model == CarModel.TIGGO8 -> tiggo8
@@ -29,10 +32,17 @@ internal object CarPaintPalette {
         else -> standard
     }
 
-    fun normalize(model: CarModel, color: CarColor, threeD: Boolean = true): CarColor = if (!threeD) {
+    fun normalize(model: CarModel, color: CarColor, threeD: Boolean = true): CarColor = if (model == CarModel.TIGGO7_PM) {
+        when (color) {
+            in tiggo7Pm -> color
+            CarColor.GRAFIT, CarColor.GOLGE_GRI, CarColor.GUMUS -> CarColor.TEKNOLOJI_GRI
+            else -> CarColor.BEYAZ
+        }
+    } else if (!threeD) {
         toStandard(color)
     } else if (model == CarModel.TIGGO) {
         when (color) {
+            CarColor.ARTEMIS_SIYAH -> CarColor.SIYAH
             CarColor.GRAFIT, CarColor.BAMBU, CarColor.KUZEY_YESILI, CarColor.ZUMRUT_YESILI -> CarColor.GOLGE_GRI
             CarColor.MAVI, CarColor.YILDIZ_MORU -> CarColor.TEKNOLOJI_GRI
             CarColor.KUM_GRI -> CarColor.GUMUS
@@ -66,6 +76,7 @@ internal object CarPaintPalette {
             CarColor.BAMBU -> CarColor.GRAFIT
             CarColor.KUZEY_YESILI -> CarColor.GRAFIT
             CarColor.KUM_GRI -> CarColor.GUMUS
+            CarColor.ARTEMIS_SIYAH -> CarColor.SIYAH
             CarColor.YILDIZ_MORU -> CarColor.MAVI
             CarColor.ZUMRUT_YESILI -> CarColor.GRAFIT
             else -> color
@@ -73,7 +84,18 @@ internal object CarPaintPalette {
 
     fun isTwoTone(color: CarColor): Boolean = color == CarColor.BEYAZ_SIYAH || color == CarColor.KIRMIZI_SIYAH
 
-    fun label(model: CarModel, color: CarColor): Int = if (model == CarModel.TIGGO) {
+    val tiggo7ProMaxRoofColor = 0xFF17181B.toInt()
+
+    fun label(model: CarModel, color: CarColor): Int = if (model == CarModel.TIGGO7_PM) {
+        when (color) {
+            CarColor.BEYAZ -> R.string.car_color_tiggo7_pm_pearl_white
+            CarColor.TEKNOLOJI_GRI -> R.string.car_color_tiggo7_pm_metallic_grey
+            CarColor.KIRMIZI -> R.string.car_color_tiggo7_pm_chery_red
+            CarColor.BEYAZ_SIYAH -> R.string.car_color_tiggo7_pm_white_black
+            CarColor.KIRMIZI_SIYAH -> R.string.car_color_tiggo7_pm_red_black
+            else -> color.label
+        }
+    } else if (model == CarModel.TIGGO) {
         when (color) {
             CarColor.SIYAH -> R.string.car_color_gece_siyahi
             CarColor.BEYAZ -> R.string.car_color_inci_beyazi
@@ -96,7 +118,16 @@ internal object CarPaintPalette {
         }
     } else color.label
 
-    fun bodyColor(model: CarModel, color: CarColor): Int = if (model == CarModel.TIGGO) {
+    fun bodyColor(model: CarModel, color: CarColor): Int = if (model == CarModel.TIGGO7_PM) {
+        when (color) {
+            CarColor.KIRMIZI, CarColor.KIRMIZI_SIYAH -> 0xFFB51F32.toInt()
+            CarColor.BEYAZ, CarColor.BEYAZ_SIYAH -> 0xFFE8E7E3.toInt()
+            CarColor.SIYAH -> 0xFF202124.toInt()
+            CarColor.ARTEMIS_SIYAH -> 0xFF101114.toInt()
+            CarColor.TEKNOLOJI_GRI -> 0xFF777D82.toInt()
+            else -> color.swatch
+        }
+    } else if (model == CarModel.TIGGO) {
         when (color) {
             CarColor.SIYAH -> 0xFF0D0D0D.toInt()
             CarColor.BEYAZ, CarColor.BEYAZ_SIYAH -> 0xFFF5F5F5.toInt()

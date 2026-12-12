@@ -25,9 +25,10 @@ class CarAppearancePrefsTest {
         val selection = HomeScreenPrefs.carModelIndex(context)
         val override = CarModel.demoOverride
         val previous3d = prefs.all["tiggo7_3d"] as? Boolean
+        val previousTiggo8 = prefs.all["tiggo8_3d"] as? Boolean
         try {
             // Model paints apply to the 3D scene; Tiggo 7 starts in 2D, so enable it here.
-            prefs.edit().apply { keys.forEach { remove(it) }; putString(CarColorPrefs.KEY, "bambu"); putBoolean("tiggo7_3d", true) }.commit()
+            prefs.edit().apply { keys.forEach { remove(it) }; putString(CarColorPrefs.KEY, "bambu"); putBoolean("tiggo7_3d", true); putBoolean("tiggo8_3d", true) }.commit()
             assertEquals(CarColor.GOLGE_GRI, CarColorPrefs.get(context, CarModel.TIGGO))
             assertEquals(CarColor.BAMBU, CarColorPrefs.get(context, CarModel.TIGGO8))
             HomeScreenPrefs.setCarModelIndex(context, 1)
@@ -46,6 +47,7 @@ class CarAppearancePrefsTest {
             prefs.edit().apply {
                 before.forEach { (key, value) -> if (value == null) remove(key) else putString(key, value) }
                 if (previous3d == null) remove("tiggo7_3d") else putBoolean("tiggo7_3d", previous3d)
+                if (previousTiggo8 == null) remove("tiggo8_3d") else putBoolean("tiggo8_3d", previousTiggo8)
             }.commit()
             HomeScreenPrefs.setCarModelIndex(context, selection)
             CarModel.demoOverride = override

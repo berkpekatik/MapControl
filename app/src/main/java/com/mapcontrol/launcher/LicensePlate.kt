@@ -29,8 +29,9 @@ internal object LicensePlate {
         return true
     }
 
-    fun bitmap(c: Context, number: String? = null): Bitmap {
-        val b = Bitmap.createBitmap(2048, 512, Bitmap.Config.ARGB_8888)
+    fun bitmap(c: Context, number: String? = null, model: CarModel = CarModel.active): Bitmap {
+        val width = if (model == CarModel.TIGGO8) 1024 else 512
+        val b = Bitmap.createBitmap(width, width / 4, Bitmap.Config.ARGB_8888)
         draw(b, number ?: currentNumber(c))
         return b
     }
@@ -154,9 +155,8 @@ internal object LicensePlate {
         box.addView(help)
         box.addView(status)
 
-        // Reuse a single preview instead of allocating a 4 MiB texture per keystroke.
-        val previewBitmap = Bitmap.createBitmap(1024, 256, Bitmap.Config.ARGB_8888)
-        draw(previewBitmap, currentNumber(c))
+        // Reuse a single preview while editing the number.
+        val previewBitmap = bitmap(c, model = CarModel.compute(c))
         preview.setImageBitmap(previewBitmap)
         var saveButton: Button? = null
         fun updatePreview() {

@@ -97,4 +97,10 @@
     <string name="launcher_glass_roof_moving">Tavan hareket ediyor…</string>
     <string name="launcher_hood_preview_open">Kaputu aç (önizleme)</string>
     <string name="launcher_hood_preview_close">Kaputu kapat (önizleme)</string>
+    <string name="car_color_artemis_siyah">Artemis Siyah (Black Edition)</string>
+    <string name="car_color_tiggo7_pm_pearl_white">İnci Beyazı</string>
+    <string name="car_color_tiggo7_pm_metallic_grey">Metalik Gri</string>
+    <string name="car_color_tiggo7_pm_chery_red">Chery Kırmızı</string>
+    <string name="car_color_tiggo7_pm_white_black">Beyaz – Siyah</string>
+    <string name="car_color_tiggo7_pm_red_black">Kırmızı – Siyah</string>
 </resources>

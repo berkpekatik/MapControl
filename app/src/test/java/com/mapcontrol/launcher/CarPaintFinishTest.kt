@@ -34,7 +34,7 @@ class CarPaintFinishTest {
 
     @Test fun otherModelsWithoutCustomFinishKeepOriginalMaterialFinish() {
         for (model in CarModel.values()) {
-            if (model == CarModel.TIGGO8_PM || model == CarModel.TIGGO) continue
+            if (model == CarModel.TIGGO8_PM || model.usesTiggo7Rig) continue
             for (color in CarColor.values()) assertNull(CarPaintFinish.forColor(model, color))
         }
     }

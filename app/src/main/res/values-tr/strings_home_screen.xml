@@ -81,6 +81,9 @@
     <string name="plate_editor_reset">Sıfırla</string>
     <string name="plate_editor_save">Kaydet</string>
     <string name="home_screen_tiggo7_3d">Tiggo 7 3D modeli</string>
+    <string name="home_screen_tiggo7_pm_3d">Tiggo 7 PM 3D modeli</string>
+    <string name="home_screen_tiggo7_pm_3d_help_on">Tiggo 7 PM platform üzerinde etkileşimli 3D model ile gösterilir.</string>
+    <string name="home_screen_tiggo7_pm_3d_help_off">Tiggo 7 PM klasik 2D üstten görünüm modeliyle gösterilir.</string>
     <string name="home_screen_tiggo7_3d_help_on">Tiggo 7 platform üzerinde etkileşimli 3D model ile gösterilir.</string>
     <string name="home_screen_tiggo7_3d_help_off">Tiggo 7 klasik 2D üstten görünüm modeliyle gösterilir (varsayılan).</string>
     <string name="home_screen_plate_help">Plakayı girin; aracın ön ve arka plakaları kaydedince anında güncellenir.</string>
@@ -93,4 +96,6 @@
     <string name="plate_editor_error_format">Örnek: 01ABC01 veya 34 AB 1234. Sıra: il kodu, harfler, rakamlar. Türkçe harf, Q, W, X ve noktalama kullanmayın.</string>
     <string name="home_screen_model_credits">3B model kaynağı ve lisansı</string>
     <string name="home_screen_model_credits_hint">Tiggo 7: vinishows-1753d1 · CC BY 4.0</string>
+    <string name="home_screen_car_model_tiggo7_pm">Tiggo 7 Pro Max</string>
+    <string name="home_screen_car_model_help_tiggo7_pm">Tiggo 7 Pro Max: siyah iç mekân, panoramik tavan ve bağımsız boya seçenekleri.</string>
 </resources>
