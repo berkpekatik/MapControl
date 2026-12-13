@@ -20,6 +20,22 @@ public final class AppBackupEnv implements AppBackup.Env {
     }
 
     @Override
+    public boolean applyCameraSetting(String key, Object value) {
+        com.mapcontrol.dvr.DvrController dvr = com.mapcontrol.dvr.DvrController.get(context);
+        if (value instanceof Boolean
+                && (com.mapcontrol.dvr.ipc.DvrKeys.AUTO_INTERNAL.equals(key)
+                || com.mapcontrol.dvr.ipc.DvrKeys.AUTO_USB.equals(key))) {
+            dvr.setBoolSetting(key, (Boolean) value);
+            return true;
+        }
+        if (value instanceof Integer && com.mapcontrol.dvr.ipc.DvrKeys.RES_INDEX.equals(key)) {
+            dvr.setIntSetting(key, (Integer) value);
+            return true;
+        }
+        return false;
+    }
+
+    @Override
     public boolean isInstalled(String packageName) {
         try {
             context.getPackageManager().getPackageInfo(packageName, 0);

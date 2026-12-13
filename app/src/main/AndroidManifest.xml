@@ -328,9 +328,11 @@
         </service>
 
         <service
-            android:name=".service.RecordingService"
+            android:name=".dvr.CameraProcessService"
             android:enabled="true"
-            android:exported="false" />
+            android:exported="false"
+            android:process=":cam"
+            android:foregroundServiceType="dataSync" />
 
         <service
             android:name=".service.MapControlService"

@@ -69,7 +69,10 @@ class WidgetWritePolicyTest {
 
     @Test fun everythingElseIsRefused() {
         assertNull(WidgetWritePolicy.find(cs, 10, 1))                         // CarSetting 10 (perde) yok sayılıyor, listede yok
-        assertNull(WidgetWritePolicy.find(vr, 124, 1))                        // perde widget'ı kaldırıldı
+        assertNull(WidgetWritePolicy.find(vr, 124, 3))                        // perde: yalnız 1 aç / 2 kapat (3D araç balonu)
+        assertNull(WidgetWritePolicy.find(vr, 120, 0))                        // cam kodları 1..15
+        assertNull(WidgetWritePolicy.find(vr, 120, 16))
+        assertNull(WidgetWritePolicy.find(vr, 123, 2))                        // tavan: yalnız kapalı / yarım / tam / kalkık
         assertNull(WidgetWritePolicy.find(hv, HvacID.ID_AC_MAX_FRONT_DEFOREST, 1))  // buğu widget'ı kaldırıldı
         assertNull(WidgetWritePolicy.find(hv, HvacID.ID_AC_REAR_DEFROST, 3))
         assertNull(WidgetWritePolicy.find(cs, CarSettingID.ID_CAR_IVI_LOCK, 0))

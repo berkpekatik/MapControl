@@ -108,7 +108,7 @@ internal object CarCameraPolicy {
     }
 }
 
-/** Repeated telemetry and equivalent focus requests must not override a manual orbit. */
+/** Once the user orbits manually, opening/closing doors, hood, trunk, windows, sunroof or alerts preserve their chosen angle. */
 internal class CarCameraFocus {
     private var state: CarCameraPolicy.State? = null
     private var pose: CarCameraPolicy.Pose? = null
@@ -121,7 +121,7 @@ internal class CarCameraFocus {
         val resolved = CarCameraPolicy.resolve(next)
         if (resolved == pose) return null
         pose = resolved
-        manual = false
+        if (manual) return null
         return resolved
     }
 }

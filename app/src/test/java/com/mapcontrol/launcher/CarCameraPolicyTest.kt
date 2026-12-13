@@ -53,15 +53,16 @@ class CarCameraPolicyTest {
         assertNull(focus.update(CarCameraPolicy.State(doorMask = 5)))
         assertTrue(focus.manual)
     }
-    @Test fun meaningfulNewFocusAndClosingRestoreAutomaticView() {
+    @Test fun manualCameraStaysPreservedAcrossOpeningAndClosingChanges() {
         val focus = CarCameraFocus()
         focus.update(CarCameraPolicy.State())
         focus.orbit()
-        assertEquals(142f, focus.update(CarCameraPolicy.State(trunk = true))!!.yaw, 0f)
-        assertFalse(focus.manual)
-        focus.orbit()
-        assertEquals(38f, focus.update(CarCameraPolicy.State())!!.yaw, 0f)
-        assertFalse(focus.manual)
+        assertNull(focus.update(CarCameraPolicy.State(trunk = true)))
+        assertTrue(focus.manual)
+        assertNull(focus.update(CarCameraPolicy.State(hood = true, roof = true)))
+        assertTrue(focus.manual)
+        assertNull(focus.update(CarCameraPolicy.State()))
+        assertTrue(focus.manual)
     }
     @Test fun tireSetMutationCannotCorruptLastFocus() {
         val focus = CarCameraFocus()

@@ -257,28 +257,32 @@ public final class VehicleMetricsFormatter {
         if (!VehicleMetricsSnapshot.isValid(combined)) {
             return unknown();
         }
-        String label;
-        switch (combined) {
-            case 0:
-                label = context.getString(R.string.vehicle_info_gear_unknown);
-                break;
-            case 1:
-                label = "P";
-                break;
-            case 2:
-                label = "R";
-                break;
-            case 3:
-                label = "N";
-                break;
-            case 4:
-                label = "D";
-                break;
-            default:
-                label = "D" + (combined - 4);
-                break;
+        if (combined == 0) {
+            return context.getString(R.string.vehicle_info_gear_unknown);
         }
-        return label;
+        return gearLabel(combined);
+    }
+
+    /**
+     * ReadOnly ID_GEARBOX_STATE (26) ham değerinin kısa etiketi: 1=P, 2=R, 3=N, 4=D, 5+=D(n-4).
+     * Araç bilgileri ve kamera kaydı yazısı aynı dönüşümü kullanır. Geçersiz ya da 0 ise boş döner.
+     */
+    public static String gearLabel(int combined) {
+        if (!VehicleMetricsSnapshot.isValid(combined) || combined <= 0) {
+            return "";
+        }
+        switch (combined) {
+            case 1:
+                return "P";
+            case 2:
+                return "R";
+            case 3:
+                return "N";
+            case 4:
+                return "D";
+            default:
+                return "D" + (combined - 4);
+        }
     }
 
     public String formatPowerMode(int combined) {

@@ -17,6 +17,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.PopupWindow
+import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
 import com.mapcontrol.R
@@ -52,6 +53,7 @@ internal class ClimateControl(
     /** Dokunuşla istenen hava yönü ve devridaim (Tiggo 8 düğmeleri); güç gibi bekler. */
     private var pendingAir: AirFlow? = null
     private var pendingRecirc: Boolean? = null
+    private var pendingSync: Boolean? = null
     private var dragging = false
     private var toast: Toast? = null
 
@@ -79,6 +81,7 @@ internal class ClimateControl(
         pendingPower = null
         pendingAir = null
         pendingRecirc = null
+        pendingSync = null
         render()
     }
 
@@ -131,6 +134,8 @@ internal class ClimateControl(
 
     private fun shownRecirc(): Boolean? = pendingRecirc ?: readout.recirc
 
+    private fun shownSync(): Boolean? = pendingSync ?: readout.sync
+
     // --- Hava yönü ve devridaim (Tiggo 8) ---
 
     /**
@@ -170,29 +175,68 @@ internal class ClimateControl(
         io.runSafely { ClimateWriter.setRecirc(on) }
     }
 
+    /** SYNC düğmesi: açıksa çift bölgeye, değilse yolcu sürücüyü izler (bilinmiyorsa OEM gibi açar). HVAC 3 ← 1/2. */
+    private fun toggleSync() {
+        val on = shownSync() != true
+        pendingSync = on
+        if (LauncherDemo.enabled) {
+            LauncherDemo.sync = on
+            afterCommit(canWrite = true)
+            return
+        }
+        val canWrite = ClimateWriter.airEnabled()
+        afterCommit(canWrite)
+        if (!canWrite) return
+        quietWrite("sync")
+        io.runSafely { ClimateWriter.setSync(on) }
+    }
+
     /**
      * Tek ikonlu dock düğmesi: seçiliyken buz mavisi (OEM'deki mavi gibi), değilken sakin ikon rengi; okuma yokken soluk.
      * Basınca dock'un basılı katmanı; dokunsal geri bildirim.
      */
     private inner class AirCell(private val button: AirButton) {
-        private val glyph = icon(context, button.icon, AIR_ICON_DP)
+        /** İkon; SYNC'te OEM düğmesi gibi yazı ([AirButton.text]). */
+        private val glyph: ImageView? = button.icon.takeIf { it != 0 }?.let { icon(context, it, AIR_ICON_DP) }
+        private val label: TextView? = button.text?.let { t ->
+            TextView(context).apply {
+                text = t
+                textSize = AIR_TEXT_SP
+                typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+                letterSpacing = 0.04f
+                gravity = Gravity.CENTER
+                includeFontPadding = false
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }
+        }
 
         val view: FrameLayout = FrameLayout(context).apply {
             theme.bind { foreground = dockPressOverlay(context) }
             isClickable = true
             isFocusable = true
             contentDescription = context.getString(button.label)
-            addView(glyph, FrameLayout.LayoutParams(context.dp(AIR_ICON_DP), context.dp(AIR_ICON_DP), Gravity.CENTER))
+            glyph?.let { addView(it, FrameLayout.LayoutParams(context.dp(AIR_ICON_DP), context.dp(AIR_ICON_DP), Gravity.CENTER)) }
+            label?.let { addView(it, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER)) }
             setOnClickListener { v ->
                 v.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
-                if (button == AirButton.RECIRC) toggleRecirc() else toggleVent(button.vent!!)
+                when (button) {
+                    AirButton.RECIRC -> toggleRecirc()
+                    AirButton.SYNC -> toggleSync()
+                    else -> toggleVent(button.vent!!)
+                }
             }
         }
 
         fun show() {
-            val on: Boolean? = if (button == AirButton.RECIRC) shownRecirc() else shownAir()?.isOn(button.vent!!)
-            glyph.setTint(if (on == true) (if (sportOn) SportInk.ICON_ACTIVE else Sahne.ICE) else Sahne.CONTROL_ICON)
-            glyph.alpha = if (on == null) 0.4f else 1f
+            val on: Boolean? = when (button) {
+                AirButton.RECIRC -> shownRecirc()
+                AirButton.SYNC -> shownSync()
+                else -> shownAir()?.isOn(button.vent!!)
+            }
+            val color = if (on == true) (if (sportOn) SportInk.ICON_ACTIVE else Sahne.ICE) else Sahne.CONTROL_ICON
+            val alpha = if (on == null) 0.4f else 1f
+            glyph?.apply { setTint(color); this.alpha = alpha }
+            label?.apply { setTextColor(color); this.alpha = alpha }
             view.isSelected = on == true
         }
     }
@@ -703,6 +747,8 @@ internal class ClimateControl(
         private const val SAHNE_FAN_SP = 40f
         private const val SAHNE_FAN_ICON_DP = 30
         private const val AIR_ICON_DP = 34
+        /** SYNC yazısı: ikonla aynı görsel ağırlıkta. */
+        private const val AIR_TEXT_SP = 15f
         const val SAHNE_TRACK_W_DP = 220
         private const val SAHNE_TRACK_H_DP = 8
         /** Spor: fan kademesi küçük yay göstergesi (aynı genişlik, biraz daha yüksek kutu). */
@@ -793,10 +839,19 @@ private class FanTrack(context: android.content.Context) : View(context) {
     }
 }
 
-/** Tiggo 8 alt çubuğunun klima düğmeleri: üç menfez (HVAC 6, birlikte seçilebilir) ve devridaim (HVAC 8). */
-internal enum class AirButton(@androidx.annotation.DrawableRes val icon: Int, @androidx.annotation.StringRes val label: Int, val vent: AirFlow.Vent?) {
+/**
+ * Alt çubuğun klima düğmeleri: üç menfez (HVAC 6, birlikte seçilebilir), devridaim (HVAC 8) ve SYNC (HVAC 3). [icon] 0 ise
+ * düğme ikon yerine [text] yazısını gösterir (SYNC, OEM düğmesi gibi).
+ */
+internal enum class AirButton(
+    @androidx.annotation.DrawableRes val icon: Int,
+    @androidx.annotation.StringRes val label: Int,
+    val vent: AirFlow.Vent?,
+    val text: String? = null,
+) {
     FACE(R.drawable.ic_climate_air_face, R.string.launcher_climate_air_face, AirFlow.Vent.FACE),
     FOOT(R.drawable.ic_climate_air_foot, R.string.launcher_climate_air_foot, AirFlow.Vent.FOOT),
     WINDOW(R.drawable.ic_climate_air_window, R.string.launcher_climate_air_window, AirFlow.Vent.WINDOW),
     RECIRC(R.drawable.ic_climate_recirc, R.string.launcher_climate_recirc, null),
+    SYNC(0, R.string.launcher_climate_sync, null, text = "SYNC"),
 }

@@ -7,11 +7,8 @@ APK="$SCRIPT_DIR/app/build/outputs/apk/release/app-release.apk"
 echo "⚙️ Sistem property ayarlanıyor..."
 echo "setprop persist.sys.sv.isl true" | adb shell || true
 
-if [[ ! -f "$APK" ]]; then
-    echo "⚠️  Release APK bulunamıyor: $APK"
-    echo "🔨 MapControl için ./gradlew assembleRelease çalıştırılıyor..."
-    (cd "$SCRIPT_DIR" && ./gradlew assembleRelease) || exit 1
-fi
+echo "🔨 Release derleniyor..."
+(cd "$SCRIPT_DIR" && ./gradlew assembleRelease) || exit 1
 
 if [[ ! -f "$APK" ]]; then
     echo "❌ APK oluşturulamadı. MapControl dizininde elle çalıştırın: ./gradlew assembleRelease"

@@ -130,6 +130,7 @@
     <string name="launcher_climate_air_foot">Foot vents</string>
     <string name="launcher_climate_air_window">Windshield vents</string>
     <string name="launcher_climate_recirc">Recirculation</string>
+    <string name="launcher_climate_sync">Sync (passenger follows driver)</string>
     <string name="launcher_climate_decrease">Decrease</string>
     <string name="launcher_health_row_battery">Battery</string>
     <string name="launcher_health_all_ok">All normal</string>
@@ -183,6 +184,7 @@
     <string name="launcher_body_hood">Hood</string>
     <string name="launcher_body_fuel_cap">Fuel cap</string>
     <string name="launcher_drive_theme">Drive mode colors</string>
+    <string name="launcher_snow_effect">Snow effect (New Year)</string>
     <string name="launcher_auto_drive_layout">Separate drive layout</string>
     <string name="launcher_auto_drive_layout_hint">Shows a separate layout while the car is moving.</string>
     <string name="launcher_toggle_on">On</string>

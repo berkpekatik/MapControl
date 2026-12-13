@@ -1,8 +1,10 @@
 package com.mapcontrol.vehicle;
 
-import android.os.Bundle;
-
+import com.desaysv.ivi.extra.project.carinfo.ReadOnlyID;
 import com.desaysv.ivi.vdb.event.id.carinfo.VDEventCarInfo;
+
+import java.util.HashMap;
+import java.util.Map;
 
 /**
  * Ham VDBus / CarInfoProxy değerlerini birleştirip saklar.
@@ -15,32 +17,43 @@ public final class VehicleMetricsCache {
     static final int MODULE_SETTING = VDEventCarInfo.MODULE_CAR_SETTING;
     static final int MODULE_NEW_ENERGY = VDEventCarInfo.MODULE_NEW_ENERGY;
 
-    private final Bundle data = new Bundle();
+    private final Map<String, Integer> data = new HashMap<>();
 
-    boolean update(int module, int itemId, int[] rawValues) {
+    synchronized boolean update(int module, int itemId, int[] rawValues) {
         int combined = combineRaw(rawValues);
-        int previous = data.getInt(key(module, itemId), INVALID);
-        if (previous == combined) {
+        String k = key(module, itemId);
+        Integer previous = data.get(k);
+        if (previous != null && previous == combined) {
             return false;
         }
-        data.putInt(key(module, itemId), combined);
+        data.put(k, combined);
         return true;
     }
 
-    void put(int module, int itemId, int[] rawValues) {
-        data.putInt(key(module, itemId), combineRaw(rawValues));
+    synchronized void put(int module, int itemId, int[] rawValues) {
+        data.put(key(module, itemId), combineRaw(rawValues));
     }
 
     /** ReadOnly modülü için kısayol. */
-    int getCombined(int itemId) {
+    synchronized int getCombined(int itemId) {
         return getCombined(MODULE_READONLY, itemId);
     }
 
-    int getCombined(int module, int itemId) {
-        return data.getInt(key(module, itemId), INVALID);
+    synchronized int getCombined(int module, int itemId) {
+        Integer v = data.get(key(module, itemId));
+        return v != null ? v : INVALID;
     }
 
-    void clear() {
+    /** En az bir kapı veya bagaj önbellekte açık (1) görünüyorsa true. */
+    synchronized boolean hasOpenBodyPart() {
+        return getCombined(ReadOnlyID.ID_DRIVE_DOOR_STATE) == 1
+                || getCombined(ReadOnlyID.ID_PASSENGER_DOOR_STATE) == 1
+                || getCombined(ReadOnlyID.ID_LFFT_BEHIND_DOOR_STATE) == 1
+                || getCombined(ReadOnlyID.ID_RIGHT_BEHIND_DOOR_STATE) == 1
+                || getCombined(ReadOnlyID.ID_TRUNK_STATE) == 1;
+    }
+
+    synchronized void clear() {
         data.clear();
     }
 

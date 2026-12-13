@@ -54,7 +54,7 @@ public final class ParkPhoto {
     private static final long FRAMES_TIMEOUT_MS = 3_000L;
     private static final long POLL_MS = 150L;
     /** Uyku kamerayı yarıda kesmesin diye tutulan uyanık kalma süresi (en çok). */
-    private static final long WAKE_MS = 25_000L;
+    static final long WAKE_MS = 25_000L;
 
     private static final String META_PREFS = "park_photo";
     private static final String META_AT = "capturedAt";
@@ -104,7 +104,8 @@ public final class ParkPhoto {
     }
 
     /**
-     * Ayar açıksa ve kamera donanımı varsa arka planda fotoğraf çeker. Hızlı döner; hata vermez.
+     * Ayar açıksa ve kamera donanımı varsa fotoğraf çektirir. Hızlı döner; hata vermez. Kare yakalama {@code :cam}
+     * sürecinde ({@link #captureJpegToFile}); burada yalnızca ayar/donanım kontrolü, sonucun şifreli yazımı ve yükleme.
      *
      * @param tripId fotoğrafın ait olduğu yolculuk
      */
@@ -113,11 +114,12 @@ public final class ParkPhoto {
         if (!isEnabled(app)) {
             return; // ayar kapalı: sessiz
         }
-        if (!new File("/dev/hab").exists() || !HabNative.isLoaded()) {
+        final DvrController dvr = DvrController.get(app);
+        if (!dvr.isCameraSupported()) {
             note(app, "bu araçta kamera donanımı yok, atlandı");
             return;
         }
-        if (CameraHub.get().isInstallHold()) {
+        if (dvr.isInstallHold()) {
             note(app, "güncelleme hazırlığı sürüyor, kameralar kapalı tutuluyor; atlandı");
             return;
         }
@@ -126,30 +128,87 @@ public final class ParkPhoto {
             return;
         }
         note(app, "çekiliyor");
-        EXEC.execute(() -> {
-            PowerManager.WakeLock wake = null;
-            try {
-                PowerManager pm = (PowerManager) app.getSystemService(Context.POWER_SERVICE);
-                if (pm != null) {
-                    wake = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "mapcontrol:parkphoto");
-                    wake.acquire(WAKE_MS);
-                }
-                if (!capture(app, tripId)) {
-                    return; // yeni fotoğraf yok: eskisi yeniden yüklenmez
-                }
-                // Kamera bırakıldı; yükleme yolculuk gönderiminin arkasına girer (önce yolculuk, sonra fotoğraf).
-                // Tek deneme: olmazsa fotoğraf yerelde kalır, telefon araç ağındayken GET /parking/photo ile alır.
-                com.mapcontrol.trip.TripBoxUploader.afterUploads(() -> uploadOnce(app));
-            } catch (Throwable t) {
-                Log.w(TAG, "Park fotoğrafı alınamadı", t);
-                note(app, "alınamadı: " + t);
-            } finally {
-                if (wake != null && wake.isHeld()) {
-                    wake.release();
-                }
-                BUSY.set(false);
+        PowerManager.WakeLock wake = null;
+        try {
+            PowerManager pm = (PowerManager) app.getSystemService(Context.POWER_SERVICE);
+            if (pm != null) {
+                wake = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "mapcontrol:parkphoto");
+                wake.acquire(WAKE_MS);
             }
-        });
+        } catch (Throwable t) {
+            Log.w(TAG, "wake lock alinamadi", t);
+        }
+        final PowerManager.WakeLock wl = wake;
+        // Sonuc tam bir kez islenir: :cam yaniti, baglanti kopmasi ya da zaman asimi, hangisi once.
+        final AtomicBoolean finished = new AtomicBoolean();
+        final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
+        final Runnable timeout = () -> {
+            if (finished.compareAndSet(false, true)) {
+                note(app, "kamera sürecinden yanıt gelmedi, atlandı");
+                finishCapture(wl);
+            }
+        };
+        main.postDelayed(timeout, WAKE_MS);
+        try {
+            dvr.captureParkPhoto(tripId, (ok, noteOrPath, capturedAt) -> {
+                if (!finished.compareAndSet(false, true)) return;
+                main.removeCallbacks(timeout);
+                EXEC.execute(() -> {
+                    try {
+                        if (!ok) {
+                            note(app, noteOrPath != null ? noteOrPath : "alınamadı");
+                            return; // yeni fotoğraf yok: eskisi yeniden yüklenmez
+                        }
+                        File tmp = new File(noteOrPath);
+                        try {
+                            write(app, readAll(tmp), tripId);
+                        } finally {
+                            //noinspection ResultOfMethodCallIgnored
+                            tmp.delete();
+                        }
+                        // Kamera bırakıldı; yükleme yolculuk gönderiminin arkasına girer (önce yolculuk, sonra fotoğraf).
+                        // Tek deneme: olmazsa fotoğraf yerelde kalır, telefon araç ağındayken GET /parking/photo ile alır.
+                        com.mapcontrol.trip.TripBoxUploader.afterUploads(() -> uploadOnce(app));
+                    } catch (Throwable t) {
+                        Log.w(TAG, "Park fotoğrafı alınamadı", t);
+                        note(app, "alınamadı: " + t);
+                    } finally {
+                        finishCapture(wl);
+                    }
+                });
+            });
+        } catch (Throwable t) {
+            if (finished.compareAndSet(false, true)) {
+                main.removeCallbacks(timeout);
+                Log.w(TAG, "Park fotoğrafı istenemedi", t);
+                note(app, "alınamadı: " + t);
+                finishCapture(wl);
+            }
+        }
+    }
+
+    private static void finishCapture(PowerManager.WakeLock wake) {
+        if (wake != null && wake.isHeld()) {
+            wake.release();
+        }
+        BUSY.set(false);
+    }
+
+    private static byte[] readAll(File f) throws IOException {
+        long len = f.length();
+        if (len <= 0 || len > 8L * 1024 * 1024) {
+            throw new IOException("Geçersiz fotoğraf boyutu: " + len);
+        }
+        byte[] data = new byte[(int) len];
+        try (java.io.FileInputStream in = new java.io.FileInputStream(f)) {
+            int off = 0;
+            while (off < data.length) {
+                int n = in.read(data, off, data.length - off);
+                if (n < 0) throw new IOException("Fotoğraf yarım okundu");
+                off += n;
+            }
+        }
+        return data;
     }
 
     private static void uploadOnce(Context app) {
@@ -171,8 +230,14 @@ public final class ParkPhoto {
         }
     }
 
-    /** @return yeni fotoğraf kaydedildiyse true */
-    private static boolean capture(Context context, String tripId) throws Exception {
+    /**
+     * YALNIZCA {@code :cam} sürecinde: kameraları açar, kareleri mozaikler ve düz JPEG'i {@code outFile}'a yazar
+     * (geçici dosya + yer değiştirme). Engelleyicidir (birkaç sn); ana iş parçacığında çağrılmaz. Günlük/DiagJournal
+     * kullanmaz: neden yazılmadığı dönen kısa nottur.
+     *
+     * @return başarıda null; atlama/hatada kısa Türkçe not
+     */
+    static String captureJpegToFile(Context camContext, File outFile) {
         final CameraHub hub = CameraHub.get();
         final int[] liveMask = {0};
         final CountDownLatch ready = new CountDownLatch(1);
@@ -182,8 +247,7 @@ public final class ParkPhoto {
         });
         try {
             if (!ready.await(READY_TIMEOUT_MS, TimeUnit.MILLISECONDS) || liveMask[0] == 0) {
-                note(context, "kamera açılmadı (kontak kapanınca kameralar kapanmış olabilir), atlandı");
-                return false;
+                return "kamera açılmadı (kontak kapanınca kameralar kapanmış olabilir), atlandı";
             }
             for (int cam = 0; cam < CameraHub.CAM_COUNT; cam++) {
                 if ((liveMask[0] & (1 << cam)) != 0) {
@@ -198,8 +262,7 @@ public final class ParkPhoto {
             while (!composed) {
                 // Güncelleme başladıysa kare okumayı bırak; akışlar zaten kapatılıyor.
                 if (hub.isInstallHold()) {
-                    note(context, "güncelleme hazırlığı başladı, fotoğraf bırakıldı");
-                    return false;
+                    return "güncelleme hazırlığı başladı, fotoğraf bırakıldı";
                 }
                 final boolean last = SystemClock.elapsedRealtime() >= deadline;
                 final boolean[] done = {false};
@@ -217,17 +280,38 @@ public final class ParkPhoto {
                 composed = done[0];
                 if (!composed) {
                     if (last) {
-                        note(context, "kamera karesi gelmedi, atlandı");
-                        return false;
+                        return "kamera karesi gelmedi, atlandı";
                     }
                     Thread.sleep(POLL_MS);
                 }
             }
-            write(context, jpeg(out), tripId);
-            return true;
+            writePlain(outFile, jpeg(out));
+            return null;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return "çekim kesildi";
+        } catch (Throwable t) {
+            Log.w(TAG, "Park fotoğrafı yakalanamadı", t);
+            return "alınamadı: " + t;
         } finally {
             hub.clearDemand(HUB_TAG);
             hub.release(HUB_TAG);
+        }
+    }
+
+    /** Geçici dosyaya yazar, sonra yer değiştirir. */
+    private static void writePlain(File target, byte[] jpeg) throws IOException {
+        File dir = target.getParentFile();
+        if (dir != null && !dir.isDirectory() && !dir.mkdirs()) {
+            throw new IOException("Klasör açılamadı: " + dir);
+        }
+        File tmp = new File(dir, target.getName() + ".tmp");
+        try (FileOutputStream os = new FileOutputStream(tmp)) {
+            os.write(jpeg);
+            os.getFD().sync();
+        }
+        if (!tmp.renameTo(target)) {
+            throw new IOException("Fotoğraf yerine konamadı");
         }
     }
 

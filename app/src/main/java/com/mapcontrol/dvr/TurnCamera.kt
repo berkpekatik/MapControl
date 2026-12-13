@@ -182,7 +182,7 @@ data class TurnCamLayout(val edgePct: Int = EDGE_DEFAULT, val posYPct: Int = POS
  */
 object TurnCamera {
     private const val TAG = "TurnCamera"
-    const val PREFS = "camera360"
+    const val PREFS = "turn_camera"
     const val KEY_ENABLED = "turnCamCluster"
     /** Sinyal okuma aralığı: kolun açılışı en geç bu kadar gecikir (3-4 bağlayıcı çağrısı, ucuz). */
     const val POLL_MS = 200L
@@ -314,7 +314,20 @@ object TurnCamera {
         app = null
     }
 
-    private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    @Volatile
+    private var prefsMigrated = false
+
+    private fun prefs(c: Context): SharedPreferences {
+        if (!prefsMigrated) {
+            synchronized(this) {
+                if (!prefsMigrated) {
+                    TurnCamPrefsMigration.migrateOnce(c)
+                    prefsMigrated = true
+                }
+            }
+        }
+        return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    }
 
     private fun apply(on: Boolean) {
         if (on != enabled) journal(if (on) "açıldı" else "kapandı")

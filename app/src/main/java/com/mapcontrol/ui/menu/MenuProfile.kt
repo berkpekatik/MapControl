@@ -22,6 +22,7 @@ object MenuTabs {
     const val HOME_SCREEN = 17
     const val WALLPAPER = 18
     const val FILE_BROWSER = 19
+    const val ABOUT = 20
 }
 
 /**
@@ -60,7 +61,7 @@ object MenuProfile {
 
     /** Ankete bakılmaksızın her zaman görünen menüler. */
     @JvmField
-    val ALWAYS: Set<Int> = setOf(MenuTabs.WIFI, MenuTabs.APPS, MenuTabs.FILE, MenuTabs.SETTINGS)
+    val ALWAYS: Set<Int> = setOf(MenuTabs.WIFI, MenuTabs.APPS, MenuTabs.FILE, MenuTabs.SETTINGS, MenuTabs.ABOUT)
 
     /** [cards] null: hepsi. Hiçbir karta ait olmayan sekmeler (ör. günlük) her zaman görünür. */
     @JvmStatic

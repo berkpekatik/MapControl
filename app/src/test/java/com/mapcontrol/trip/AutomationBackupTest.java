@@ -298,4 +298,67 @@ public class AutomationBackupTest {
 
         assertFalse(AutomationBackup.apply(new JSONObject("{\"version\":1,\"memory\":{\"childLock\":\"yes\"}}"), main, sunroof).ok());
     }
+
+    @Test
+    public void startDelayCooldownAndWindshieldModeRoundTrip() throws Exception {
+        JSONObject fresh = AutomationBackup.export(main, sunroof).getJSONObject("climate");
+        assertEquals(0, fresh.getInt("rearmCooldownMinutes"));
+        assertFalse(fresh.getBoolean("windshieldHeatOnly"));
+        assertEquals(0, fresh.getJSONObject("rules").getJSONObject("steer_heat").getInt("startDelayMinutes"));
+
+        JSONObject doc = new JSONObject("{\"version\":1,\"climate\":{\"rearmCooldownMinutes\":45,"
+                + "\"windshieldHeatOnly\":true,\"rules\":{\"steer_heat\":{\"startDelayMinutes\":5}}}}");
+        assertTrue(AutomationBackup.apply(doc, main, sunroof).ok());
+        assertEquals(45, ClimateAutomationStore.getRearmCooldownMinutes(main));
+        assertTrue(ClimateAutomationStore.isWindshieldHeatOnly(main));
+        assertEquals(5, ClimateAutomationStore.getRule(main, ClimateAutomationStore.STEER_HEAT).startDelayMinutes);
+
+        JSONObject out = AutomationBackup.export(main, sunroof).getJSONObject("climate");
+        assertEquals(45, out.getInt("rearmCooldownMinutes"));
+        assertTrue(out.getBoolean("windshieldHeatOnly"));
+        assertEquals(5, out.getJSONObject("rules").getJSONObject("steer_heat").getInt("startDelayMinutes"));
+    }
+
+    @Test
+    public void oldBackupWithoutNewFieldsKeepsThemOnTheCar() throws Exception {
+        ClimateAutomationStore.setRearmCooldownMinutes(main, 30);
+        ClimateAutomationStore.setWindshieldHeatOnly(main, true);
+        ClimateAutomationStore.Rule r = ClimateAutomationStore.defaultsFor(ClimateAutomationStore.WINDSHIELD);
+        r.startDelayMinutes = 7;
+        ClimateAutomationStore.putRule(main, ClimateAutomationStore.WINDSHIELD, r);
+        JSONObject doc = new JSONObject("{\"version\":1,\"climate\":{\"enabled\":true,"
+                + "\"rules\":{\"windshield\":{\"enabled\":true,\"delayMinutes\":3,\"compare\":0,\"tempC\":2,\"level\":2}}}}");
+        assertTrue(AutomationBackup.apply(doc, main, sunroof).ok());
+        assertEquals(30, ClimateAutomationStore.getRearmCooldownMinutes(main));
+        assertTrue(ClimateAutomationStore.isWindshieldHeatOnly(main));
+        assertEquals(7, ClimateAutomationStore.getRule(main, ClimateAutomationStore.WINDSHIELD).startDelayMinutes);
+        assertEquals(3, ClimateAutomationStore.getRule(main, ClimateAutomationStore.WINDSHIELD).delayMinutes);
+    }
+
+    @Test
+    public void outOfRangeCooldownStartDelayOrWrongModeTypeIsRejected() throws Exception {
+        String[] bad = {
+                "{\"version\":1,\"climate\":{\"rearmCooldownMinutes\":121}}",
+                "{\"version\":1,\"climate\":{\"rearmCooldownMinutes\":-1}}",
+                "{\"version\":1,\"climate\":{\"windshieldHeatOnly\":1}}",
+                "{\"version\":1,\"climate\":{\"rules\":{\"driver_heat\":{\"startDelayMinutes\":31}}}}",
+        };
+        for (String b : bad) {
+            assertFalse(b, AutomationBackup.apply(new JSONObject(b), main, sunroof).ok());
+        }
+        assertEquals(0, ClimateAutomationStore.getRearmCooldownMinutes(main));
+        assertFalse(ClimateAutomationStore.isWindshieldHeatOnly(main));
+    }
+
+    @Test
+    public void climateChangesListsOnlyWhatChanged() throws Exception {
+        JSONObject before = AutomationBackup.export(main, sunroof).getJSONObject("climate");
+        assertTrue(AutomationBackup.climateChanges(before, before).isEmpty());
+        JSONObject doc = new JSONObject("{\"version\":1,\"climate\":{\"rearmCooldownMinutes\":10,"
+                + "\"rules\":{\"passenger_heat\":{\"enabled\":true}}}}");
+        assertTrue(AutomationBackup.apply(doc, main, sunroof).ok());
+        JSONObject after = AutomationBackup.export(main, sunroof).getJSONObject("climate");
+        assertEquals(java.util.Arrays.asList("rearmCooldownMinutes", "passenger_heat"),
+                AutomationBackup.climateChanges(before, after));
+    }
 }

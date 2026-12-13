@@ -73,8 +73,8 @@ bool DmaBufSync(int fd, uint64_t flags) {
     return false;
 }
 
-// Java ayari (varsayilan acik). Kamera acilirken okunur; degisiklik yeniden acilista gecerli.
-std::atomic<bool> gIonCachedEnabled{true};
+// Java ayari (varsayilan kapali). Kamera acilirken okunur; degisiklik yeniden acilista gecerli.
+std::atomic<bool> gIonCachedEnabled{false};
 // Kamera bazinda: onbellekli acilis/sync basarisiz oldu, bu oturum boyunca onbelleksiz.
 std::atomic<bool> gSlotCachedBroken[4];
 
@@ -665,6 +665,11 @@ struct Slot {
     uint64_t lastFrameNs = 0;
     uint64_t lastGrabFailLogNs = 0;
     uint64_t intervalNs = 40000000ULL;
+    // io kilidiyle: sunucudan alinip henuz tip12 ile iade edilmemis buffer'lar (bit = indeks).
+    uint32_t acquired = 0;
+    // Sunucu iade edilmemis bir buffer'i yeniden verdi: akis tutarsiz, yeniden acilana kadar
+    // kare alinmaz (HubGrab -1 doner, CameraHub hata sayacindan yeniden acar).
+    bool broken = false;
 
     std::mutex hold;
     int latestIdx = -1;   // en yeni kare, GL henuz almadi
@@ -837,6 +842,8 @@ bool SlotOpenLocked(int i) {
         s.zcHeight = s.cam.height;
     }
     s.active = true;
+    s.acquired = 0;
+    s.broken = false;
     s.lastFrameNs = 0;
     s.intervalNs = (uint64_t)(1e9 / s.cam.fps);
     gSlotStatus[i] = 1;
@@ -860,7 +867,21 @@ void SlotCloseLocked(int i) {
     CamClose(s.session, s.cam);
     if (s.chanB != 0) { HabChannelClose(s.session.fd, s.chanB); s.chanB = 0; }
     CloseSession(&s.session, true);
+    s.acquired = 0;
+    s.broken = false;
     s.active = false;
+}
+
+// io kilidiyle. Tip12 yalnizca alinmis buffer icin gider; ayni buffer iki kez iade edilmez.
+void SlotReleaseLocked(int i, int idx) {
+    Slot& s = gSlots[i];
+    if (idx < 0 || idx >= kCamBuffers || (s.acquired & (1u << idx)) == 0) {
+        NLOG("kamera id=%u iade atlandi: buffer %d alinmis degil (alinan=0x%x)", s.cam.inputId,
+             idx, s.acquired);
+        return;
+    }
+    s.acquired &= ~(1u << idx);
+    CamRelease(s.session, s.cam, (uint32_t)idx);
 }
 
 // Dondurur: acilan kameralarin bit maskesi (bit i = kamera i), -1 = ION yok.
@@ -947,7 +968,7 @@ int HubGrab(int i, uint8_t* dst, size_t cap, int mode, bool hold) {
     uint64_t intervalNs = 0;
     {
         std::lock_guard<std::mutex> io(s.io);
-        if (!s.active) return -1;
+        if (!s.active || s.broken) return -1;
         // GL'in biraktigi kareler bekleme oncesi iade edilir (sunucu bos buffer'a erken yazar).
         std::vector<int> toRelease;
         {
@@ -958,7 +979,7 @@ int HubGrab(int i, uint8_t* dst, size_t cap, int mode, bool hold) {
                 s.latestIdx = -1;
             }
         }
-        for (int idx : toRelease) CamRelease(s.session, s.cam, (uint32_t)idx);
+        for (int idx : toRelease) SlotReleaseLocked(i, idx);
         lastFrameNs = s.lastFrameNs;
         intervalNs = s.intervalNs;
     }
@@ -990,6 +1011,17 @@ int HubGrab(int i, uint8_t* dst, size_t cap, int mode, bool hold) {
         }
         return idx == -2 ? -1 : 0;
     }
+    // CamGrab indeksi buffer sayisina karsi kontrol etti (idx < kCamBuffers).
+    if ((s.acquired & (1u << idx)) != 0) {
+        // Sunucu iade etmedigimiz buffer'i yeniden verdi (GL onu hala ciziyor olabilir).
+        // Bu kare ne kullanilir ne iade edilir: tutma yolunda ayni indeks "eski kare" diye
+        // iade edilip yeni kare olarak gosterilirdi. Akis bozuk sayilir, yeniden acilir.
+        NLOG("kamera id=%u buffer %d iade edilmeden yeniden geldi (alinan=0x%x); yeniden acilacak",
+             s.cam.inputId, idx, s.acquired);
+        s.broken = true;
+        return -1;
+    }
+    s.acquired |= 1u << idx;
     uint64_t now = NowNs();
     if (s.lastFrameNs != 0) {
         uint64_t d = std::max<uint64_t>(10000000ULL, std::min<uint64_t>(now - s.lastFrameNs, 200000000ULL));
@@ -1013,7 +1045,7 @@ int HubGrab(int i, uint8_t* dst, size_t cap, int mode, bool hold) {
             NLOG("kamera id=%u DMA_BUF sync FAIL errno=%d; onbelleksiz moda geciliyor",
                  s.cam.inputId, e);
         }
-        CamRelease(s.session, s.cam, (uint32_t)idx);
+        SlotReleaseLocked(i, idx);
         return -1;
     }
     size_t copied = 0;
@@ -1039,9 +1071,9 @@ int HubGrab(int i, uint8_t* dst, size_t cap, int mode, bool hold) {
             drop = s.latestIdx;
             s.latestIdx = idx;
         }
-        if (drop >= 0) CamRelease(s.session, s.cam, (uint32_t)drop);
+        if (drop >= 0) SlotReleaseLocked(i, drop);
     } else {
-        CamRelease(s.session, s.cam, (uint32_t)idx);
+        SlotReleaseLocked(i, idx);
     }
     return 1;
 }
@@ -1557,6 +1589,55 @@ Java_com_mapcontrol_dvr_HabNative_nativeComposeMosaicSized(JNIEnv* env, jclass /
     }
     if (l1 != nullptr) env->ReleaseStringUTFChars(line1, l1);
     if (l2 != nullptr) env->ReleaseStringUTFChars(line2, l2);
+}
+
+// I420 kareyi kodlayicinin giris duzenine (satir adimi + piksel adimi; planar ya da NV12) yazar.
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_mapcontrol_dvr_HabNative_nativeCopyI420ToPlanes(JNIEnv* env, jclass /*clazz*/,
+                                                       jobject srcBuf, jint w, jint h,
+                                                       jobjectArray planes, jintArray rowStrides,
+                                                       jintArray pixelStrides) {
+    if (!ValidOutSize(w, h) || planes == nullptr || rowStrides == nullptr ||
+        pixelStrides == nullptr || env->GetArrayLength(planes) < 3 ||
+        env->GetArrayLength(rowStrides) < 3 || env->GetArrayLength(pixelStrides) < 3) {
+        return JNI_FALSE;
+    }
+    const uint8_t* src = I420OutOrNull(env, srcBuf, w, h);
+    if (src == nullptr) return JNI_FALSE;
+    jint rows[3] = {};
+    jint pixels[3] = {};
+    env->GetIntArrayRegion(rowStrides, 0, 3, rows);
+    env->GetIntArrayRegion(pixelStrides, 0, 3, pixels);
+    uint8_t* dst[3] = {};
+    // Once hepsi dogrulanir: yarim yazilmis kare kodlayiciya gitmesin.
+    for (int p = 0; p < 3; p++) {
+        const int pw = p == 0 ? w : w / 2;
+        const int ph = p == 0 ? h : h / 2;
+        jobject b = env->GetObjectArrayElement(planes, p);
+        if (b == nullptr) return JNI_FALSE;
+        dst[p] = (uint8_t*)env->GetDirectBufferAddress(b);
+        const jlong cap = env->GetDirectBufferCapacity(b);
+        env->DeleteLocalRef(b);
+        if (dst[p] == nullptr || pixels[p] < 1 || rows[p] < (pw - 1) * pixels[p] + 1 ||
+            cap < (jlong)rows[p] * (ph - 1) + (jlong)(pw - 1) * pixels[p] + 1) {
+            return JNI_FALSE;
+        }
+    }
+    for (int p = 0; p < 3; p++) {
+        const int pw = p == 0 ? w : w / 2;
+        const int ph = p == 0 ? h : h / 2;
+        const int step = pixels[p];
+        for (int y = 0; y < ph; y++) {
+            uint8_t* d = dst[p] + (size_t)y * rows[p];
+            if (step == 1) {
+                memcpy(d, src, pw);
+            } else {
+                for (int x = 0; x < pw; x++) d[x * step] = src[x];
+            }
+            src += pw;
+        }
+    }
+    return JNI_TRUE;
 }
 
 extern "C" JNIEXPORT void JNICALL

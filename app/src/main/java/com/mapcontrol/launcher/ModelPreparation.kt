@@ -30,7 +30,9 @@ internal object ModelPreparation {
                 used.put("KHR_materials_clearcoat")
             }
         }
-        LicensePlate.embed(model, plate)
+        if ((0 until materials.length()).any { materials.getJSONObject(it).optString("name") == "NumberPlate" }) {
+            LicensePlate.embed(model, plate)
+        }
         return model.encode()
     }
 }

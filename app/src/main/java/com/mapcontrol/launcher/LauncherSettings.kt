@@ -92,6 +92,13 @@ class LauncherSettings(private val activity: Activity, private val onEditHome: (
     }
 
     private fun LinearLayout.buildPanel(d: Dialog, appearanceOnly: Boolean) {
+        if (CarModel.resolve(activity) == CarModel.TIGGO) {
+            addView(row(R.drawable.ic_mdi_car, R.string.home_screen_model_credits, R.string.home_screen_model_credits_hint) {
+                d.dismiss()
+                VehicleModelCredits.show(activity)
+            }, fullWidth())
+            addView(gap(activity, 12, vertical = true))
+        }
         if (HomeScreenPrefs.supportsLicensePlate(activity)) {
             val hint = LicensePlate.currentNumber(activity).ifEmpty { activity.getString(R.string.home_screen_plate_edit) }
             addView(rowText(R.drawable.ic_mdi_car, activity.getString(R.string.home_screen_plate_title), hint) {
@@ -141,6 +148,15 @@ class LauncherSettings(private val activity: Activity, private val onEditHome: (
             setText(R.string.launcher_auto_drive_layout_hint)
         }, fullWidth())
 
+        // Kar efekti anahtarı yalnız sezonda (15 Aralık - 2 Ocak) görünür; tarih ayarlar açılırken denetlenir.
+        if (SnowSeason.isActiveNow()) {
+            addView(gap(activity, 12, vertical = true))
+            addView(onOffControl(R.string.launcher_snow_effect, SnowPrefs.enabled(activity)) { value ->
+                d.dismiss()
+                SnowPrefs.setEnabled(activity, value)
+            }, fullWidth())
+        }
+
         // Araç rengi (Sahne'nin ortasındaki araç): seçim hemen uygulanır, ekran yeniden kurulmaz.
         addView(gap(activity, 12, vertical = true))
         addView(text(activity, LauncherTheme.LABEL_SP, LauncherTheme.TEXT_SECONDARY).apply { text = HomeScreenPrefs.carColorTitle(activity) }, fullWidth())
@@ -151,8 +167,7 @@ class LauncherSettings(private val activity: Activity, private val onEditHome: (
         if (HomeScreenPrefs.supportsModel3d(activity)) {
             addView(gap(activity, 12, vertical = true))
             val use3d = HomeScreenPrefs.model3d(activity)
-            val tiggo8 = HomeScreenPrefs.isTiggo8Selected(activity)
-            addView(onOffControl(if (tiggo8) R.string.home_screen_tiggo8_3d else R.string.home_screen_tiggo7_3d, use3d,
+            addView(onOffControl(HomeScreenPrefs.model3dTitle(activity), use3d,
                 R.string.home_screen_tiggo8_3d_on, R.string.home_screen_tiggo8_3d_off) { value ->
                 d.dismiss()
                 if (value != use3d) {
@@ -162,15 +177,27 @@ class LauncherSettings(private val activity: Activity, private val onEditHome: (
             }, fullWidth())
             addView(gap(activity, 4, vertical = true))
             addView(text(activity, LauncherTheme.LABEL_SP - 2f, LauncherTheme.TEXT_SECONDARY, maxLines = 2).apply {
-                setText(if (tiggo8) {
-                    if (use3d) R.string.home_screen_tiggo8_3d_help_on else R.string.home_screen_tiggo8_3d_help_off
-                } else {
-                    if (use3d) R.string.home_screen_tiggo7_3d_help_on else R.string.home_screen_tiggo7_3d_help_off
-                })
+                setText(HomeScreenPrefs.model3dHelp(activity, use3d))
             }, fullWidth())
         }
 
         if (HomeScreenPrefs.supportsHeadlightBeam(activity)) {
+            addView(gap(activity, 12, vertical = true))
+            val lampMode = CarLampMode.fromIndex(HomeScreenPrefs.carLampMode(activity))
+            addView(text(activity, LauncherTheme.LABEL_SP, LauncherTheme.TEXT_SECONDARY).apply {
+                setText(R.string.home_screen_car_lamps)
+            }, fullWidth())
+            addView(gap(activity, 8, vertical = true))
+            addView(carLampModeSegments(d, lampMode), fullWidth())
+            addView(gap(activity, 4, vertical = true))
+            addView(text(activity, LauncherTheme.LABEL_SP - 2f, LauncherTheme.TEXT_SECONDARY, maxLines = 2).apply {
+                setText(when (lampMode) {
+                    CarLampMode.VEHICLE -> R.string.home_screen_car_lamps_help_vehicle
+                    CarLampMode.ALWAYS_ON -> R.string.home_screen_car_lamps_help_on
+                    CarLampMode.ALWAYS_OFF -> R.string.home_screen_car_lamps_help_off
+                })
+            }, fullWidth())
+
             addView(gap(activity, 12, vertical = true))
             val beamOn = HomeScreenPrefs.headlightBeam(activity)
             addView(onOffControl(R.string.home_screen_headlight_beam, beamOn) { value ->
@@ -275,6 +302,40 @@ class LauncherSettings(private val activity: Activity, private val onEditHome: (
                 d.dismiss()
                 LauncherEdition.openSettings(activity)
             }, fullWidth())
+        }
+    }
+
+    /** 3D araç dış ışık davranışı: Araç durumu / Sürekli açık / Kapalı (temadan bağımsız). */
+    private fun carLampModeSegments(d: Dialog, current: CarLampMode): View {
+        val options = arrayOf(
+            CarLampMode.VEHICLE to R.string.home_screen_car_lamps_vehicle,
+            CarLampMode.ALWAYS_ON to R.string.home_screen_car_lamps_on,
+            CarLampMode.ALWAYS_OFF to R.string.home_screen_car_lamps_off,
+        )
+        return LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = rounded(activity, LauncherTheme.CONTROL, SEGMENT_RADIUS_DP)
+            val p = activity.dp(6)
+            setPadding(p, p, p, p)
+            options.forEachIndexed { i, (mode, labelRes) ->
+                if (i > 0) addView(gap(activity, 6))
+                val selected = mode == current
+                addView(text(activity, LauncherTheme.BODY_SP,
+                    if (selected) LauncherTheme.ON_ACCENT else LauncherTheme.TEXT, medium = true).apply {
+                    setText(labelRes)
+                    gravity = Gravity.CENTER
+                    if (selected) background = rounded(activity, LauncherTheme.ACCENT, SEGMENT_RADIUS_DP - 4)
+                    isClickable = true
+                    isFocusable = true
+                    isSelected = selected
+                    contentDescription = activity.getString(R.string.home_screen_car_lamps) + ": " + activity.getString(labelRes)
+                    setOnClickListener {
+                        d.dismiss()
+                        if (mode != current) HomeScreenPrefs.setCarLampMode(activity, mode.index)
+                    }
+                    pressFeedback()
+                }, LinearLayout.LayoutParams(0, activity.dp(LauncherTheme.TOUCH_MIN_DP), 1f))
+            }
         }
     }
 

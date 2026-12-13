@@ -202,7 +202,7 @@ final class Camera360Ui {
 
     /** cam indeksi CameraRecorder.CAM_SUFFIX / HabNative.CAMERA_IDS sirasidir. */
     String camShortName(int idx) {
-        int id = com.mapcontrol.dvr.HabNative.CAMERA_IDS[idx];
+        int id = com.mapcontrol.dvr.CameraIds.CAMERA_IDS[idx];
         switch (id) {
             case 5: return context.getString(R.string.camera360_front);
             case 4: return context.getString(R.string.camera360_right);

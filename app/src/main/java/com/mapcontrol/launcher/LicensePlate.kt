@@ -29,8 +29,9 @@ internal object LicensePlate {
         return true
     }
 
-    fun bitmap(c: Context, number: String? = null): Bitmap {
-        val b = Bitmap.createBitmap(2048, 512, Bitmap.Config.ARGB_8888)
+    fun bitmap(c: Context, number: String? = null, model: CarModel = CarModel.active): Bitmap {
+        val width = if (model == CarModel.TIGGO8) 1024 else 512
+        val b = Bitmap.createBitmap(width, width / 4, Bitmap.Config.ARGB_8888)
         draw(b, number ?: currentNumber(c))
         return b
     }
@@ -40,10 +41,10 @@ internal object LicensePlate {
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 
         // Full-height face with a thin holder and no unused name strip.
-        canvas.drawColor(Color.rgb(22, 24, 28))
-        paint.color = Color.rgb(250, 250, 248)
+        canvas.drawColor(Color.rgb(18, 20, 24))
+        paint.color = Color.rgb(255, 255, 253)
         canvas.drawRoundRect(9f, 9f, 1015f, 247f, 12f, 12f, paint)
-        paint.color = Color.rgb(0, 59, 158)
+        paint.color = Color.rgb(0, 59, 166)
         canvas.drawRect(12f, 12f, 92f, 244f, paint)
         paint.color = Color.WHITE
         paint.typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
@@ -53,7 +54,10 @@ internal object LicensePlate {
 
         val plateText = number.trim().replace(Regex("\\s+"), " ").uppercase(Locale.ROOT)
         if (plateText.isNotEmpty()) {
-            paint.color = Color.rgb(12, 12, 12)
+            paint.color = Color.rgb(5, 5, 5)
+            paint.style = Paint.Style.FILL_AND_STROKE
+            paint.strokeWidth = 5.5f
+            paint.strokeJoin = Paint.Join.ROUND
             paint.typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
             paint.textAlign = Paint.Align.LEFT
             paint.textSize = 200f
@@ -65,11 +69,11 @@ internal object LicensePlate {
             val baseline = 128f - (bounds.top + bounds.bottom) / 2f
             val glyphs = plateText.codePoints().toArray().map { String(Character.toChars(it)) }
             val widths = glyphs.map { paint.measureText(it) }
-            val tracking = 8f
+            val tracking = 9f
             val naturalWidth = (widths.sum() + tracking * (glyphs.size - 1)).coerceAtLeast(1f)
-            val scaleX = minOf(1.1f, 892f / naturalWidth)
+            val scaleX = minOf(1.1f, 886f / naturalWidth)
             val drawnWidth = naturalWidth * scaleX
-            val startX = 108f + (892f - drawnWidth) / 2f
+            val startX = 110f + (886f - drawnWidth) / 2f
             canvas.save()
             canvas.translate(startX, 0f)
             canvas.scale(scaleX, 1f)
@@ -79,6 +83,8 @@ internal object LicensePlate {
                 x += widths[index] + tracking
             }
             canvas.restore()
+            paint.style = Paint.Style.FILL
+            paint.strokeWidth = 0f
         }
     }
 
@@ -149,9 +155,8 @@ internal object LicensePlate {
         box.addView(help)
         box.addView(status)
 
-        // Reuse a single preview instead of allocating a 4 MiB texture per keystroke.
-        val previewBitmap = Bitmap.createBitmap(1024, 256, Bitmap.Config.ARGB_8888)
-        draw(previewBitmap, currentNumber(c))
+        // Reuse a single preview while editing the number.
+        val previewBitmap = bitmap(c, model = CarModel.compute(c))
         preview.setImageBitmap(previewBitmap)
         var saveButton: Button? = null
         fun updatePreview() {
@@ -250,19 +255,24 @@ internal object LicensePlate {
         val doc = model.document
         val materials = doc.getJSONArray("materials")
         val index = (0 until materials.length()).first { materials.getJSONObject(it).optString("name") == "NumberPlate" }
-        val tex = materials.getJSONObject(index).getJSONObject("pbrMetallicRoughness").getJSONObject("baseColorTexture").getInt("index")
-        val textures = doc.getJSONArray("textures")
-        val images = doc.getJSONArray("images")
+        val plateMaterial = materials.getJSONObject(index)
+        val pbr = plateMaterial.getJSONObject("pbrMetallicRoughness")
+        // GLB optimizers may replace a solid placeholder texture with a colour.
+        // The user-owned plate still needs its own texture in that valid case.
+        val tex = pbr.optJSONObject("baseColorTexture")?.optInt("index", -1) ?: -1
+        val textures = doc.optJSONArray("textures") ?: org.json.JSONArray().also { doc.put("textures", it) }
+        val images = doc.optJSONArray("images") ?: org.json.JSONArray().also { doc.put("images", it) }
         val image = images.length()
         images.put(org.json.JSONObject())
-        materials.getJSONObject(index).getJSONObject("pbrMetallicRoughness").getJSONObject("baseColorTexture").put("index", textures.length())
-        textures.put(org.json.JSONObject(textures.getJSONObject(tex).toString()).put("source", image))
+        pbr.put("baseColorTexture", org.json.JSONObject().put("index", textures.length()))
+        val texture = if (tex in 0 until textures.length()) org.json.JSONObject(textures.getJSONObject(tex).toString())
+            else org.json.JSONObject()
+        textures.put(texture.put("source", image))
         // The GLB loader owns the sole plate texture and generates its mip chain.
         val samplers = doc.optJSONArray("samplers") ?: org.json.JSONArray().also { doc.put("samplers", it) }
         textures.getJSONObject(textures.length() - 1).put("sampler", samplers.length())
         samplers.put(org.json.JSONObject().put("minFilter", 9987).put("magFilter", 9729)
             .put("wrapS", 33071).put("wrapT", 33071))
-        val plateMaterial = materials.getJSONObject(index)
         plateMaterial.getJSONObject("pbrMetallicRoughness")
             .put("baseColorFactor", org.json.JSONArray("[1,1,1,1]"))
             .put("metallicFactor", 0).put("roughnessFactor", 1)

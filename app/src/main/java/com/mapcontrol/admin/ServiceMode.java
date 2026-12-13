@@ -455,7 +455,7 @@ public final class ServiceMode {
     private static void enterDormant(Context app) {
         try {
             app.stopService(new Intent(app, com.mapcontrol.service.MapControlService.class));
-            app.stopService(new Intent(app, com.mapcontrol.service.RecordingService.class));
+            app.stopService(new Intent(app, com.mapcontrol.dvr.CameraProcessService.class));
         } catch (RuntimeException e) {
             Log.w(TAG, "servis durdurulamadi: " + e);
         }

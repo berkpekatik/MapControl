@@ -208,6 +208,18 @@ public final class OemEolConfigReader {
      * Ana iş parçacığını bekletmeden configs4/configs5 okur.
      * Dizi yoksa {@code null}.
      */
+    /** configs3; araç servisine gerekirse bağlanır (en çok {@link #VDB_BIND_WAIT_MS} bekler: arka planda çağrılır). */
+    public static int[] readConfig3Bytes(Context context) {
+        try {
+            VDBus vdbus = VDBus.getDefault();
+            vdbus.init(context.getApplicationContext());
+            ensureVehicleDeviceConnected(vdbus);
+        } catch (RuntimeException e) {
+            Log.w(TAG, "configs3 için servis bağlantısı kurulamadı", e);
+        }
+        return readPersistConfig(ReserveKeys.CAR_CONFIG_3);
+    }
+
     public static int[] readConfig4Bytes() {
         return readPersistConfig(ReserveKeys.CAR_CONFIG_4);
     }
