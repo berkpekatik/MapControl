@@ -81,6 +81,9 @@
     <string name="plate_editor_reset">Reset</string>
     <string name="plate_editor_save">Save</string>
     <string name="home_screen_tiggo7_3d">Tiggo 7 3D model</string>
+    <string name="home_screen_tiggo7_pm_3d">Tiggo 7 PM 3D model</string>
+    <string name="home_screen_tiggo7_pm_3d_help_on">Shows the interactive 3D Tiggo 7 PM model on a showroom platform.</string>
+    <string name="home_screen_tiggo7_pm_3d_help_off">Shows the classic 2D top-down Tiggo 7 PM model.</string>
     <string name="home_screen_tiggo7_3d_help_on">Shows the interactive 3D Tiggo 7 model on a showroom platform.</string>
     <string name="home_screen_tiggo7_3d_help_off">Shows the classic 2D top-down Tiggo 7 model (default).</string>
     <string name="home_screen_plate_help">Enter your plate number; the front and rear plates update as soon as you save.</string>
@@ -93,4 +96,6 @@
     <string name="plate_editor_error_format">Example: 01ABC01 or 34 AB 1234. Order: province code, letters, digits. Do not use Turkish letters, Q, W, X or punctuation.</string>
     <string name="home_screen_model_credits">3D model source and license</string>
     <string name="home_screen_model_credits_hint">Tiggo 7: vinishows-1753d1 · CC BY 4.0</string>
+    <string name="home_screen_car_model_tiggo7_pm">Tiggo 7 Pro Max</string>
+    <string name="home_screen_car_model_help_tiggo7_pm">Tiggo 7 Pro Max: black cabin, panoramic roof and independent paint choices.</string>
 </resources>

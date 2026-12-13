@@ -17,6 +17,7 @@ internal object CarPaintFinish {
 
     private val tiggo8PmStandard = Finish(0.18f, 0.10f, 0.85f, 0.07f)
     private val tiggo7Standard = Finish(0.09f, 0.10f, 0.85f, 0.07f)
+    val tiggo7ProMaxRoof = Finish(0.30f, 0.20f, 1.00f, 0.07f)
 
     fun forColor(model: CarModel, color: CarColor): Finish? = when (model) {
         CarModel.TIGGO8_PM -> when (color) {
@@ -25,6 +26,14 @@ internal object CarPaintFinish {
             CarColor.YILDIZ_MORU -> Finish(0.28f, 0.18f, 0.90f, 0.10f)
             CarColor.ZUMRUT_YESILI -> Finish(0.25f, 0.18f, 0.90f, 0.10f)
             else -> tiggo8PmStandard
+        }
+        CarModel.TIGGO7_PM -> when (color) {
+            CarColor.BEYAZ, CarColor.BEYAZ_SIYAH -> Finish(0.30f, 0.24f, 1.00f, 0.105f)
+            CarColor.KIRMIZI, CarColor.KIRMIZI_SIYAH -> Finish(0.40f, 0.22f, 1.00f, 0.095f)
+            CarColor.SIYAH -> Finish(0.45f, 0.20f, 1.00f, 0.07f)
+            CarColor.TEKNOLOJI_GRI -> Finish(0.75f, 0.25f, 1.00f, 0.07f)
+            CarColor.ARTEMIS_SIYAH -> Finish(0.45f, 0.18f, 1.00f, 0.07f)
+            else -> tiggo7Standard
         }
         CarModel.TIGGO -> when (color) {
             CarColor.BEYAZ, CarColor.BEYAZ_SIYAH -> Finish(0.14f, 0.20f, 0.95f, 0.105f)

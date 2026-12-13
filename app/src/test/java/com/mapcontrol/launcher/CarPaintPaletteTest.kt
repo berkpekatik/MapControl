@@ -33,7 +33,7 @@ class CarPaintPaletteTest {
 
     @Test fun twoDKeepsEveryRasterColourAndExistingChoices() {
         val raster = listOf(CarColor.GRAFIT, CarColor.SIYAH, CarColor.BEYAZ, CarColor.GUMUS, CarColor.KIRMIZI, CarColor.MAVI)
-        for (model in CarModel.values()) {
+        for (model in CarModel.values().filter { it != CarModel.TIGGO7_PM }) {
             assertEquals(raster, CarPaintPalette.colors(model, false))
             for (color in raster) assertEquals(color, CarPaintPalette.normalize(model, color, threeD = false))
             for (color in CarColor.values()) {
@@ -61,5 +61,22 @@ class CarPaintPaletteTest {
         assertEquals(CarColor.KIRMIZI_SIYAH, CarPaintPalette.normalize(CarModel.TIGGO, CarColor.KIRMIZI))
         assertEquals(CarColor.BAMBU, CarPaintPalette.normalize(CarModel.TIGGO8, CarColor.BAMBU))
         assertEquals(CarColor.KUM_GRI, CarPaintPalette.normalize(CarModel.TIGGO8, CarColor.MAVI))
+    }
+    @Test fun tiggo7ProMaxHasBlackEditionAndSeparateTwoToneChoices() {
+        val expected = listOf(CarColor.BEYAZ, CarColor.SIYAH, CarColor.TEKNOLOJI_GRI,
+            CarColor.KIRMIZI, CarColor.BEYAZ_SIYAH, CarColor.KIRMIZI_SIYAH, CarColor.ARTEMIS_SIYAH)
+        for (threeD in listOf(true, false)) {
+            assertEquals(expected, CarPaintPalette.colors(CarModel.TIGGO7_PM, threeD))
+            for (color in expected) {
+                assertEquals(color, CarPaintPalette.normalize(CarModel.TIGGO7_PM, color, threeD))
+            }
+            assertEquals(CarColor.TEKNOLOJI_GRI,
+                CarPaintPalette.normalize(CarModel.TIGGO7_PM, CarColor.GUMUS, threeD))
+        }
+        assertEquals(CarPaintPalette.bodyColor(CarModel.TIGGO7_PM, CarColor.KIRMIZI),
+            CarPaintPalette.bodyColor(CarModel.TIGGO7_PM, CarColor.KIRMIZI_SIYAH))
+        assertTrue(CarModel.TIGGO7_PM.usesTiggo7Rig)
+        assertEquals(CarModel.TIGGO7_PM, CarModel.choose(5, VehicleProfile.TIGGO7))
+        assertEquals(CarModel.TIGGO7_PM, CarModel.parse("tiggo7_pm"))
     }
 }

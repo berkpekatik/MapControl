@@ -74,12 +74,19 @@ class LauncherCarRenderingTest {
         }
     }
 
-    @Test fun plateIsEmbeddedOnceAtFullResolutionWithMipFiltering() {
+    @Test fun plateIsEmbeddedOnceAtTheModelResolutionWithMipFiltering() {
+        assertEmbeddedPlate("models/tiggo7_2026_prestige.glb", CarModel.TIGGO, 512)
+        assertEmbeddedPlate("models/tiggo_7_pro_max.glb", CarModel.TIGGO7_PM, 512)
+        assertEmbeddedPlate("models/tiggo_8_pro_max.glb", CarModel.TIGGO8_PM, 512)
+        assertEmbeddedPlate("models/tiggo8_3d.glb", CarModel.TIGGO8, 1024)
+    }
+
+    private fun assertEmbeddedPlate(path: String, model: CarModel, expectedWidth: Int) {
         val context = context()
-        val input = context.assets.open("models/tiggo8_3d.glb").use { it.readBytes() }
+        val input = context.assets.open(path).use { it.readBytes() }
         val beforeLength = ByteBuffer.wrap(input).order(ByteOrder.LITTLE_ENDIAN).getInt(12)
         val before = JSONObject(String(input, 20, beforeLength, Charsets.UTF_8))
-        val plate = LicensePlate.bitmap(context, "34 ABC 123")
+        val plate = LicensePlate.bitmap(context, "34 ABC 123", model)
         val bytes = try {
             GlbModelData.read(input).also { LicensePlate.embed(it, plate) }.encode()
         } finally {
@@ -100,9 +107,12 @@ class LauncherCarRenderingTest {
         val view = document.getJSONArray("bufferViews").getJSONObject(image.getInt("bufferView"))
         val decoded = BitmapFactory.decodeByteArray(bytes, 28 + jsonLength + view.getInt("byteOffset"), view.getInt("byteLength"))
         assertNotNull(decoded)
-        assertEquals(2048, decoded.width)
-        assertEquals(512, decoded.height)
-        decoded.recycle()
+        try {
+            assertEquals(expectedWidth, decoded.width)
+            assertEquals(expectedWidth / 4, decoded.height)
+        } finally {
+            decoded.recycle()
+        }
     }
 
     @Test fun failed3DLoadShowsRasterAndPreservesOpeningsAndHalfShade() {
