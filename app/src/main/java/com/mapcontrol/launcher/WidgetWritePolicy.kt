@@ -83,8 +83,12 @@ internal object WidgetWritePolicy {
      */
     const val SEAT_MEMORY_WRITE_VERIFIED = true
 
-    /** Direksiyon ısıtma (CarSetting 160) yalnız Tiggo 8'de var; araçta denenmedi. */
-    const val STEER_HEAT_WRITE_VERIFIED = false
+    /**
+     * Direksiyon ısıtma (CarSetting 160 ← 1, anahtar). OEM klima uygulamasının (Omoda 5 Pro dökümü, SVHvac) yazmasıyla aynı:
+     * önce HVAC 9 ← 1, sonra 160 ← 1. Omoda 5 Pro için açıldı; araçta geri okumayla doğrulanması bekleniyor. Tiggo 7'de ısıtıcı
+     * yok: düğme yapılandırma "yok" dediğinde görünmez ([CarFeatures.steerHeat]).
+     */
+    const val STEER_HEAT_WRITE_VERIFIED = true
 
     val ENTRIES: List<Entry> = listOf(
         seat("SeatHeatDriver", CarSettingID.ID_CAR_DRIVER_SEAT_HEAT),
@@ -145,7 +149,7 @@ internal object WidgetWritePolicy {
         // Kar 3, Çamur 4, Arazi 5, Kum 7 ([DriveModes]; okunan değerler aynı). Araçta doğrulandı; sürüşte de çalışır.
         Entry("DriveMode", NE, NewEnergyID.ID_DRIVE_MODE, DriveModes.WRITE_VALUES,
             listOf(sig("ne4_drive_mode", NE, NewEnergyID.ID_DRIVE_MODE)), verified = DRIVE_MODE_WRITE_VERIFIED),
-        // Direksiyon ısıtma (Tiggo 8): anahtar gibi, açarken de kapatırken de 160 ← 1 (OEM sesli komut); 0 yazılmaz. Doğrulanmadı.
+        // Direksiyon ısıtma: anahtar gibi, açarken de kapatırken de 160 ← 1 (OEM sesli komut ve SVHvac); 0 yazılmaz.
         Entry("SteerHeat", CS, CarSettingID.ID_CAR_STEER_WHEEL_HEAT, setOf(ComfortPlan.STEER_WHEEL_TOGGLE),
             listOf(ComfortPlan.STEER_WHEEL_HEAT), verified = STEER_HEAT_WRITE_VERIFIED),
         // Koltuk hafızası: CS 52 ← 1/2/3 (OEM "Konumu 1/2/3"). Geri okuma 52 = [hazır, etkin konum]; 16 = çağırma başarısız.

@@ -110,6 +110,9 @@ internal class SeatTile(
 
     /** Sürücü koltuk hafızası (yalnız sürücü koltuğunda ve destek kesinken; [SeatMemoryRecall]). */
     private val memory = SeatMemoryRecall(activity)
+
+    /** Direksiyon ısıtma (yalnız sürücü koltuğunda, yapılandırma "yok" demedikçe; [SteerHeatModel]). */
+    private val steer: SteerHeatModel? = if (driverSeat) SteerHeatModel(activity) { bindSteer() } else null
     private var memActive: Int? = null
 
     private val titleRes = if (driverSeat) R.string.launcher_widget_seat_driver else R.string.launcher_widget_seat_passenger
@@ -197,11 +200,13 @@ internal class SeatTile(
     override fun onVisible() {
         heatModel.onVisible()
         ventModel.onVisible()
+        steer?.onVisible()
     }
 
     override fun onHidden() {
         heatModel.onHidden()
         ventModel.onHidden()
+        steer?.onHidden()
         popup?.dismiss()
     }
 
@@ -264,6 +269,11 @@ internal class SeatTile(
         stripNow = StripState(activity.getString(titleRes), text, R.drawable.ic_mdi_car_seat_heater, tone,
             level = if (s.mode == SeatMode.OFF) 0 else s.level)
         onStripChanged?.invoke()
+    }
+
+    private fun bindSteer() {
+        inlineChooser?.bindSteer()
+        (popup?.contentView?.tag as? Chooser)?.bindSteer()
     }
 
     private fun bindPips(s: SeatShown) {
@@ -390,6 +400,59 @@ internal class SeatTile(
                 LinearLayout.LayoutParams(MATCH, activity.dp(if (titled) OFF_BTN_DP else BTN_DP)).apply { topMargin = activity.dp(if (titled) 16 else ROW_GAP_DP) })
             // Koltuk hafızası ısıtma/soğutma grubunun (ve "Kapalı"nın) altında.
             if (driverSeat && memory.available) addMemory()
+            // Direksiyon ısıtma: sürücü koltuğunda, en altta tek aç/kapa düğmesi.
+            if (steer?.available == true) addSteer()
+        }
+
+        private var steerButton: TextView? = null
+
+        /** "Direksiyon" + tek geniş aç/kapa düğmesi (üç hücre genişliğinde); açıkken ısıtma turuncusu. */
+        private fun addSteer() {
+            val model = steer ?: return
+            val label = sahneOrText(if (stacked) STACKED_LABEL_SP else if (titled) CHOOSER_LABEL_SP else LABEL_SP, 500).apply {
+                setText(R.string.launcher_seat_row_steer)
+                setTextColor(heatColor())
+                maxLines = 1
+            }
+            val b = sahneOrText(BTN_SP, 600).apply {
+                gravity = Gravity.CENTER
+                isClickable = true
+                isFocusable = true
+                maxLines = 1
+                setOnClickListener {
+                    model.toggle()
+                    onPicked()
+                }
+                pressFeedback()
+            }
+            steerButton = b
+            val row = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                if (!stacked) addView(label, if (titled) LinearLayout.LayoutParams(0, WRAP, 1f) else LinearLayout.LayoutParams(activity.dp(LABEL_W_DP), WRAP))
+                val w = if (titled) LinearLayout.LayoutParams(activity.dp(CELL_W_DP * SeatChoice.MAX + BTN_GAP_DP * (SeatChoice.MAX - 1)), MATCH)
+                    else LinearLayout.LayoutParams(0, MATCH, SeatChoice.MAX.toFloat())
+                addView(b, w.apply { if (!stacked) marginStart = activity.dp(BTN_GAP_DP) })
+            }
+            if (stacked) view.addView(label, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(ROW_GAP_DP) })
+            view.addView(row, LinearLayout.LayoutParams(MATCH, cellH).apply { topMargin = activity.dp(if (stacked) 4 else if (titled) 16 else ROW_GAP_DP) })
+            bindSteer()
+        }
+
+        /** Direksiyon düğmesi: açıkken dolgulu turuncu "Açık", kapalıyken sakin "Kapalı"; okunamıyorsa "Yok". */
+        fun bindSteer() {
+            val b = steerButton ?: return
+            val on = steer?.shownOn()
+            b.text = activity.getString(when (on) {
+                null -> R.string.launcher_unavailable
+                true -> R.string.launcher_toggle_on
+                false -> R.string.launcher_toggle_off
+            })
+            b.background = if (on == true) rounded(activity, ACTIVE_HEAT, BTN_RADIUS_DP)
+                else rounded(activity, Sahne.SOFT_FILL, BTN_RADIUS_DP, Sahne.HAIR_2)
+            b.setTextColor(if (on == true) 0xFFFFFFFF.toInt() else ink())
+            b.isSelected = on == true
+            b.contentDescription = activity.getString(R.string.launcher_widget_steer_heat) + ", " + b.text
         }
 
         /** Yan yana (seçici: etiket solda) ya da üst üste (panel: etiket üstte, düğmeler tam genişlikte). */
