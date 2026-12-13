@@ -141,6 +141,18 @@ public class ClimateAutomationEngineTest {
         // Once automation already applied this drive, any active level (>=2) remains TRUE, not manual OFF
         assertEquals(Boolean.TRUE, ClimateAutomationEngine.evaluateSeatFeedback(2, 3, true));
         assertEquals(Boolean.TRUE, ClimateAutomationEngine.evaluateSeatFeedback(3, 3, true));
+
+        // Level 1: 0..3 okuma modelinde araç seviye 1 için raw=1 döndürür (SeatHeat.decode ile uyumlu)
+        assertEquals(Boolean.TRUE, ClimateAutomationEngine.evaluateSeatFeedback(1, 1, false));
+        assertEquals(Boolean.TRUE, ClimateAutomationEngine.evaluateSeatFeedback(1, 1, true));
+        assertEquals(Boolean.FALSE, ClimateAutomationEngine.evaluateSeatFeedback(0, 1, true));
+
+        // Notify signal helpers: raw=1 is ON for level 1, OFF for level 2/3
+        assertTrue(ClimateAutomationEngine.isSeatOnSignal(1, 1));
+        assertFalse(ClimateAutomationEngine.isSeatOffSignal(1, 1));
+        assertTrue(ClimateAutomationEngine.isSeatOffSignal(0, 1));
+        assertTrue(ClimateAutomationEngine.isSeatOffSignal(1, 2));
+        assertFalse(ClimateAutomationEngine.isSeatOnSignal(1, 2));
     }
 
     @Test
