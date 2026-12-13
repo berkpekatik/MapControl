@@ -666,8 +666,6 @@
     <string name="settings_perm_no">hayır</string>
     <string name="settings_perm_on">açık</string>
     <string name="settings_perm_off">kapalı</string>
-    <string name="ui_advanced_show">Teknik ayrıntıları göster</string>
-    <string name="ui_advanced_hide">Teknik ayrıntıları gizle</string>
     <string name="vehicle_info_more">Diğer ölçümler ↓</string>
     <string name="vehicle_info_less">Diğer ölçümleri gizle ↑</string>
     <string name="vehicle_info_connection_hint">Araç bağlantısı bekleniyor. Kontağı açıp Yenile’ye dokunun.</string>
@@ -1320,4 +1318,14 @@
     <string name="camera360_risk_hd_msg">1280×800 en ayrıntılı kayıttır. Ancak:\n\n• İşlemci, kodlayıcı ve ısı yükü artar. Navigasyon veya video açıkken takılma ve kare kaybı olabilir.\n• Dosya başına dakikada yaklaşık 60 MB yazar. Ayrı dosyalar seçiliyse bu, kamera sayısıyla çarpılır.\n• Yavaş USB bellek yetişemezse kayıt durabilir veya klip bozulabilir; bellek daha çabuk dolar ve yıpranır.\n\nGünlük kullanım için 960×600 önerilir.</string>
     <string name="camera360_risk_hd_note">⚠️ 1280×800 işlemciyi ve USB\'yi en çok yoran ayardır. Takılma veya kare kaybı olursa 960×600 seçin.</string>
     <string name="overlay_permission_settings_unavailable">Bu araçta üstte gösterme izni ekranı bulunmuyor. İzni araç kurulumundan etkinleştirin.</string>
+    <string name="side_rail_about">Hakkında</string>
+    <string name="about_app_section_title">Uygulama</string>
+    <string name="about_version_current">Mevcut Versiyon: %1$s (sürüm %2$d)</string>
+    <string name="about_last_update">Son güncelleme: %1$s</string>
+    <string name="about_last_update_unknown">Son güncelleme: Bilinmiyor</string>
+    <string name="about_contributors_title">Katkıda bulunanlar</string>
+    <string name="about_contributors_offline">Çevrimdışı ya da yüklenemedi. İnternete bağlanıp tekrar deneyin.</string>
+    <string name="about_contributors_empty">Henüz gösterilecek katkıcı yok.</string>
+    <string name="about_contributor_row">%1$s · %2$d katkı</string>
+    <string name="about_contributors_refresh">Yenile</string>
 </resources>

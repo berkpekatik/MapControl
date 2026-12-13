@@ -25,7 +25,7 @@ Launcher, sürüş hafızası, otomasyon, gösterge ekranı ve daha fazlası, te
 
 | | |
 |---|---|
-| 🏠 **Launcher** | Tam ekran ana sayfa: saat, hava durumu, araç ölçümleri, müzik, kısayollar; Tiggo 7, Tiggo 7 Pro Max, Tiggo 8 ve Tiggo 8 Pro Max'te platform üzerinde döndürülebilir 3D araç (isteğe bağlı 2D), plaka ve arka plan rengi |
+| 🏠 **Launcher** | Tam ekran ana sayfa: saat, hava durumu, araç ölçümleri, müzik, kısayollar; Tiggo 7, Tiggo 7 Pro Max, Tiggo 8 ve Tiggo 8 Pro Max'te platform üzerinde döndürülebilir 3D araç (isteğe bağlı 2D), plaka ve arka plan rengi; 15 Aralık - 2 Ocak arasında isteğe bağlı kar efekti |
 | ❄️ **Alt bar klima tuşları** | Tiggo 7 ve Jaecoo dikey ekran alt barına isteğe bağlı klima/hava akışı tuşları |
 | 🚗 **Sürüş hafızası** | Eco, Normal, Sport, Snow, Mud, Offroad, Sand ve sürücü yardımları araç açılınca otomatik uygulanır |
 | 🙂 **Yüz tanıma** | DMS kamerasıyla sürücüyü tanır, kayıtlı koltuk hafızasını uygular |
@@ -45,6 +45,7 @@ Launcher, sürüş hafızası, otomasyon, gösterge ekranı ve daha fazlası, te
 | 🛠️ **Ana ekran ikon onarımı** | Jaecoo launcher'ında çoğalan MapControl ikonlarını tek tuşla temizler |
 | 🧰 **Servis modu** | Servise giderken sonradan yüklenen uygulamaları silmeden gizler; `mapcontrol-unlock.txt` şifre dosyalı USB bellek takılınca geri getirir |
 | 🗣️ **iFlytek döngü düzeltmesi** | Wi-Fi açıkken sürekli çöküp yeniden başlayan iFlytek asistanını yerel DNS korumasıyla durdurur *(isteğe bağlı, varsayılan kapalı)* |
+| ℹ️ **Hakkında** | Sürüm ve son güncelleme bilgisi, duyurular, uygulama izinleri ve GitHub'daki katkıda bulunanlar listesi |
 | 🐞 **Log Kaydını Geliştiriciye Gönder** | Donma, Bluetooth kopması ya da ekran resetlenmesinde, onaydan sonra sistem kayıtlarını maskeleyip eşleşmiş hesaba gönderir |
 
 ---

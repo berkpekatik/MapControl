@@ -84,6 +84,7 @@ import com.mapcontrol.ui.builder.ClimateAutomationTabBuilder;
 import com.mapcontrol.ui.builder.SunroofAutomationTabBuilder;
 import com.mapcontrol.ui.builder.DmsFaceRecognitionTabBuilder;
 import com.mapcontrol.ui.builder.EqualizerTabBuilder;
+import com.mapcontrol.ui.builder.AboutTabBuilder;
 import com.mapcontrol.ui.builder.FileBrowserTabBuilder;
 import com.mapcontrol.ui.builder.FileUploadTabBuilder;
 import com.mapcontrol.ui.builder.LogTabBuilder;
@@ -133,6 +134,7 @@ public class MainActivity extends AppCompatActivity {
     public static final int TAB_SUNROOF_AUTOMATION = 16;
     public static final int TAB_WALLPAPER_THEMES = SideRailBuilder.TAB_WALLPAPER_THEMES;
     public static final int TAB_FILE_BROWSER = SideRailBuilder.TAB_FILE_BROWSER;
+    public static final int TAB_ABOUT = SideRailBuilder.TAB_ABOUT;
     private ScrollView climateAutomationScrollView;
     private ScrollView faceRecognitionScrollView;
     private ScrollView sunroofAutomationScrollView;
@@ -142,6 +144,7 @@ public class MainActivity extends AppCompatActivity {
     private SunroofAutomationTabBuilder sunroofAutomationTabBuilder;
     private WallpaperThemesTabBuilder wallpaperThemesTabBuilder;
     private FileBrowserTabBuilder fileBrowserTabBuilder;
+    private AboutTabBuilder aboutTabBuilder;
     private boolean faceRecognitionStatusBroadcastRegistered;
     private final BroadcastReceiver faceRecognitionStatusReceiver = new BroadcastReceiver() {
         @Override
@@ -228,7 +231,7 @@ public class MainActivity extends AppCompatActivity {
     private FrameLayout mainRootContainer;
     /** Gece/gündüz uiMode — Activity recreate etmeden soft tema yenilemek için. */
     private int lastNightModeUiBits = -1;
-    private final boolean[] tabNeedsUiModeRebuild = new boolean[TAB_FILE_BROWSER + 1];
+    private final boolean[] tabNeedsUiModeRebuild = new boolean[TAB_ABOUT + 1];
     /** Son uygulanan yön; configChanges orientation activity'yi yeniden kurmaz. */
     private int lastOrientation = -1;
     /** Son yerleşimin genişliği; {@link #mountShell} içerik genişliğini piksel olarak sabitler. */
@@ -1013,6 +1016,17 @@ public class MainActivity extends AppCompatActivity {
                     public void onHeaderPositionChanged(boolean isBottom) {
                     }
                 });
+        aboutTabBuilder = new AboutTabBuilder(this, new AboutTabBuilder.Callback() {
+            @Override
+            public void log(String msg) {
+                MainActivity.this.log(msg);
+            }
+
+            @Override
+            public String getCarToken() {
+                return prefs.getString("carToken", null);
+            }
+        });
         settingsScrollView = settingsTabBuilder.getScrollView();
         settingsTabContent = settingsTabBuilder.getSettingsTabContent();
 
@@ -1353,6 +1367,9 @@ public class MainActivity extends AppCompatActivity {
         } else if (tabIndex == TAB_WALLPAPER_THEMES) {
             rebuildWallpaperThemesTab();
             addTabChild(parent, wallpaperThemesScrollView, matchParent);
+        } else if (tabIndex == TAB_ABOUT && aboutTabBuilder != null) {
+            addTabChild(parent, aboutTabBuilder.getScrollView(), matchParent);
+            aboutTabBuilder.onTabVisible();
         } else if (tabIndex == TAB_FILE_BROWSER && fileBrowserTabBuilder != null) {
             addTabChild(parent, fileBrowserTabBuilder.getView(), matchParent);
             fileBrowserTabBuilder.onTabVisible();
@@ -1390,6 +1407,7 @@ public class MainActivity extends AppCompatActivity {
             case TAB_HOME_SCREEN: return R.string.side_rail_home_screen;
             case TAB_WALLPAPER_THEMES: return R.string.side_rail_wallpaper_themes;
             case TAB_FILE_BROWSER: return R.string.side_rail_file_browser;
+            case TAB_ABOUT: return R.string.side_rail_about;
             default: return R.string.topbar_vehicle_home;
         }
     }
@@ -1982,6 +2000,11 @@ public class MainActivity extends AppCompatActivity {
     /** Belirtilen sekmeyi yeni tema renkleriyle izole ve anında yeniden kurar (lazy theme loading). */
     private void rebuildTabForUiMode(int tabIndex) {
         switch (tabIndex) {
+            case TAB_ABOUT:
+                if (aboutTabBuilder != null) {
+                    aboutTabBuilder.build();
+                }
+                break;
             case TAB_FILE_BROWSER:
                 if (fileBrowserTabBuilder != null) {
                     fileBrowserTabBuilder.build();

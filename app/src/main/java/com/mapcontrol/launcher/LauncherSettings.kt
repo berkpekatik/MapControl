@@ -148,6 +148,15 @@ class LauncherSettings(private val activity: Activity, private val onEditHome: (
             setText(R.string.launcher_auto_drive_layout_hint)
         }, fullWidth())
 
+        // Kar efekti anahtarı yalnız sezonda (15 Aralık - 2 Ocak) görünür; tarih ayarlar açılırken denetlenir.
+        if (SnowSeason.isActiveNow()) {
+            addView(gap(activity, 12, vertical = true))
+            addView(onOffControl(R.string.launcher_snow_effect, SnowPrefs.enabled(activity)) { value ->
+                d.dismiss()
+                SnowPrefs.setEnabled(activity, value)
+            }, fullWidth())
+        }
+
         // Araç rengi (Sahne'nin ortasındaki araç): seçim hemen uygulanır, ekran yeniden kurulmaz.
         addView(gap(activity, 12, vertical = true))
         addView(text(activity, LauncherTheme.LABEL_SP, LauncherTheme.TEXT_SECONDARY).apply { text = HomeScreenPrefs.carColorTitle(activity) }, fullWidth())

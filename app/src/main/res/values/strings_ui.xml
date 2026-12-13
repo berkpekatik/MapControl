@@ -647,8 +647,6 @@
     <string name="settings_perm_no">no</string>
     <string name="settings_perm_on">on</string>
     <string name="settings_perm_off">off</string>
-    <string name="ui_advanced_show">Show technical details</string>
-    <string name="ui_advanced_hide">Hide technical details</string>
     <string name="vehicle_info_more">More measurements ↓</string>
     <string name="vehicle_info_less">Hide other measurements ↑</string>
     <string name="vehicle_info_connection_hint">Waiting for the vehicle. Turn on the ignition and tap Refresh.</string>
@@ -1301,4 +1299,14 @@
     <string name="camera360_risk_hd_msg">1280×800 records the most detail. However:\n\n• Processor, encoder and heat load go up. With navigation or video running you may see stutter and dropped frames.\n• Each file writes about 60 MB per minute. With separate files this is multiplied by the number of cameras.\n• If a slow USB drive cannot keep up, recording may stop or a clip may be damaged; the drive also fills and wears faster.\n\n960×600 is recommended for daily use.</string>
     <string name="camera360_risk_hd_note">⚠️ 1280×800 puts the most load on the processor and USB drive. If you see stutter or dropped frames, choose 960×600.</string>
     <string name="overlay_permission_settings_unavailable">This vehicle has no overlay permission settings screen. Enable the permission through the vehicle setup.</string>
+    <string name="side_rail_about">About</string>
+    <string name="about_app_section_title">App</string>
+    <string name="about_version_current">Current version: %1$s (build %2$d)</string>
+    <string name="about_last_update">Last update: %1$s</string>
+    <string name="about_last_update_unknown">Last update: Unknown</string>
+    <string name="about_contributors_title">Contributors</string>
+    <string name="about_contributors_offline">Offline or could not be loaded. Connect to the internet and try again.</string>
+    <string name="about_contributors_empty">No contributors to show yet.</string>
+    <string name="about_contributor_row">%1$s · %2$d contributions</string>
+    <string name="about_contributors_refresh">Refresh</string>
 </resources>
