@@ -48,20 +48,12 @@
     <string name="overlay_permission_toast">Lütfen \'Diğer uygulamaların üzerinde görüntüleme\' iznini açın</string>
 
     <string name="settings_app_about_title">Uygulama Hakkında</string>
-    <string name="settings_version_title">Versiyon</string>
     <string name="settings_version_current">Mevcut Versiyon: %1$s</string>
     <string name="settings_version_current_unknown">Mevcut Versiyon: Bilinmiyor</string>
-    <string name="settings_version_latest_loading">Güncel Versiyon: Yükleniyor…</string>
-    <string name="settings_version_latest">Güncel Versiyon: %1$s</string>
-    <string name="settings_version_latest_failed">Güncel Versiyon: Yüklenemedi</string>
-    <string name="settings_version_latest_error">Güncel Versiyon: Hata</string>
-    <string name="settings_install_title">Kurulum</string>
     <string name="settings_install_body">Bu uygulama https://vnoisy.dev adresinden ücretsiz olarak kurulabilir.</string>
-    <string name="settings_changelog_title">Güncelleme Notları</string>
     <string name="settings_changelog_not_found">Güncelleme notu bulunamadı.</string>
     <string name="settings_changelog_load_failed">Güncelleme notları yüklenemedi. (HTTP %1$d)</string>
     <string name="settings_changelog_load_error">Güncelleme notları yüklenirken hata oluştu: %1$s</string>
-    <string name="settings_changelog_version_prefix">Versiyon </string>
 
     <string name="settings_launcher_mode_title">Tam ekran ana sayfa</string>
     <string name="settings_launcher_mode_desc">Açıldığında Ana ekran tuşu MapControl\'ün widget\'lı ana ekranını açar (araç bilgisi, müzik, klima, koltuklar, uygulamalar; Park ve Sürüş düzeni). Kapatıldığında aracın kendi ana ekranı geri gelir.</string>
@@ -165,8 +157,10 @@
     <string name="apps_action_locked">KİLİTLİ</string>
     <string name="apps_action_install">KUR</string>
     <string name="apps_action_install_local">YERELDEN KUR</string>
-    <string name="apps_action_remove">KALDIR</string>
-    <string name="apps_action_permissions">İZİNLER</string>
+    <string name="apps_menu_open">Aç</string>
+    <string name="apps_menu_remove">Kaldır</string>
+    <string name="apps_menu_permissions">İzinler</string>
+    <string name="apps_status_update">Güncelleme var • v%1$s → v%2$s</string>
     <string name="apps_perm_dialog_title">%1$s · İzinler</string>
     <string name="apps_perm_runtime_header">Araçtan verilebilir</string>
     <string name="apps_perm_accessibility_suffix">(erişilebilirlik)</string>
@@ -207,12 +201,15 @@
     <string name="apps_installed_success">Uygulama kuruldu!</string>
     <string name="apps_json_load_failed">JSON yüklenemedi: %1$d</string>
     <string name="apps_self_uninstall">Uygulama kendisini siliyor…</string>
-    <string name="apps_mode_local">Yerel</string>
-    <string name="apps_mode_server">Sunucu</string>
-    <string name="apps_list_public">Public liste</string>
-    <string name="apps_list_ours">Bizim liste</string>
-    <string name="apps_public_notice">Dikkat: Public liste, MapControl listesinde yer almayan ve aracınızda test edilmemiş uygulamalardan oluşur. Bu uygulamaların uyumluluğu, güvenliği ve kararlılığı garanti edilmez; bazı uygulamalar multimedya sistemini veya garanti kapsamını etkileyebilir. Yalnızca güvendiğiniz kaynaklardan gelen uygulamaları kurunuz. Kurulumdan doğabilecek her türlü sorunun sorumluluğu kullanıcıya aittir.</string>
-    <string name="apps_public_install_title">Public listeden kurulum</string>
+    <string name="apps_tab_store">Mağaza</string>
+    <string name="apps_tab_community">Topluluk</string>
+    <string name="apps_tab_installed">Kurulu</string>
+    <string name="apps_section_updates">Güncellemeler (%1$d)</string>
+    <string name="apps_section_all">Tüm uygulamalar</string>
+    <string name="apps_public_notice_short">Topluluk listesi test edilmemiş uygulamalar içerir; kurulum sorumluluğu size aittir.</string>
+    <string name="apps_public_notice_details">Ayrıntılar</string>
+    <string name="apps_public_notice">Dikkat: Topluluk listesi, MapControl listesinde yer almayan ve aracınızda test edilmemiş uygulamalardan oluşur. Bu uygulamaların uyumluluğu, güvenliği ve kararlılığı garanti edilmez; bazı uygulamalar multimedya sistemini veya garanti kapsamını etkileyebilir. Yalnızca güvendiğiniz kaynaklardan gelen uygulamaları kurunuz. Kurulumdan doğabilecek her türlü sorunun sorumluluğu kullanıcıya aittir.</string>
+    <string name="apps_public_install_title">Topluluk listesinden kurulum</string>
     <string name="apps_public_install_msg">\"%1$s\" MapControl listesinde yer almamaktadır ve bu araçta test edilmemiştir. Uyumluluğu, güvenliği ve kararlılığı garanti edilmez; uygulama multimedya sistemini veya garanti kapsamını etkileyebilir ve kurulumdan doğabilecek sorunların sorumluluğu kullanıcıya aittir. Devam etmek istiyor musunuz?</string>
     <string name="apps_public_install_confirm">Anladım, kur</string>
     <string name="apps_downloads_subtitle">%1$d dosya • %2$s</string>
@@ -1319,13 +1316,22 @@
     <string name="camera360_risk_hd_note">⚠️ 1280×800 işlemciyi ve USB\'yi en çok yoran ayardır. Takılma veya kare kaybı olursa 960×600 seçin.</string>
     <string name="overlay_permission_settings_unavailable">Bu araçta üstte gösterme izni ekranı bulunmuyor. İzni araç kurulumundan etkinleştirin.</string>
     <string name="side_rail_about">Hakkında</string>
-    <string name="about_app_section_title">Uygulama</string>
-    <string name="about_version_current">Mevcut Versiyon: %1$s (sürüm %2$d)</string>
+    <string name="about_version_short">v%1$s (sürüm %2$d)</string>
+    <string name="about_status_checking">Kontrol ediliyor…</string>
+    <string name="about_status_up_to_date">Güncel</string>
+    <string name="about_status_update">Güncelleme var: %1$s</string>
+    <string name="about_status_failed">Güncelleme kontrol edilemedi</string>
+    <string name="about_update_button">Güncelle</string>
+    <string name="about_whats_new">Yenilikler</string>
+    <string name="about_all_notes">Tüm sürüm notları</string>
+    <plurals name="about_contributions">
+        <item quantity="one">%d katkı</item>
+        <item quantity="other">%d katkı</item>
+    </plurals>
     <string name="about_last_update">Son güncelleme: %1$s</string>
     <string name="about_last_update_unknown">Son güncelleme: Bilinmiyor</string>
     <string name="about_contributors_title">Katkıda bulunanlar</string>
     <string name="about_contributors_offline">Çevrimdışı ya da yüklenemedi. İnternete bağlanıp tekrar deneyin.</string>
     <string name="about_contributors_empty">Henüz gösterilecek katkıcı yok.</string>
-    <string name="about_contributor_row">%1$s · %2$d katkı</string>
     <string name="about_contributors_refresh">Yenile</string>
 </resources>

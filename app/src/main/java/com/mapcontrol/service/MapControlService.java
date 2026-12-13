@@ -466,8 +466,7 @@ public class MapControlService extends Service {
                             // Motor çalışınca - ayara göre kontrol et
                             if (powerModeSetting == 2) {
                                 log("✅ Araç power aldı! PowerMode: " + currentPowerMode);
-                                openClusterDisplay();
-                                openedByPowerSetting = true;
+                                openedByPowerSetting = openClusterOnPowerIfTargetSelected();
                             } else {
                                 log("⚠️ Araç power aldı ama ayar farklı, açılmıyor. PowerMode: " + currentPowerMode);
                             }
@@ -511,8 +510,7 @@ public class MapControlService extends Service {
                             // Araç hazır durumdayken - ayara göre kontrol et
                             if (powerModeSetting == 1) {
                                 log("✅ Araç hazır durumda! PowerMode: " + currentPowerMode);
-                                openClusterDisplay();
-                                openedByPowerSetting = true;
+                                openedByPowerSetting = openClusterOnPowerIfTargetSelected();
                             } else {
                                 log("⚠️ Araç hazır durumda ama ayar farklı, açılmıyor. PowerMode: " + currentPowerMode);
                             }
@@ -1243,6 +1241,19 @@ public class MapControlService extends Service {
         } catch (Exception ignored) {
         }
         return -1;
+    }
+
+    /**
+     * Güç ayarıyla otomatik açılış. Hedef uygulama seçilmemişse (ilk kurulum) açmaz:
+     * aksi halde cluster navigasyon alanı açılır ama içine uygulama gelmez, kadran boş/karanlık kalır.
+     */
+    private boolean openClusterOnPowerIfTargetSelected() {
+        if (getTargetPackage() == null) {
+            log("⚠️ Hedef uygulama seçilmemiş, cluster otomatik açılmıyor");
+            return false;
+        }
+        openClusterDisplay();
+        return true;
     }
 
     private void openClusterDisplay() {
