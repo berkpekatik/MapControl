@@ -83,6 +83,19 @@ class Tiggo7ProMaxModelTest {
                         it != null && emissive.matches(it, strength * r, strength * g, strength * b)
                     })
                 }
+                for (side in listOf("Left", "Right")) {
+                    val mirrors = field(view, "turn${side}Mats").get(view) as List<*>
+                    assertEquals("Expected one indicator lens on the $side mirror", 1, mirrors.size)
+                }
+                fun assertMirrorSignals(lights: CarLights, leftOn: Boolean, rightOn: Boolean) {
+                    view.setLights(lights)
+                    assertEmission("turnLeftMats", if (leftOn) 13.5f else 0f, 1f, .28f, .01f)
+                    assertEmission("turnRightMats", if (rightOn) 13.5f else 0f, 1f, .28f, .01f)
+                }
+                assertMirrorSignals(CarLights(left = true, leftLampOn = true), leftOn = true, rightOn = false)
+                assertMirrorSignals(CarLights(right = true, rightLampOn = true), leftOn = false, rightOn = true)
+                assertMirrorSignals(CarLights(hazard = true, leftLampOn = true, rightLampOn = true), leftOn = true, rightOn = true)
+                assertMirrorSignals(CarLights.OFF, leftOn = false, rightOn = false)
                 view.setLights(CarLights(head = true))
                 assertEmission("headMats", 6.5f, 1f, .99f, .97f)
                 assertEmission("proMaxHighBeamMats", 0f, .96f, .99f, 1f)

@@ -20,6 +20,9 @@ Preserves the uploaded headlamp outlines and clear lenses. Adds outer dipped-bea
 optics, independent inner high-beam optics, and a continuous lower guide with seven
 sequential signal zones per side.
 
+Reuses the source side-mirror indicator lenses and connects them to the existing
+left, right, and hazard signals.
+
 Replaces the source cabin and wheels with the existing Tiggo 7 geometry; cabin leather
 and shade are black. The original Tiggo 7 remains unchanged.
 
@@ -40,7 +43,8 @@ the backing behind the quarter glass and removes overlapping faces.
 
 Repositions the lower interior trim and the right front door pocket trim within the
 door panels. Removes detached sill faces from all four doors and retains the original
-hinge pivots and animation clips.
+hinge pivots and animation clips. Tucks the right front door's lower trim tip into
+the door outline.
 
 Adjusts the outer tire profile to the reference photographs while preserving the rims.
 
@@ -55,7 +59,8 @@ caps, antenna, and rear spoiler on white/black and red/black configurations, usi
 existing Tiggo 7 paint boundaries as a reference.
 
 Reuses the donor animated doors, tailgate and panoramic mechanism, clipped side-window
-frames, user-editable license plates, and existing lighting controls.
+frames, user-editable license plates, and existing lighting controls. Uses a lighter
+smoke tint on both panoramic panes so the shade remains visible through closed glass.
 
 Implements the user-supplied 3D paint palette: Pearl White (#E8E7E3), Black (#202124),
 Metallic Grey (#777D82), Chery Red (#B51F32), White/Black and Red/Black (roof
