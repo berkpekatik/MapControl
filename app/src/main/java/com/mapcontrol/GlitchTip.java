@@ -93,6 +93,7 @@ public final class GlitchTip {
         Map<String, String> tags = new HashMap<>();
         tags.put("firmware", clip(Build.DISPLAY));
         tags.put("product", clip(Build.PRODUCT));
+        tags.put("process", ProcessRole.current(context).tag());
         tags.put("vdbus_system", String.valueOf(new File(VDBUS_JAR).exists()));
         try {
             DisplayManager dm = context.getSystemService(DisplayManager.class);

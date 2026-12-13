@@ -878,36 +878,7 @@ public class MainActivity extends AppCompatActivity {
 
         welcomeSoundTabBuilder = new WelcomeSoundTabBuilder(this, prefs, welcomeAudioPicker);
         equalizerTabBuilder = new EqualizerTabBuilder(this);
-        camera360TabBuilder = new Camera360TabBuilder(this, () -> {
-            try {
-                if (vehicleMetricsRepository == null) return 0;
-                int g = vehicleMetricsRepository.getCombined(
-                        com.desaysv.ivi.extra.project.carinfo.ReadOnlyID.ID_SPEED_GAUGE_DISPLAY);
-                if (com.mapcontrol.vehicle.VehicleMetricsSnapshot.isValid(g)) {
-                    return Math.max(g, 0);
-                }
-                int c = vehicleMetricsRepository.getCombined(
-                        com.desaysv.ivi.extra.project.carinfo.ReadOnlyID.ID_CAR_SPEED);
-                return com.mapcontrol.vehicle.VehicleMetricsSnapshot.isValid(c) ? Math.max(c, 0) : 0;
-            } catch (Throwable t) {
-                return 0;
-            }
-        }, () -> {
-            try {
-                if (vehicleMetricsRepository == null) return "";
-                int g = vehicleMetricsRepository.getCombined(
-                        com.desaysv.ivi.extra.project.carinfo.ReadOnlyID.ID_GEARBOX_STATE);
-                if (!com.mapcontrol.vehicle.VehicleMetricsSnapshot.isValid(g) || g <= 0) return "";
-                switch (g) {
-                    case 1: return "P";
-                    case 2: return "R";
-                    case 3: return "N";
-                    default: return "D" + (g - 3);
-                }
-            } catch (Throwable t) {
-                return "";
-            }
-        });
+        camera360TabBuilder = new Camera360TabBuilder(this);
         camera360TabContent = camera360TabBuilder.getTabContent();
         camera360TabBuilder.setWideListener(this::setContentWide);
         camera360TabBuilder.setFullscreenListener(this::setContentFullscreen);

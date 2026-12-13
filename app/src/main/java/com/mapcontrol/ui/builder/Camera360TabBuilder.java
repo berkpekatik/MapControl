@@ -32,10 +32,10 @@ import androidx.core.content.ContextCompat;
 import com.mapcontrol.R;
 import com.mapcontrol.dvr.CameraGlEngine;
 import com.mapcontrol.dvr.CameraHub;
+import com.mapcontrol.dvr.CameraIds;
 import com.mapcontrol.dvr.CameraRecorder;
 import com.mapcontrol.dvr.DvrClipStore;
 import com.mapcontrol.dvr.DvrController;
-import com.mapcontrol.dvr.HabNative;
 import com.mapcontrol.ui.theme.UiStyles;
 
 import java.io.File;
@@ -51,7 +51,6 @@ import java.util.Locale;
 public class Camera360TabBuilder {
     private static final int CAM_COUNT = 4;
     private static final long MIN_FIT_MINUTES = 10;
-    private static final String HUB_TAG_RECORD_VIEW = "record-view";
     /** Kayit gorunumu bu genislikten itibaren iki sutun. */
     private static final int WIDE_LAYOUT_DP = 900;
 
@@ -68,12 +67,9 @@ public class Camera360TabBuilder {
 
     private final Context context;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
-    private final CameraHub hub = CameraHub.get();
-    private final CameraGlEngine engine = CameraGlEngine.get();
     private final DvrController dvr;
     private java.util.function.Consumer<Boolean> wideListener;
     private java.util.function.Consumer<Boolean> fullscreenListener;
-    private final CameraRecorder recorder;
     private final Camera360Ui ui;
     private Camera360AutoView autoView;
     private Camera360ClipViewer clipViewer;
@@ -164,13 +160,18 @@ public class Camera360TabBuilder {
     private File usbRoot;
 
     // --- Kayit ayarlari (kayit baslamadan secilir, kayit suresince kilitli) ---
-    private static final String PREFS = "camera360";
     private int selectedResIndex = 0;
+    /** 1280x800 seciliyken gorunen risk notu. */
+    private TextView hdRiskNote;
     // Gelismis ayarlar (kayit duzeni, kameralar, CPU/GPU, hizli okuma)
     private LinearLayout advancedColumn;
     private UiStyles.TernarySegmentHandle layoutSegment;
     private UiStyles.TernarySegmentHandle renderSegment;
+    private UiStyles.TernarySegmentHandle fpsSegment;
+    private UiStyles.TernarySegmentHandle internalCleanSegment;
+    private UiStyles.TernarySegmentHandle usbCleanSegment;
     private UiStyles.BinarySegmentHandle fastReadSegment;
+    private UiStyles.BinarySegmentHandle recordFlatSegment;
     private LinearLayout camChipRow;
     private final TextView[] camChips = new TextView[4];
     private boolean recordStartPending;
@@ -183,32 +184,27 @@ public class Camera360TabBuilder {
 
     private boolean previewRunning;
     /** Kayit gorunumu acikken sinyal noktalari icin akislar tutulur. */
-    private boolean recordViewHoldsStreams;
+    /** Sinyal karti: yalnizca kayit baslarken/surerken gorunur (kameralar o an zaten acik). */
+    private LinearLayout signalsCard;
 
-    private final CameraHub.StateListener camStateListener = (cam, state) -> updateCamIndicators();
+    private final CameraHub.StateListener camStateListener = (cam, state) -> {
+        updateCamIndicators();
+    };
     private final CameraGlEngine.FpsListener fpsListener = (cam, fps) -> {
         if (!previewRunning) return;
         String text = fps + " fps";
         setFpsText(fpsViews[cam], text);
-        if (engine.getBigCam() == cam) setFpsText(bigFps, text);
+        if (currentBigCam() == cam) setFpsText(bigFps, text);
     };
 
-    private final java.util.function.Supplier<Integer> speedSupplier;
-    private final java.util.function.Supplier<String> gearSupplier;
-
-    public Camera360TabBuilder(Context context) {
-        this(context, null, null);
+    private int currentBigCam() {
+        return dvr.getBigCam();
     }
 
-    public Camera360TabBuilder(Context context, java.util.function.Supplier<Integer> speedSupplier,
-                               java.util.function.Supplier<String> gearSupplier) {
+    public Camera360TabBuilder(Context context) {
         this.context = context;
-        this.speedSupplier = speedSupplier;
-        this.gearSupplier = gearSupplier;
         this.ui = new Camera360Ui(context);
         this.dvr = DvrController.get(context);
-        this.recorder = dvr.recorder();
-        dvr.setOverlaySuppliers(speedSupplier, gearSupplier);
         dvr.start();
         selectedResIndex = dvr.getUsbResIndex();
         build();
@@ -219,7 +215,7 @@ public class Camera360TabBuilder {
     }
 
     private String camName(int idx) {
-        int id = HabNative.CAMERA_IDS[idx];
+        int id = CameraIds.CAMERA_IDS[idx];
         int nameRes;
         switch (id) {
             case 5: nameRes = R.string.camera360_front; break;
@@ -232,7 +228,7 @@ public class Camera360TabBuilder {
     }
 
     private String camShortName(int idx) {
-        int id = HabNative.CAMERA_IDS[idx];
+        int id = CameraIds.CAMERA_IDS[idx];
         switch (id) {
             case 5: return context.getString(R.string.camera360_front);
             case 4: return context.getString(R.string.camera360_right);
@@ -680,12 +676,12 @@ public class Camera360TabBuilder {
 
             @Override
             public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
-                engine.setPreviewSurface(holder.getSurface(), width, height);
+                dvr.setPreviewSurface(holder.getSurface(), width, height);
             }
 
             @Override
             public void surfaceDestroyed(SurfaceHolder holder) {
-                engine.clearPreviewSurface();
+                dvr.clearPreviewSurface();
             }
         });
         previewSurfaceView.setOnTouchListener((v, e) -> {
@@ -709,7 +705,7 @@ public class Camera360TabBuilder {
                     LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
             for (int col = 0; col < 2; col++) {
                 int pos = row * 2 + col;
-                int cam = CameraGlEngine.GRID_ORDER[pos];
+                int cam = CameraIds.GRID_ORDER[pos];
                 FrameLayout cellTop = new FrameLayout(context);
                 cellTop.setClickable(false);
                 rowLayout.addView(cellTop, new LinearLayout.LayoutParams(
@@ -853,7 +849,9 @@ public class Camera360TabBuilder {
         LinearLayout.LayoutParams sigP = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         sigP.topMargin = dp(12);
-        left.addView(buildSignalsCard(), sigP);
+        signalsCard = buildSignalsCard();
+        signalsCard.setVisibility(View.GONE);
+        left.addView(signalsCard, sigP);
 
         right.addView(buildSettingsCard(wide), new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
@@ -981,31 +979,7 @@ public class Camera360TabBuilder {
     private LinearLayout buildSignalsCard() {
         LinearLayout card = card();
 
-        LinearLayout head = new LinearLayout(context);
-        head.setOrientation(LinearLayout.HORIZONTAL);
-        head.setGravity(Gravity.CENTER_VERTICAL);
-        card.addView(head);
-        head.addView(sectionLabel(R.string.camera360_cam_signals), new LinearLayout.LayoutParams(
-                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-
-        ImageView signalsRefresh = new ImageView(context);
-        signalsRefresh.setImageResource(R.drawable.ic_mdi_refresh);
-        signalsRefresh.setColorFilter(themeColor(R.color.textSecondary));
-        int rp = dp(8);
-        signalsRefresh.setPadding(rp, rp, rp, rp);
-        setPressableBackground(signalsRefresh, oval(themeColor(R.color.surfaceCardInner)), 19);
-        signalsRefresh.setContentDescription(context.getString(R.string.camera360_refresh));
-        signalsRefresh.setOnClickListener(v -> recheckCameras());
-        // Gizli ayar: uzun basinca kamera "hizli okuma" (onbellekli tampon) acilir/kapanir.
-        signalsRefresh.setOnLongClickListener(v -> {
-            boolean enable = !dvr.isCameraFastReadEnabled();
-            dvr.setCameraFastReadEnabled(enable);
-            refreshAdvancedUi();
-            android.widget.Toast.makeText(context, enable ? R.string.camera360_fast_read_on
-                    : R.string.camera360_fast_read_off, android.widget.Toast.LENGTH_LONG).show();
-            return true;
-        });
-        head.addView(signalsRefresh, new LinearLayout.LayoutParams(dp(38), dp(38)));
+        card.addView(sectionLabel(R.string.camera360_cam_signals));
 
         LinearLayout camRow = new LinearLayout(context);
         camRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -1389,10 +1363,14 @@ public class Camera360TabBuilder {
                         resSegment.syncVisualFromModeId(selectedResIndex);
                         return;
                     }
-                    selectedResIndex = modeId;
-                    saveRecordSettings();
-                    updateResolutionUi();
-                    refreshUsbInfo();
+                    if (modeId == selectedResIndex) return;
+                    if (modeId != 0) {
+                        applyResolution(modeId);
+                        return;
+                    }
+                    confirmCameraRisk(R.string.camera360_risk_hd_title, R.string.camera360_risk_hd_msg,
+                            () -> !usbActive() && !recordStartPending,
+                            () -> applyResolution(0), this::updateResolutionUi);
                 });
         hideSegmentHelp(resColumn);
 
@@ -1404,6 +1382,16 @@ public class Camera360TabBuilder {
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         estP.setMargins(labelInset, dp(10), labelInset, 0);
         card.addView(estimateView, estP);
+
+        hdRiskNote = new TextView(context);
+        hdRiskNote.setText(R.string.camera360_risk_hd_note);
+        hdRiskNote.setTextSize(12);
+        hdRiskNote.setTextColor(COLOR_WAIT);
+        hdRiskNote.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams hdP = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        hdP.setMargins(labelInset, dp(6), labelInset, 0);
+        card.addView(hdRiskNote, hdP);
 
         TextView loopNote = new TextView(context);
         loopNote.setText(R.string.camera360_usb_loop_note);
@@ -1423,13 +1411,17 @@ public class Camera360TabBuilder {
                 context.getString(R.string.camera360_usb_auto),
                 context.getString(R.string.common_yes), context.getString(R.string.common_no),
                 "", "", dvr.isAutoUsbEnabled(),
-                enabled -> {
-                    if (!dvr.setAutoUsbEnabled(enabled)) {
-                        usbAutoSegment.syncVisualWithoutCommit(dvr.isAutoUsbEnabled());
-                    }
-                    refreshUsbAutoUi();
-                    refreshUsbInfo();
-                });
+                enabled -> new Thread(() -> {
+                    // Senkron :cam cagrisi: ana thread'de yapilmaz.
+                    boolean ok = dvr.setAutoUsbEnabled(enabled);
+                    mainHandler.post(() -> {
+                        if (!ok) {
+                            usbAutoSegment.syncVisualWithoutCommit(dvr.isAutoUsbEnabled());
+                        }
+                        refreshUsbAutoUi();
+                        refreshUsbInfo();
+                    });
+                }, "dvr-auto-usb").start());
         usbAutoSegment.hideHelp();
         TextView autoNote = new TextView(context);
         autoNote.setText(R.string.camera360_usb_auto_note);
@@ -1502,7 +1494,7 @@ public class Camera360TabBuilder {
                 new int[]{0, 1},
                 dvr.isUsbSeparate() ? 1 : 0,
                 mode -> {
-                    if (usbActive() || recordStartPending) {
+                    if (recordSettingsLocked()) {
                         layoutSegment.syncVisualFromModeId(dvr.isUsbSeparate() ? 1 : 0);
                         return;
                     }
@@ -1555,12 +1547,77 @@ public class Camera360TabBuilder {
                 new int[]{0, 1},
                 dvr.isCpuRender() ? 1 : 0,
                 mode -> {
-                    if (usbActive() || recordStartPending) {
+                    if (recordSettingsLocked()) {
                         renderSegment.syncVisualFromModeId(dvr.isCpuRender() ? 1 : 0);
                         return;
                     }
-                    dvr.setCpuRender(mode == 1);
+                    if (mode == 1) {
+                        dvr.setCpuRender(true);
+                        refreshAdvancedUi();
+                        return;
+                    }
+                    if (!dvr.isCpuRender()) return;
+                    confirmCameraRisk(R.string.camera360_risk_gpu_title, R.string.camera360_risk_gpu_msg,
+                            () -> !recordSettingsLocked(),
+                            () -> dvr.setCpuRender(false), this::refreshAdvancedUi);
                 });
+
+        fpsSegment = UiStyles.addSegmentedControl(context, advancedColumn,
+                context.getString(R.string.camera360_adv_fps),
+                new String[]{context.getString(R.string.camera360_adv_fps_value, 15),
+                        context.getString(R.string.camera360_adv_fps_value, 25)},
+                new String[]{context.getString(R.string.camera360_adv_fps_15_help),
+                        context.getString(R.string.camera360_adv_fps_25_help)},
+                CameraRecorder.FPS_OPTIONS,
+                dvr.getRecordFps(),
+                fps -> {
+                    if (recordSettingsLocked()) {
+                        fpsSegment.syncVisualFromModeId(dvr.getRecordFps());
+                        return;
+                    }
+                    dvr.setRecordFps(fps);
+                });
+
+        recordFlatSegment = UiStyles.addBinarySegmentedControl(context, advancedColumn,
+                context.getString(R.string.camera360_adv_record_flat),
+                context.getString(R.string.common_yes), context.getString(R.string.common_no),
+                context.getString(R.string.camera360_adv_record_flat_help),
+                context.getString(R.string.camera360_adv_record_flat_help),
+                dvr.isRecordFlat(),
+                on -> {
+                    if (recordSettingsLocked()) {
+                        recordFlatSegment.syncVisualWithoutCommit(dvr.isRecordFlat());
+                        return;
+                    }
+                    dvr.setRecordFlat(on);
+                });
+
+        int[] cleanOpts = DvrController.CLEAN_MINUTE_OPTIONS;
+        String[] cleanLabels = new String[cleanOpts.length];
+        for (int i = 0; i < cleanOpts.length; i++) {
+            cleanLabels[i] = cleanOpts[i] == 0
+                    ? context.getString(R.string.camera360_adv_usb_clean_clip)
+                    : context.getString(R.string.camera360_adv_usb_clean_minutes, cleanOpts[i]);
+        }
+        usbCleanSegment = UiStyles.addSegmentedControl(context, advancedColumn,
+                context.getString(R.string.camera360_adv_usb_clean),
+                cleanLabels,
+                emptyHelps(cleanOpts.length),
+                cleanOpts,
+                dvr.getUsbCleanMinutes(),
+                minutes -> dvr.setUsbCleanMinutes(minutes));
+        hideSegmentHelp(advancedColumn);
+        addAdvancedNote(R.string.camera360_adv_usb_clean_note, inset);
+
+        internalCleanSegment = UiStyles.addSegmentedControl(context, advancedColumn,
+                context.getString(R.string.camera360_adv_internal_clean),
+                cleanLabels,
+                emptyHelps(cleanOpts.length),
+                cleanOpts,
+                dvr.getInternalCleanMinutes(),
+                minutes -> dvr.setInternalCleanMinutes(minutes));
+        hideSegmentHelp(advancedColumn);
+        addAdvancedNote(R.string.camera360_adv_internal_clean_note, inset);
 
         fastReadSegment = UiStyles.addBinarySegmentedControl(context, advancedColumn,
                 context.getString(R.string.camera360_adv_fast_read),
@@ -1569,18 +1626,58 @@ public class Camera360TabBuilder {
                 context.getString(R.string.camera360_adv_fast_read_help),
                 dvr.isCameraFastReadEnabled(),
                 on -> {
-                    if (dvr.isRecording() || recordStartPending) {
+                    if (recordSettingsLocked()) {
                         fastReadSegment.syncVisualWithoutCommit(dvr.isCameraFastReadEnabled());
                         return;
                     }
-                    dvr.setCameraFastReadEnabled(on);
+                    if (on) confirmFastRead();
+                    else dvr.setCameraFastReadEnabled(false);
                 });
         refreshAdvancedUi();
     }
 
+    private void addAdvancedNote(int textRes, int inset) {
+        TextView note = new TextView(context);
+        note.setText(textRes);
+        note.setTextSize(12);
+        note.setTextColor(themeColor(R.color.textSecondaryCool));
+        note.setPadding(inset, dp(6), inset, 0);
+        advancedColumn.addView(note);
+    }
+
+    /** Kaynagi ne olursa olsun kayit surerken kayit ayarlari degismez (silme ayarlari haric). */
+    private boolean recordSettingsLocked() {
+        return recordStartPending || dvr.isRecording()
+                || dvr.getSource() != DvrController.Source.NONE;
+    }
+
+    /**
+     * Riskli kamera secenegi: 5 sn kilitli uyari. Onayda kosul yeniden bakilir (pencere acikken
+     * kayit baslamis olabilir); her durumda kontroller kayitli degere esitlenir.
+     */
+    private void confirmCameraRisk(int title, int message, java.util.function.BooleanSupplier allowed,
+                                   Runnable apply, Runnable sync) {
+        com.mapcontrol.util.DialogHelper.showTimedConfirm(context, context.getString(title),
+                context.getString(message), 5,
+                () -> {
+                    if (allowed.getAsBoolean()) apply.run();
+                    sync.run();
+                }, sync);
+    }
+
+    private void confirmFastRead() {
+        confirmCameraRisk(R.string.camera360_risk_fast_read_title, R.string.camera360_risk_fast_read_msg,
+                () -> !recordSettingsLocked(),
+                () -> {
+                    dvr.setCameraFastReadEnabled(true);
+                    android.widget.Toast.makeText(context, R.string.camera360_fast_read_on,
+                            android.widget.Toast.LENGTH_LONG).show();
+                }, this::refreshAdvancedUi);
+    }
+
     /** Kamerayi ayri kayit secimine ekler/cikarir; son kamera cikarilamaz. */
     private void toggleCam(int cam) {
-        if (usbActive() || recordStartPending || !dvr.isUsbSeparate()) return;
+        if (recordSettingsLocked() || !dvr.isUsbSeparate()) return;
         int mask = dvr.getUsbCamMask() ^ (1 << cam);
         if (mask == 0) {
             android.widget.Toast.makeText(context, R.string.camera360_adv_cams_min, android.widget.Toast.LENGTH_SHORT).show();
@@ -1595,14 +1692,26 @@ public class Camera360TabBuilder {
     /** Gelismis ayar kontrollerini kayitli degerlere ve kilit durumuna esitler. */
     private void refreshAdvancedUi() {
         if (advancedColumn == null) return;
-        boolean locked = usbActive() || recordStartPending;
+        boolean locked = recordSettingsLocked();
         boolean separate = dvr.isUsbSeparate();
         layoutSegment.syncVisualFromModeId(separate ? 1 : 0);
         layoutSegment.setInteractionEnabled(!locked);
         renderSegment.syncVisualFromModeId(dvr.isCpuRender() ? 1 : 0);
         renderSegment.setInteractionEnabled(!locked);
+        if (fpsSegment != null) {
+            fpsSegment.syncVisualFromModeId(dvr.getRecordFps());
+            fpsSegment.setInteractionEnabled(!locked);
+        }
+        if (usbCleanSegment != null) usbCleanSegment.syncVisualFromModeId(dvr.getUsbCleanMinutes());
+        if (internalCleanSegment != null) {
+            internalCleanSegment.syncVisualFromModeId(dvr.getInternalCleanMinutes());
+        }
+        if (recordFlatSegment != null) {
+            recordFlatSegment.syncVisualWithoutCommit(dvr.isRecordFlat());
+            recordFlatSegment.setInteractionEnabled(!locked && !dvr.isCpuRender()); // yalnizca GPU yolu uygular
+        }
         fastReadSegment.syncVisualWithoutCommit(dvr.isCameraFastReadEnabled());
-        fastReadSegment.setInteractionEnabled(!(dvr.isRecording() || recordStartPending));
+        fastReadSegment.setInteractionEnabled(!locked);
         int mask = dvr.getUsbCamMask();
         int accent = themeColor(R.color.oemAccent);
         for (int cam = 0; cam < camChips.length; cam++) {
@@ -1638,6 +1747,7 @@ public class Camera360TabBuilder {
         }
         sb.append(" \u2022 ").append(context.getString(dvr.isCpuRender()
                 ? R.string.camera360_adv_render_cpu : R.string.camera360_adv_render_gpu));
+        sb.append(" \u2022 ").append(context.getString(R.string.camera360_adv_fps_value, dvr.getRecordFps()));
         return sb.toString();
     }
 
@@ -1785,13 +1895,12 @@ public class Camera360TabBuilder {
         return CameraRecorder.RESOLUTIONS[selectedResIndex][1];
     }
 
-    private void saveRecordSettings() {
-        try {
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-                    .putInt("resIndex", selectedResIndex)
-                    .apply();
-        } catch (Throwable ignored) {
-        }
+    /** Ayari :cam sureci yazar (camera360 dosyasinin tek yazari); dogrudan yazilirsa kayit eski degeri kullanir. */
+    private void applyResolution(int index) {
+        selectedResIndex = index;
+        dvr.setUsbResIndex(index);
+        updateResolutionUi();
+        refreshUsbInfo();
     }
 
     private static String formatSize(long bytes) {
@@ -1809,6 +1918,12 @@ public class Camera360TabBuilder {
     }
 
     /** Segment kontrolunun altindaki cok satirli yardim metnini gizler (kompakt duzen). */
+    private static String[] emptyHelps(int n) {
+        String[] out = new String[n];
+        java.util.Arrays.fill(out, "");
+        return out;
+    }
+
     private static void hideSegmentHelp(LinearLayout column) {
         // Yapi: [baslik, track, yardim] - yardim son cocuk
         if (column.getChildCount() > 0) {
@@ -1820,6 +1935,7 @@ public class Camera360TabBuilder {
         if (resSegment != null) {
             resSegment.syncVisualFromModeId(selectedResIndex);
         }
+        if (hdRiskNote != null) hdRiskNote.setVisibility(selectedResIndex == 0 ? View.VISIBLE : View.GONE);
         if (estimateView != null) {
             long bpm = CameraRecorder.bytesPerMinute(selectedWidth(), selectedHeight(), dvr.usbStreamCount());
             estimateView.setText(context.getString(R.string.camera360_estimate,
@@ -1840,20 +1956,23 @@ public class Camera360TabBuilder {
      * cagrilir; boylece ayar kilidi ve buton metni her zaman gercek durumu gosterir.
      */
     private void syncRecordingUi() {
-        if (recorder.isRecording()) {
+        if (dvr.isRecording()) {
             recordStartPending = false;
         }
         if (menuRecBanner != null) {
-            menuRecBanner.setVisibility(recorder.isRecording() ? View.VISIBLE : View.GONE);
+            menuRecBanner.setVisibility(dvr.isRecording() ? View.VISIBLE : View.GONE);
             menuRecBanner.setText(dvr.isRecordingInternal()
                     ? R.string.camera360_rec_banner_internal : R.string.camera360_rec_banner);
         }
         updateMenuCards();
+        if (signalsCard != null) {
+            signalsCard.setVisibility(recordSettingsLocked() ? View.VISIBLE : View.GONE);
+        }
         if (recButton != null) {
             if (usbRecording()) {
                 setRecButtonRecording(true);
                 recButton.setEnabled(true);
-            } else if (recorder.isBusy() || recordStartPending) {
+            } else if (dvr.isRecorderBusy() || recordStartPending) {
                 setRecButtonRecording(usbActive() || recordStartPending);
                 recButton.setEnabled(false);
             } else {
@@ -1905,7 +2024,7 @@ public class Camera360TabBuilder {
             recBadge.setVisibility(recording ? View.VISIBLE : View.GONE);
             if (recording) {
                 recBadgeText.setText(context.getString(R.string.camera360_rec_badge,
-                        formatElapsed(recorder.getElapsedMs())));
+                        formatElapsed(dvr.getElapsedMs())));
             }
         }
         boolean pulse = recording && tabActive && mode == Mode.RECORD;
@@ -1994,9 +2113,6 @@ public class Camera360TabBuilder {
         syncRecordingUi();
         refreshCamStatusDots();
         notifySubpage(true, context.getString(R.string.camera360_menu_record));
-        if (tabActive) {
-            ensureStreams(this::refreshCamStatusDots);
-        }
     }
 
     /**
@@ -2005,7 +2121,6 @@ public class Camera360TabBuilder {
      */
     private void leaveCurrentMode() {
         stopPreviewLoops();
-        releaseRecordViewStreams();
         mainHandler.removeCallbacks(autoTicker);
         if (autoView != null) autoView.onHide();
         if (clipViewer != null) clipViewer.onHide();
@@ -2013,53 +2128,6 @@ public class Camera360TabBuilder {
         // olursa olsun) sure/boyut guncel kalir, onStopped/onError'da durur.
         // Kayit kendi hub referansini tutar; akislar kayit bitene kadar acik kalir.
     }
-
-    /** Kayit gorunumunun akis referansini birakir; son tuketiciyse hub kisa gecikmeyle kapanir. */
-    private void releaseRecordViewStreams() {
-        if (!recordViewHoldsStreams) {
-            return;
-        }
-        recordViewHoldsStreams = false;
-        hub.release(HUB_TAG_RECORD_VIEW);
-    }
-
-    // ---------- Akis yonetimi ----------
-
-    /**
-     * Kayit gorunumu icin akislari acik tutar. onReady, en az bir kamera canliysa
-     * calisir; hic kamera yoksa hata gosterilir (hub arka planda denemeye devam eder).
-     */
-    private void ensureStreams(Runnable onReady) {
-        if (!cameraSupported) {
-            recordStartPending = false;
-            refreshSettingsState();
-            if (mode == Mode.PREVIEW && statusView != null) {
-                statusView.setText(R.string.camera360_unsupported);
-            }
-            if (mode == Mode.RECORD && recStatusView != null) {
-                recStatusView.setText(R.string.camera360_unsupported);
-            }
-            return;
-        }
-        recordViewHoldsStreams = true;
-        hub.acquire(HUB_TAG_RECORD_VIEW, liveMask -> {
-            refreshCamStatusDots();
-            if (liveMask == 0) {
-                recordStartPending = false;
-                refreshSettingsState();
-                if (recButton != null && !recorder.isBusy()) {
-                    syncRecordingUi();
-                    refreshUsbInfo();
-                }
-                if (mode == Mode.RECORD && recStatusView != null) {
-                    recStatusView.setText(failTextWithReason());
-                }
-                return;
-            }
-            if (onReady != null) onReady.run();
-        });
-    }
-
 
     // ---------- Onizleme ----------
 
@@ -2073,8 +2141,8 @@ public class Camera360TabBuilder {
         }
         previewRunning = true;
         statusView.setText(R.string.camera360_working);
-        engine.setFpsListener(fpsListener);
-        engine.setPreviewEnabled(true);
+        dvr.setFpsListener(fpsListener);
+        dvr.setPreviewEnabled(true);
         updateCamIndicators();
     }
 
@@ -2083,8 +2151,8 @@ public class Camera360TabBuilder {
             return;
         }
         previewRunning = false;
-        engine.setPreviewEnabled(false);
-        engine.setFpsListener(null);
+        dvr.setPreviewEnabled(false);
+        dvr.setFpsListener(null);
         for (int i = 0; i < CAM_COUNT; i++) {
             setFpsText(fpsViews[i], "");
         }
@@ -2097,12 +2165,12 @@ public class Camera360TabBuilder {
         if (!previewRunning || width <= 0 || height <= 0) {
             return;
         }
-        if (engine.getBigCam() >= 0) {
+        if (dvr.getBigCam() >= 0) {
             showStrip();
         } else {
             int col = clamp((int) (x / (width / 2f)), 0, 1);
             int row = clamp((int) (y / (height / 2f)), 0, 1);
-            showBig(CameraGlEngine.GRID_ORDER[row * 2 + col]);
+            showBig(CameraIds.GRID_ORDER[row * 2 + col]);
         }
     }
 
@@ -2111,7 +2179,7 @@ public class Camera360TabBuilder {
     }
 
     private void showBig(int idx) {
-        engine.setBigCam(idx);
+        dvr.setBigCam(idx);
         bigName.setText(camName(idx));
         setFpsText(bigFps, "");
         stripOverlay.setVisibility(View.GONE);
@@ -2120,7 +2188,7 @@ public class Camera360TabBuilder {
     }
 
     private void showStrip() {
-        engine.setBigCam(-1);
+        dvr.setBigCam(-1);
         bigOverlay.setVisibility(View.GONE);
         stripOverlay.setVisibility(View.VISIBLE);
         updateCamIndicators();
@@ -2161,7 +2229,7 @@ public class Camera360TabBuilder {
                 refreshSettingsState();
                 return;
             }
-            if (recorder.isBusy() || recordStartPending) {
+            if (dvr.isRecorderBusy() || recordStartPending) {
                 recButton.setEnabled(false);
                 refreshSettingsState();
                 return;
@@ -2235,9 +2303,6 @@ public class Camera360TabBuilder {
             stopRecTicker();
             syncRecordingUi();
             refreshUsbInfo();
-            if (mode == Mode.RECORD && tabActive) {
-                ensureStreams(Camera360TabBuilder.this::refreshCamStatusDots); // sonraki kayit icin hazir tut
-            }
         }
 
         @Override
@@ -2282,13 +2347,13 @@ public class Camera360TabBuilder {
                 recTickerRunning = false;
                 return;
             }
-            File f = recorder.getOutFile();
-            int fileCount = recorder.getOutFiles().size();
+            File f = dvr.getOutFile();
+            int fileCount = dvr.getOutFiles().size();
             String displayName = f == null ? "" : f.getName()
                     + (fileCount > 1 ? " +" + (fileCount - 1) : "");
             recStatusView.setText(context.getString(R.string.camera360_rec_active,
-                    formatElapsed(recorder.getElapsedMs()) + " \u00b7 "
-                            + formatSize(recorder.getTotalBytes()),
+                    formatElapsed(dvr.getElapsedMs()) + " \u00b7 "
+                            + formatSize(dvr.getTotalBytes()),
                     displayName));
             updateRecBadge();
             ticker.postDelayed(this, 1000);
@@ -2326,7 +2391,7 @@ public class Camera360TabBuilder {
             return;
         }
         for (int i = 0; i < CAM_COUNT; i++) {
-            int state = hub.getState(i);
+            int state = dvr.getCameraState(i);
             setCamDot(i, state == CameraHub.STATE_LIVE ? 1 : (state == CameraHub.STATE_NO_SIGNAL ? 2 : 0));
         }
     }
@@ -2337,12 +2402,12 @@ public class Camera360TabBuilder {
      */
     private void updateCamIndicators() {
         refreshCamStatusDots();
-        int big = engine.getBigCam();
+        int big = dvr.getBigCam();
         boolean anyLive = false;
         boolean allDown = true;
         int liveCount = 0;
         for (int i = 0; i < CAM_COUNT; i++) {
-            int state = hub.getState(i);
+            int state = dvr.getCameraState(i);
             anyLive |= state == CameraHub.STATE_LIVE;
             allDown &= state == CameraHub.STATE_NO_SIGNAL;
             if (state == CameraHub.STATE_LIVE) liveCount++;
@@ -2350,9 +2415,9 @@ public class Camera360TabBuilder {
             applyNoSignal(noSignalViews[i], previewRunning, state);
         }
         applyNoSignal(bigNoSignal, previewRunning && big >= 0,
-                big >= 0 ? hub.getState(big) : CameraHub.STATE_LIVE);
+                big >= 0 ? dvr.getCameraState(big) : CameraHub.STATE_LIVE);
         if (bigNameDot != null && big >= 0) {
-            bigNameDot.setColor(stateColor(hub.getState(big)));
+            bigNameDot.setColor(stateColor(dvr.getCameraState(big)));
         }
         if (liveCountView != null) {
             liveCountView.setVisibility(previewRunning ? View.VISIBLE : View.GONE);
@@ -2378,8 +2443,8 @@ public class Camera360TabBuilder {
     private String failTextWithReason() {
         String base = context.getString(R.string.camera360_fail);
         for (int i = 0; i < CAM_COUNT; i++) {
-            if (hub.getState(i) != CameraHub.STATE_NO_SIGNAL) continue;
-            String err = HabNative.hubError(i);
+            if (dvr.getCameraState(i) != CameraHub.STATE_NO_SIGNAL) continue;
+            String err = dvr.getCameraError(i);
             if (err == null) continue;
             int bar = err.indexOf('|');
             if (bar < 0) continue;
@@ -2414,33 +2479,8 @@ public class Camera360TabBuilder {
         view.setVisibility(View.VISIBLE);
     }
 
-    /**
-     * Sinyal yenileme ikonu: (kayit yoksa) kamera baglantilarini kapatip
-     * yeniden acarak sinyal durumlarini gercekten yeniden olcer.
-     * Kayit surerken bolmez, sadece mevcut durumu tazeler.
-     */
-    private void recheckCameras() {
-        if (mode != Mode.RECORD) {
-            return;
-        }
-        if (recorder.isBusy() || recordStartPending) {
-            refreshCamStatusDots();
-            return;
-        }
-        if (!cameraSupported) {
-            setAllCamDots(2);
-            return;
-        }
-        setAllCamDots(0); // olculuyor: gri
-        if (recordViewHoldsStreams) {
-            hub.restartAll(); // noktalar durum dinleyicisiyle guncellenir
-        } else {
-            ensureStreams(this::refreshCamStatusDots);
-        }
-    }
-
     private void toggleRecording() {
-        if (recorder.isBusy() && !recorder.isRecording()) {
+        if (dvr.isRecorderBusy() && !dvr.isRecording()) {
             return; // kapanma suruyor
         }
         if (usbRecording()) {
@@ -2449,25 +2489,33 @@ public class Camera360TabBuilder {
             refreshSettingsState();
             return;
         }
-        if (usbRoot == null || recordStartPending || usbBlocked() || recorder.isBusy()) {
+        if (usbRoot == null || recordStartPending || usbBlocked() || dvr.isRecorderBusy()) {
             return;
         }
-        // Baslatma anindan itibaren ayarlar kilitli; akis acilamazsa onReady
-        // calismaz, ensureStreams hata yollari pending'i temizler.
+        // Baslatma anindan itibaren ayarlar kilitli. Kameralari :cam acar ve birakir; bu ekran
+        // kamera tutmaz (acik kameralar yuk ve ani kapanmada siyah ekran riski demek).
         recordStartPending = true;
-        recButton.setEnabled(false);
-        refreshSettingsState();
-        final int w = selectedWidth();
-        final int h = selectedHeight();
-        final File root = usbRoot;
-        ensureStreams(() -> {
-            if (!recordStartPending) return;
-            if (!dvr.startManualUsb(root, w, h)) {
-                recordStartPending = false;
-                syncRecordingUi();
-                refreshUsbInfo();
-            }
+        syncRecordingUi();
+        recStatusView.setText(R.string.camera360_connecting);
+        dvr.startManualUsbAsync(result -> {
+            if (result == DvrController.ManualStart.STARTED) return; // onStarted / onError devam eder
+            recordStartPending = false;
+            syncRecordingUi();
+            refreshUsbInfo();
+            recStatusView.setText(startFailText(result));
         });
+    }
+
+    private String startFailText(DvrController.ManualStart result) {
+        switch (result) {
+            case UNSUPPORTED: return context.getString(R.string.camera360_unsupported);
+            case BLOCKED_INTERNAL: return context.getString(R.string.camera360_usb_blocked_internal);
+            case NO_USB: return context.getString(R.string.camera360_usb_none);
+            case NOT_WRITABLE: return context.getString(R.string.camera360_auto_st_not_writable);
+            case USB_FULL: return context.getString(R.string.camera360_usb_low, formatDuration(MIN_FIT_MINUTES));
+            case NO_CAMERA: return failTextWithReason();
+            default: return ""; // BUSY: suren kayit kendi durumunu yazar
+        }
     }
 
     // ---------- Sekme yasam dongusu ----------
@@ -2494,7 +2542,7 @@ public class Camera360TabBuilder {
 
     public void onTabVisible() {
         tabActive = true;
-        hub.addStateListener(camStateListener);
+        dvr.addCameraStateListener(camStateListener);
         dvr.addListener(dvrListener);
         maybeShowKillWarning();
         if (usbRecording()) {
@@ -2504,7 +2552,6 @@ public class Camera360TabBuilder {
         if (mode == Mode.PREVIEW) {
             startPreview();
         } else if (mode == Mode.RECORD) {
-            ensureStreams(this::refreshCamStatusDots);
             refreshUsbInfo();
         } else if (mode == Mode.AUTO) {
             autoView.onShow();
@@ -2517,7 +2564,7 @@ public class Camera360TabBuilder {
     public void onTabHidden() {
         tabActive = false;
         leaveCurrentMode();
-        hub.removeStateListener(camStateListener);
+        dvr.removeCameraStateListener(camStateListener);
         dvr.removeListener(dvrListener);
         syncRecordingUi();
         // Mod secimi korunur; gorunume donunce kaldigi yerden devam eder.

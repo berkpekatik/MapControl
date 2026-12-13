@@ -375,7 +375,6 @@
     <string name="camera360_rec_hint">Tek MP4 (mozaik 1280x800, ~60 MB/dk) olarak USB/MapControl klasörüne yazılır.</string>
     <string name="camera360_refresh">Yenile</string>
     <string name="camera360_fast_read_on">Kamera hızlı okuma: AÇIK (kameralar yeniden başlıyor)</string>
-    <string name="camera360_fast_read_off">Kamera hızlı okuma: KAPALI (kameralar yeniden başlıyor)</string>
     <string name="camera360_hour">sa</string>
     <string name="camera360_minute">dk</string>
     <string name="camera360_usb_title2">USB Bellek</string>
@@ -449,7 +448,7 @@
     <string name="camera360_auto_toggle">Kontakla otomatik kaydet</string>
     <string name="camera360_auto_mode_perf_desc">Tek mozaik dosya (s_) · 960×600 · 3 dk klip · ≈%1$s/dk</string>
     <string name="camera360_auto_retention">Klipleri sakla</string>
-    <string name="camera360_auto_retention_note">Klipler tarihe göre silinmez. Her klip sıra numarasıyla (_id_1, _id_2, …) kaydedilir; yeni klip her zaman son klibin numarasından devam eder, hiç klip yoksa _id_1 ile başlar. Boş alan 2 GB rezerve yaklaşınca, sonraki klip kaydedilirken boyutu hesaba katılır ve yeterli yer açılana kadar en küçük numaralı (en eski) klipten başlanarak klipler silinir; yer açılınca silme durur. ≈ %1$s kayıt sığar.</string>
+    <string name="camera360_auto_retention_note">Klipler tarihe göre silinmez. Her klip sıra numarasıyla (_id_1, _id_2, …) kaydedilir; yeni klip her zaman son klibin numarasından devam eder, hiç klip yoksa _id_1 ile başlar. Boş alan 2 GB rezerve yaklaşınca, sonraki klip kaydedilirken boyutu hesaba katılır ve yeterli yer açılana kadar en küçük numaralı (en eski) klipten başlanarak klipler silinir; yer açılınca silme durur. Bir seferde açılacak alanı Gelişmiş Ayarlar\'dan seçebilirsiniz. ≈ %1$s kayıt sığar.</string>
     <string name="camera360_auto_blocked_usb">USB otomatik kayıt açık. Önce USB Kayıt ekranından kapatın.</string>
     <string name="camera360_auto_pause">Bu sürüşte durdur</string>
     <string name="camera360_auto_resume">Sürdür</string>
@@ -1285,7 +1284,7 @@
     <string name="service_mode_restart_message">Uygulamalar geri açıldı. MapControl ikonunun ana ekranda yeniden görünmesi için aracı bir kez kapatıp açın.</string>
     <string name="camera360_adv_title">Gelişmiş Ayarlar</string>
     <string name="camera360_adv_menu_sub">Kayıt düzeni, kameralar, GPU/CPU</string>
-    <string name="camera360_adv_locked">Kayıt sürüyor; ayarlar kilitli. Değiştirmek için kaydı durdurun.</string>
+    <string name="camera360_adv_locked">Kayıt sürüyor; kayıt ayarları kilitli. Değiştirmek için kaydı durdurun. Silme ayarları değiştirilebilir.</string>
     <string name="camera360_adv_layout">USB kayıt düzeni</string>
     <string name="camera360_adv_layout_mosaic">Tek tuval</string>
     <string name="camera360_adv_layout_separate">Ayrı dosyalar</string>
@@ -1295,8 +1294,27 @@
     <string name="camera360_adv_render">Kayıt işleme</string>
     <string name="camera360_adv_render_gpu">GPU</string>
     <string name="camera360_adv_render_cpu">CPU</string>
-    <string name="camera360_adv_render_gpu_help">Önerilen: GPU doğrudan kodlayıcıya çizer. Kurulamazsa kendiliğinden CPU\'ya geçer.</string>
-    <string name="camera360_adv_render_cpu_help">Kareler CPU\'da dönüştürülür. GPU kaydında bozulma olursa kullanın; işlemciyi daha çok yorar.</string>
+    <string name="camera360_adv_render_gpu_help">GPU doğrudan kodlayıcıya çizer; işlemciyi rahatlatır ama ekranla aynı GPU\'yu kullanır. Kurulamazsa CPU\'ya geçer.</string>
+    <string name="camera360_adv_render_cpu_help">Varsayılan. Kareler CPU\'da dönüştürülür; kayıt GPU\'ya bağlı kalmaz, işlemciyi daha çok yorar.</string>
+    <string name="camera360_adv_fps">Kayıt kare hızı</string>
+    <string name="camera360_adv_fps_value">%1$d fps</string>
+    <string name="camera360_adv_fps_15_help">Varsayılan. İşlemciyi daha az yorar; hızlı hareketlerde görüntü daha az akıcıdır.</string>
+    <string name="camera360_adv_fps_25_help">Daha akıcı görüntü; işlemciyi daha çok yorar. Navigasyon veya video açıkken takılma ve kare kaybı olabilir.</string>
+    <string name="camera360_adv_record_flat">Kayıtta düz görünüm</string>
+    <string name="camera360_adv_record_flat_help">Kaydedilen videoda balık gözü etkisini sinyal kamerasındaki düz görünüm gibi kısmen azaltır. Yalnızca GPU işlemede çalışır; sonraki kayıtta geçerli olur.</string>
+    <string name="camera360_adv_usb_clean">USB dolunca açılacak alan</string>
+    <string name="camera360_adv_usb_clean_clip">Klip klip</string>
+    <string name="camera360_adv_usb_clean_minutes">%1$d dk</string>
+    <string name="camera360_adv_usb_clean_note">Boş alan yaklaşık 4 dakikalık kaydın altına düşünce en eski klipler, seçilen süre kadar yer açılana dek silinir (en fazla USB\'nin yarısı). Klip klip seçeneği tek tek siler. Kayıt sürerken de geçerlidir.</string>
+    <string name="camera360_adv_internal_clean">Araç içi kayıt alanı dolunca açılacak alan</string>
+    <string name="camera360_adv_internal_clean_note">Boş alan 2 GB rezerve yaklaşınca en eski araç içi klipler, seçilen süre kadar yer açılana dek silinir (en fazla kayıt alanının yarısı). Klip klip seçeneği yalnızca gerektiği kadar siler. Kayıt sürerken de geçerlidir.</string>
     <string name="camera360_adv_fast_read">Kamera hızlı okuma</string>
-    <string name="camera360_adv_fast_read_help">Önbellekli kamera tamponu. Değiştirince kameralar yeniden başlar.</string>
+    <string name="camera360_adv_fast_read_help">Varsayılan kapalı. Önbellekli kamera tamponu işlemci yükünü azaltır, görüntüde bozulma riski taşır. Değiştirince kameralar yeniden başlar.</string>
+    <string name="camera360_risk_fast_read_title">Kamera hızlı okuma riskleri</string>
+    <string name="camera360_risk_fast_read_msg">Açarsanız kamera okuması işlemciyi daha az yorar. Ancak:\n\n• Görüntüde yatay şerit, eski (donuk) kare veya tek kamerada kararma görülebilir.\n• Kameralar şimdi yeniden başlar, görüntü 1–2 saniye gider.\n\nBozulma görürseniz bu ayarı kapatın.</string>
+    <string name="camera360_risk_gpu_title">GPU ile kayıt riskleri</string>
+    <string name="camera360_risk_gpu_msg">GPU kaydı işlemciyi rahatlatır. Ancak:\n\n• GPU\'yu ekran, navigasyon ve kamera önizlemesi de kullanır. Yoğunlukta ekranda takılma, kayıtta kare kaybı olabilir.\n• GPU sürücüsü takılırsa kayıt ve önizleme birlikte donabilir veya kararabilir.\n\nSorun yaşarsanız CPU\'ya dönün. Seçim sonraki kayıtta geçerli olur.</string>
+    <string name="camera360_risk_hd_title">Yüksek kaliteli kayıt riskleri</string>
+    <string name="camera360_risk_hd_msg">1280×800 en ayrıntılı kayıttır. Ancak:\n\n• İşlemci, kodlayıcı ve ısı yükü artar. Navigasyon veya video açıkken takılma ve kare kaybı olabilir.\n• Dosya başına dakikada yaklaşık 60 MB yazar. Ayrı dosyalar seçiliyse bu, kamera sayısıyla çarpılır.\n• Yavaş USB bellek yetişemezse kayıt durabilir veya klip bozulabilir; bellek daha çabuk dolar ve yıpranır.\n\nGünlük kullanım için 960×600 önerilir.</string>
+    <string name="camera360_risk_hd_note">⚠️ 1280×800 işlemciyi ve USB\'yi en çok yoran ayardır. Takılma veya kare kaybı olursa 960×600 seçin.</string>
 </resources>

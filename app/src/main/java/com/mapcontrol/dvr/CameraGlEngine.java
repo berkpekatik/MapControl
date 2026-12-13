@@ -45,8 +45,7 @@ public final class CameraGlEngine implements CameraHub.FrameListener {
     private static final String HUB_TAG = "gl-engine";
     private static final int CAM_COUNT = CameraHub.CAM_COUNT;
     /** Izgara sirasi (satir satir): On(0), Arka(3), Sol(2), Sag(1). CAMERA_IDS={5,4,8,9}. */
-    public static final int[] GRID_ORDER = {0, 3, 2, 1};
-    private static final long RECORD_FRAME_NS = 1_000_000_000L / CameraRecorder.FPS;
+    public static final int[] GRID_ORDER = CameraIds.GRID_ORDER;
     private static final long OVERLAY_REFRESH_MS = 250;
     private static final long REQUEST_TIMEOUT_MS = 3000;
     private static final int EGL_RECORDABLE_ANDROID = 0x3142;
@@ -145,6 +144,10 @@ public final class CameraGlEngine implements CameraHub.FrameListener {
         final int[] cams;
         final String[] labels;
         final CameraRecorder.OverlayProvider overlay;
+        /** Kayit karelerine uygulanan balik gozu duzeltmesi (0 ham, 1 tam). */
+        final float dewarp;
+        /** Kayit kareleri arasi sure. */
+        final long frameNs;
 
         /** labels: kamera sirasiyla (0=On,1=Sag,2=Sol,3=Arka) etiketler. */
         public RecordConfig(Surface[] surfaces, int width, int height, boolean separate,
@@ -154,6 +157,13 @@ public final class CameraGlEngine implements CameraHub.FrameListener {
 
         public RecordConfig(Surface[] surfaces, int width, int height, boolean separate, int[] cams,
                             String[] labels, CameraRecorder.OverlayProvider overlay) {
+            this(surfaces, width, height, separate, cams, labels, overlay, 0f, CameraRecorder.DEFAULT_FPS);
+        }
+
+        public RecordConfig(Surface[] surfaces, int width, int height, boolean separate, int[] cams,
+                            String[] labels, CameraRecorder.OverlayProvider overlay, float dewarp, int fps) {
+            this.frameNs = 1_000_000_000L / fps;
+            this.dewarp = Math.max(0f, Math.min(1f, dewarp));
             this.cams = cams != null ? cams : CameraRecorder.ALL_CAMS;
             this.surfaces = surfaces;
             this.width = width;
@@ -177,6 +187,7 @@ public final class CameraGlEngine implements CameraHub.FrameListener {
     private static final CameraGlEngine INSTANCE = new CameraGlEngine();
 
     public static CameraGlEngine get() {
+        com.mapcontrol.ProcessRole.requireCam("CameraGlEngine", true);
         return INSTANCE;
     }
 
@@ -1142,7 +1153,7 @@ public final class CameraGlEngine implements CameraHub.FrameListener {
             }
             infoSprite.update(lines != null ? lines : new String[0], r.height / 28f);
         }
-        long ptsNs = recordStartNs + recordFrameIndex * RECORD_FRAME_NS;
+        long ptsNs = recordStartNs + recordFrameIndex * r.frameNs;
         if (r.separate) {
             for (int i = 0; i < recordEgl.length && i < r.cams.length; i++) {
                 renderRecordTarget(r, i, r.cams[i], ptsNs);
@@ -1151,7 +1162,7 @@ public final class CameraGlEngine implements CameraHub.FrameListener {
             renderRecordTarget(r, 0, -1, ptsNs);
         }
         recordFrameIndex++;
-        nextRecordNs += RECORD_FRAME_NS;
+        nextRecordNs += r.frameNs;
         long nowNs = System.nanoTime();
         if (nextRecordNs < nowNs - 1_000_000_000L) {
             nextRecordNs = nowNs; // cok geri kaldik, tempo sifirla
@@ -1170,7 +1181,7 @@ public final class CameraGlEngine implements CameraHub.FrameListener {
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT);
         int pad = Math.max(8, h / 60);
         if (cam >= 0) {
-            drawCam(cam, -1f, -1f, 1f, 1f, (float) w / h, 0f);
+            drawCam(cam, -1f, -1f, 1f, 1f, (float) w / h, r.dewarp);
             if (drawTex[cam] == 0) drawSpriteCentered(noSignalSprite, 0, 0, w, h, w, h);
             drawSprite(labelSprites[cam], pad, pad, w, h);
         } else {
@@ -1178,7 +1189,7 @@ public final class CameraGlEngine implements CameraHub.FrameListener {
             for (int pos = 0; pos < CAM_COUNT; pos++) {
                 int c = GRID_ORDER[pos];
                 int col = pos % 2, row = pos / 2;
-                drawCam(c, -1f + col, -row, (float) col, 1f - row, (float) qw / qh, 0f);
+                drawCam(c, -1f + col, -row, (float) col, 1f - row, (float) qw / qh, r.dewarp);
                 if (drawTex[c] == 0) drawSpriteCentered(noSignalSprite, col * qw, row * qh, qw, qh, w, h);
                 drawSprite(labelSprites[c], col * qw + pad, row * qh + pad, w, h);
             }

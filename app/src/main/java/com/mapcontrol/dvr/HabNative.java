@@ -13,6 +13,7 @@ public final class HabNative {
     private static final boolean LOADED;
 
     static {
+        com.mapcontrol.ProcessRole.requireCam("HabNative", true);
         boolean ok;
         try {
             System.loadLibrary("mapcontrol_hab");
@@ -60,6 +61,10 @@ public final class HabNative {
     private static native void nativeComposeMosaicSized(java.nio.ByteBuffer[] srcs, int[] srcWidths,
                                                      int[] srcHeights, java.nio.ByteBuffer out,
                                                      int outW, int outH, String line1, String line2);
+
+    private static native boolean nativeCopyI420ToPlanes(java.nio.ByteBuffer src, int w, int h,
+                                                       java.nio.ByteBuffer[] planes,
+                                                       int[] rowStrides, int[] pixelStrides);
 
     private static native void nativeConvertSingle(java.nio.ByteBuffer src, int srcWidth,
                                                      int srcHeight, java.nio.ByteBuffer out,
@@ -279,6 +284,21 @@ public final class HabNative {
         }
     }
 
+    /** I420 kareyi kodlayicinin giris goruntusune, onun satir/piksel adimlariyla yazar. */
+    public static boolean copyI420ToImage(java.nio.ByteBuffer src, int w, int h, android.media.Image image) {
+        android.media.Image.Plane[] p = image.getPlanes();
+        if (p.length < 3) return false;
+        return copyI420ToPlanes(src, w, h,
+                new java.nio.ByteBuffer[]{p[0].getBuffer(), p[1].getBuffer(), p[2].getBuffer()},
+                new int[]{p[0].getRowStride(), p[1].getRowStride(), p[2].getRowStride()},
+                new int[]{p[0].getPixelStride(), p[1].getPixelStride(), p[2].getPixelStride()});
+    }
+
+    static boolean copyI420ToPlanes(java.nio.ByteBuffer src, int w, int h, java.nio.ByteBuffer[] planes,
+                                    int[] rowStrides, int[] pixelStrides) {
+        return LOADED && nativeCopyI420ToPlanes(src, w, h, planes, rowStrides, pixelStrides);
+    }
+
     /** Tek kamerayi istenen boyutta I420'ye cevirir (ayri kayit). */
     public static void convertSingle(java.nio.ByteBuffer src, int srcWidth, int srcHeight,
                                      java.nio.ByteBuffer out, int outW, int outH,
@@ -296,5 +316,5 @@ public final class HabNative {
     public static final int FRAME_HEIGHT = 800;
 
     /** Canli kameralar (id sirasi kamera indeksiyle ayni: On, Sag, Sol, Arka). */
-    public static final int[] CAMERA_IDS = {5, 4, 8, 9};
+    public static final int[] CAMERA_IDS = CameraIds.CAMERA_IDS;
 }

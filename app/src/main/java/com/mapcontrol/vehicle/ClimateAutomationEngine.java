@@ -78,7 +78,7 @@ public final class ClimateAutomationEngine {
         public final String lastAction;
         public final Map<String, RuleStatus> ruleStatuses;
 
-        Status(boolean connected, boolean masterEnabled, boolean powerOn,
+        public Status(boolean connected, boolean masterEnabled, boolean powerOn,
                Double outsideTempC, String lastAction,
                Map<String, RuleStatus> ruleStatuses) {
             this.connected = connected;

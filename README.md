@@ -32,7 +32,7 @@ Launcher, sürüş hafızası, otomasyon, gösterge ekranı ve daha fazlası, te
 | 🌡️ **Otomasyon** | Dış sıcaklığa göre klima, koltuk ısıtma/havalandırma, direksiyon ısıtması |
 | ☀️ **Cam tavan** | Açma, perde konumu, hızda veya yağmurda otomatik kapanma |
 | 🧭 **Gösterge ekranı** | Navigasyonu cluster'a taşır; Yandex ve Google Maps yol bilgisi kart olarak görünür |
-| 📷 **Kamera 360** | Çevre kameraları ve kayıtlar; sinyal verilince ilgili yan kamera otomatik açılır; USB belleğe elle kayıt (tek tuval veya kamera başına ayrı dosya) |
+| 📷 **Kamera 360** | Çevre kameraları ve kayıtlar; sinyal verilince ilgili yan kamera otomatik açılır; USB belleğe elle kayıt (tek tuval veya kamera başına ayrı dosya); kamera ve kayıt ayrı bir süreçte çalışır, kamera tarafındaki bir çökme uygulamayı düşürmez |
 | 🪟 **Bölünmüş ekran** | İki uygulama yan yana; Jaecoo dikey ekranda alt alta, "Bölmeyi kapat" düğmesiyle |
 | 📲 **Aktar** | Aynı ağdaki telefon/bilgisayardan dosya yükleme ve APK kurma (QR ile erişim) |
 | 🗂️ **Dosyalar** | USB ve dahili depolamada gezinme; APK yükleme, silme, İndirilenler'e kopyalama |

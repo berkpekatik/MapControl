@@ -36,7 +36,7 @@ import android.widget.Toast;
 import androidx.appcompat.widget.SwitchCompat;
 
 import com.mapcontrol.R;
-import com.mapcontrol.dvr.CameraGlEngine;
+import com.mapcontrol.dvr.CameraIds;
 import com.mapcontrol.dvr.CameraRecorder;
 import com.mapcontrol.dvr.DvrClipStore;
 import com.mapcontrol.dvr.DvrController;
@@ -421,14 +421,14 @@ final class Camera360ClipViewer {
                 return;
             }
             int pos = (touchY < v.getHeight() / 2f ? 0 : 2) + (touchX < v.getWidth() / 2f ? 0 : 1);
-            setFocus(CameraGlEngine.GRID_ORDER[pos]);
+            setFocus(CameraIds.GRID_ORDER[pos]);
         });
         return tv;
     }
 
     private static int mosaicPosOf(int cam) {
-        for (int i = 0; i < CameraGlEngine.GRID_ORDER.length; i++) {
-            if (CameraGlEngine.GRID_ORDER[i] == cam) return i;
+        for (int i = 0; i < CameraIds.GRID_ORDER.length; i++) {
+            if (CameraIds.GRID_ORDER[i] == cam) return i;
         }
         return 0;
     }
