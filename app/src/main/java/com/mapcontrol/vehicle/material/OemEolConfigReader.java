@@ -271,6 +271,37 @@ public final class OemEolConfigReader {
         return hexStringToBytes(readSystemProperty(key));
     }
 
+    /** {@code vehicle.persist.combo.config} (1. bayt = model kodu; OEM {@code EolConfig} 160). Okunamazsa {@code null}. */
+    public static int[] readComboConfigBytes() {
+        return readPersistConfigShort(ReserveKeys.COMBO_CONFIG);
+    }
+
+    /** {@code vehicle.persist.project.ext.configs6}. Okunamazsa {@code null}. */
+    public static int[] readConfig6Bytes() {
+        return readPersistConfig(ReserveKeys.CAR_CONFIG_6);
+    }
+
+    /** Proje parça numarası ({@code vehicle.persist.project.pn}, ör. 703002433AA); okunamazsa boş metin. */
+    public static String readProjectPn() {
+        try {
+            VDBus vdbus = VDBus.getDefault();
+            if (vdbus.isServiceConnected(VDServiceDef.ServiceType.VEHICLE_DEVICE)) {
+                Bundle bundle = new Bundle();
+                bundle.putString(VDKey.TYPE, ReserveKeys.PROJECT_PN);
+                VDEvent event = vdbus.getOnce(new VDEvent(VDEventVehicleDevice.PROJECT_RESERVE_CONFIGS, bundle));
+                if (event != null && event.getPayload() != null) {
+                    String value = event.getPayload().getString("value");
+                    if (value != null && !value.isEmpty()) {
+                        return value.trim();
+                    }
+                }
+            }
+        } catch (RuntimeException e) {
+            Log.w(TAG, "proje PN VDBus okunamadı", e);
+        }
+        return readSystemProperty(ReserveKeys.PROJECT_PN).trim();
+    }
+
     /** {@code null} when the config block is missing. */
     public static Boolean configBit(int[] config, int byteIndex, int bit) {
         if (config == null || byteIndex < 0 || config.length <= byteIndex || bit < 0 || bit > 7) {
@@ -389,6 +420,8 @@ public final class OemEolConfigReader {
         static final String CAR_CONFIG_3 = "vehicle.persist.project.ext.configs3";
         static final String CAR_CONFIG_4 = "vehicle.persist.project.ext.configs4";
         static final String CAR_CONFIG_5 = "vehicle.persist.project.ext.configs5";
+        static final String CAR_CONFIG_6 = "vehicle.persist.project.ext.configs6";
+        static final String PROJECT_PN = "vehicle.persist.project.pn";
         static final String COMBO_CONFIG = "vehicle.persist.combo.config";
 
         private ReserveKeys() {

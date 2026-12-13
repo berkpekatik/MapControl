@@ -403,8 +403,10 @@ internal class SeatTile(
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 if (!stacked) addView(label, if (titled) LinearLayout.LayoutParams(0, WRAP, 1f) else LinearLayout.LayoutParams(activity.dp(LABEL_W_DP), WRAP))
+                // 2 kademeli koltukta ([SeatComfortConfig]) 3. kademe düğmesi yerine boşluk: satırlar hizalı kalır.
+                val levels = (if (mode == SeatMode.HEAT) heatModel else ventModel).maxLevel
                 for (l in 1..SeatChoice.MAX) {
-                    addView(button(SeatTarget(mode, l), l.toString()),
+                    addView(if (l <= levels) button(SeatTarget(mode, l), l.toString()) else View(activity),
                         (if (titled) LinearLayout.LayoutParams(activity.dp(CELL_W_DP), MATCH) else LinearLayout.LayoutParams(0, MATCH, 1f)).apply {
                             if (l > 1 || !stacked) marginStart = activity.dp(BTN_GAP_DP)
                         })

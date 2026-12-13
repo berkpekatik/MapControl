@@ -152,7 +152,18 @@ internal object WidgetWritePolicy {
         // Koltuğu fiziksel olarak hareket ettirir: yalnız park halinde (hız 0, vites P; OEM P ya da N ister).
         Entry("SeatMemory", CS, SeatMemoryLogic.ID_SELECT, SeatMemoryLogic.SLOTS.toSet(),
             listOf(sig("cs52_seat_memory", CS, SeatMemoryLogic.ID_SELECT)), verified = SEAT_MEMORY_WRITE_VERIFIED, parkOnly = true),
+        // Koltuk uyandırması: OEM klima uygulaması (SVHvac ChairModel) her koltuk yazmasından önce HVAC 9 ← 1 gönderir. Yalnız
+        // değer 1 ve yalnız koltuk yazmasından hemen önce, yalnız gereken araçlarda ([SeatComfortConfig.needsHvacWake]; Tiggo 7'de
+        // gönderilmez). Omoda 5 Pro için eklendi, araç testi bekliyor.
+        Entry("SeatHvacWake", HV, HvacID.ID_AC_DISPLAY_ACTIVE, setOf(SEAT_HVAC_WAKE_VALUE), listOf(PANEL_ACTIVE),
+            verified = SEAT_HVAC_WAKE_ON),
     )
+
+    /** HVAC 9'a koltuk yazmasından önce yazılan tek değer (OEM ChairModel). */
+    const val SEAT_HVAC_WAKE_VALUE = 1
+
+    /** Koltuk uyandırması açık mı (kapatılırsa koltuk yazmaları uyandırmasız gider). */
+    const val SEAT_HVAC_WAKE_ON = true
 
     private fun seat(widget: String, id: Int) =
         Entry(widget, CS, id, SEAT_VALUES, listOf(sig("cs${id}_${widget.lowercase()}", CS, id)), verified = true)

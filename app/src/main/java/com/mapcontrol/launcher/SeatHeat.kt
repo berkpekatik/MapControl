@@ -9,6 +9,7 @@ import com.desaysv.ivi.extra.project.carinfo.proxy.CarInfoProxy
 import com.desaysv.ivi.vdb.event.id.carinfo.VDEventCarInfo
 import com.mapcontrol.R
 import com.mapcontrol.vehicle.ClimateAutomationStore
+import com.mapcontrol.vehicle.SeatComfortConfig
 import java.util.concurrent.Executor
 
 /** Koltuk ısıtma durumu: seviyeler 0 (kapalı) .. 3; okunamıyorsa null. */
@@ -61,8 +62,13 @@ internal class SeatHeatModel(
 
     /** Dokunuş: sıradaki seviyeyi yollar. [LauncherEdition.READ_ONLY] iken yalnızca bilgi mesajı gösterir. */
     fun cycle(driver: Boolean) {
-        set(driver, nextLevel(if (driver) state.driver else state.passenger))
+        set(driver, nextLevel(if (driver) state.driver else state.passenger, maxLevel))
     }
+
+    /** Aracın koltuk kademe sayısı (2 ya da 3; [SeatComfortConfig]); yapılandırma okuma turunda (arka planda) güncellenir. */
+    @Volatile
+    var maxLevel: Int = ClimateAutomationStore.LEVEL_MAX
+        private set
 
     /** Bu model şu an araca yazabilir mi (salt okuma kapalı; soğutmada yazma doğrulanmış). */
     val writable: Boolean
@@ -90,7 +96,8 @@ internal class SeatHeatModel(
             Toast.makeText(context, R.string.launcher_seat_vent_later, Toast.LENGTH_SHORT).show()
             return false
         }
-        val lv = level.coerceIn(0, ClimateAutomationStore.LEVEL_MAX)
+        // 2 kademeli koltukta 3. kademe (yazma değeri 4) geçersizdir: aracın üst sınırına indirilir.
+        val lv = SeatComfortConfig.clampLevel(level, maxLevel)
         if (LauncherDemo.enabled) {
             // Demo: araç yok; seviye demo durumuna yazılır ki okuma onu geri getirsin.
             LauncherDemo.setSeatLevel(vent, driver, lv)
@@ -102,6 +109,7 @@ internal class SeatHeatModel(
             }
             io.runSafely {
                 try {
+                    if (SeatComfortConfig.needsHvacWake()) LauncherEdition.sendSeatHvacWake(proxy)
                     if (vent) LauncherEdition.sendSeatVentLevel(proxy, driver, lv)
                     else LauncherEdition.sendItemValue(proxy, SETTING, id, encode(lv))
                 } catch (e: RuntimeException) {
@@ -118,6 +126,7 @@ internal class SeatHeatModel(
 
     private fun refreshNow() {
         io.runSafely {
+            if (!LauncherDemo.enabled) maxLevel = SeatComfortConfig.maxLevel()
             val read = read()
             main.post {
                 // Okunan durum değişmediyse yeniden çizme (3 sn'lik yoklamada boşuna bind yok).
@@ -167,9 +176,9 @@ internal class SeatHeatModel(
         fun levelLabel(level: Int): Int = LEVEL_LABELS[level.coerceIn(0, LEVEL_LABELS.lastIndex)]
 
         /** Aracın kendi düğmesi gibi: Kapalı → 3 → 2 → 1 → Kapalı (kapalıdan açınca en yüksek seviyeden başlar). */
-        fun nextLevel(current: Int?): Int {
-            val level = current ?: 0
-            return if (level <= 0) ClimateAutomationStore.LEVEL_MAX else level - 1
+        fun nextLevel(current: Int?, max: Int = ClimateAutomationStore.LEVEL_MAX): Int {
+            val level = (current ?: 0).coerceAtMost(max)
+            return if (level <= 0) max else level - 1
         }
 
         /**

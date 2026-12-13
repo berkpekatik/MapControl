@@ -641,19 +641,32 @@ public final class ClimateAutomationEngine {
         return false;
     }
 
+    /**
+     * Koltuk geri bildirimi. OEM klima uygulamasında okunan değer doğrudan kademedir (0 = kapalı, 1..3); yazma değeri ise
+     * kademe + 1'dir. Eski araç ölçümleri yazma değerini (2..4) de gösterebildiği için o da kabul edilir. Okunan 1, hedef
+     * kademe 1 ise etkin sayılır (önceden "kapalı" sanılıyordu); hedef daha yüksekse kapalı / manuel düşürme sayılır.
+     */
     static Boolean evaluateSeatFeedback(int rawValue, int uiLevel, boolean alreadyAppliedThisDrive) {
-        if (rawValue == 0 || rawValue == 1) {
+        int level = Math.max(ClimateAutomationStore.LEVEL_MIN,
+                Math.min(ClimateAutomationStore.LEVEL_MAX, uiLevel));
+        if (rawValue == 0) {
             return Boolean.FALSE;
         }
-        int wire = Math.max(ClimateAutomationStore.LEVEL_MIN,
-                Math.min(ClimateAutomationStore.LEVEL_MAX, uiLevel)) + 1;
-        if (rawValue == wire || (uiLevel >= 2 && rawValue == uiLevel)) {
+        if (rawValue == level || rawValue == level + 1) {
             return Boolean.TRUE;
+        }
+        if (rawValue == 1) {
+            return Boolean.FALSE;
         }
         if (alreadyAppliedThisDrive && rawValue >= 2) {
             return Boolean.TRUE;
         }
         return null;
+    }
+
+    /** Koltuk bildirimi kapalı mı: 0 her zaman; 1 yalnızca hedef kademe 1 değilse (okunan değer doğrudan kademedir). */
+    static boolean isSeatOffNotification(int raw, int uiLevel) {
+        return raw == 0 || (raw == 1 && uiLevel > 1);
     }
 
     /**
@@ -681,9 +694,10 @@ public final class ClimateAutomationEngine {
         boolean isOffNotification;
         boolean isOnNotification;
         if (ClimateAutomationStore.usesHeatLevel(ruleId)) {
-            // Koltuk ısıtma / soğutma: 0 veya 1 = kapalı
-            isOffNotification = (raw == 0 || raw == 1);
-            isOnNotification = (raw > 1);
+            // Koltuk ısıtma / soğutma: okunan değer doğrudan kademedir (0 = kapalı)
+            int seatLevel = effectiveSeatLevel(ClimateAutomationStore.getRule(prefs, ruleId).level);
+            isOffNotification = isSeatOffNotification(raw, seatLevel);
+            isOnNotification = !isOffNotification && raw > 0;
         } else if (ClimateAutomationStore.STEER_HEAT.equals(ruleId)
                 || ClimateAutomationStore.WINDSHIELD.equals(ruleId)
                 || ClimateAutomationStore.REAR_DEFROST.equals(ruleId)) {
@@ -1104,7 +1118,7 @@ public final class ClimateAutomationEngine {
             if (values == null || values.length == 0) {
                 return null;
             }
-            return evaluateSeatFeedback(values[0], uiLevel, appliedThisDrive.contains(ruleId));
+            return evaluateSeatFeedback(values[0], effectiveSeatLevel(uiLevel), appliedThisDrive.contains(ruleId));
         } catch (Throwable t) {
             if (feedbackReadErrorsReported.add(ruleId)) {
                 log("Konfor otomasyonu geri bildirimi okunamadı (" + ruleId + "): "
@@ -1178,16 +1192,16 @@ public final class ClimateAutomationEngine {
             CarInfoProxy proxy = CarInfoProxy.getInstance();
             switch (id) {
                 case ClimateAutomationStore.DRIVER_HEAT:
-                    proxy.sendItemValue(MODULE_SETTING, CarSettingID.ID_CAR_DRIVER_SEAT_HEAT, wireSeatLevel(rule.level));
+                    sendSeatCommand(proxy, CarSettingID.ID_CAR_DRIVER_SEAT_HEAT, wireSeatLevel(rule.level));
                     break;
                 case ClimateAutomationStore.PASSENGER_HEAT:
-                    proxy.sendItemValue(MODULE_SETTING, CarSettingID.ID_CAR_COPILOT_SEAT_HEAT, wireSeatLevel(rule.level));
+                    sendSeatCommand(proxy, CarSettingID.ID_CAR_COPILOT_SEAT_HEAT, wireSeatLevel(rule.level));
                     break;
                 case ClimateAutomationStore.DRIVER_VENT:
-                    proxy.sendItemValue(MODULE_SETTING, CarSettingID.ID_CAR_DRIVER_SEAT_VENTILATION, wireSeatLevel(rule.level));
+                    sendSeatCommand(proxy, CarSettingID.ID_CAR_DRIVER_SEAT_VENTILATION, wireSeatLevel(rule.level));
                     break;
                 case ClimateAutomationStore.PASSENGER_VENT:
-                    proxy.sendItemValue(MODULE_SETTING, CarSettingID.ID_CAR_COPILOT_SEAT_VENTILATION, wireSeatLevel(rule.level));
+                    sendSeatCommand(proxy, CarSettingID.ID_CAR_COPILOT_SEAT_VENTILATION, wireSeatLevel(rule.level));
                     break;
                 case ClimateAutomationStore.STEER_HEAT: {
                     int[] current = proxy.getItemValues(MODULE_SETTING, CarSettingID.ID_CAR_STEER_WHEEL_HEAT);
@@ -1289,16 +1303,16 @@ public final class ClimateAutomationEngine {
             lastSentElapsedMs.put(id, SystemClock.elapsedRealtime());
             switch (id) {
                 case ClimateAutomationStore.DRIVER_HEAT:
-                    proxy.sendItemValue(MODULE_SETTING, CarSettingID.ID_CAR_DRIVER_SEAT_HEAT, 1);
+                    sendSeatCommand(proxy, CarSettingID.ID_CAR_DRIVER_SEAT_HEAT, 1);
                     break;
                 case ClimateAutomationStore.PASSENGER_HEAT:
-                    proxy.sendItemValue(MODULE_SETTING, CarSettingID.ID_CAR_COPILOT_SEAT_HEAT, 1);
+                    sendSeatCommand(proxy, CarSettingID.ID_CAR_COPILOT_SEAT_HEAT, 1);
                     break;
                 case ClimateAutomationStore.DRIVER_VENT:
-                    proxy.sendItemValue(MODULE_SETTING, CarSettingID.ID_CAR_DRIVER_SEAT_VENTILATION, 1);
+                    sendSeatCommand(proxy, CarSettingID.ID_CAR_DRIVER_SEAT_VENTILATION, 1);
                     break;
                 case ClimateAutomationStore.PASSENGER_VENT:
-                    proxy.sendItemValue(MODULE_SETTING, CarSettingID.ID_CAR_COPILOT_SEAT_VENTILATION, 1);
+                    sendSeatCommand(proxy, CarSettingID.ID_CAR_COPILOT_SEAT_VENTILATION, 1);
                     break;
                 case ClimateAutomationStore.STEER_HEAT: {
                     int[] current = proxy.getItemValues(MODULE_SETTING, CarSettingID.ID_CAR_STEER_WHEEL_HEAT);
@@ -1357,8 +1371,24 @@ public final class ClimateAutomationEngine {
     }
 
     private int wireSeatLevel(int uiLevel) {
+        return effectiveSeatLevel(uiLevel) + 1;
+    }
+
+    /** Kuralın kademesi, aracın kademe sayısına indirilmiş hali (2 kademeli koltukta 3 → 2; bkz. {@link SeatComfortConfig}). */
+    private static int effectiveSeatLevel(int uiLevel) {
         return Math.max(ClimateAutomationStore.LEVEL_MIN,
-                Math.min(ClimateAutomationStore.LEVEL_MAX, uiLevel)) + 1;
+                Math.min(SeatComfortConfig.maxLevel(), uiLevel));
+    }
+
+    /**
+     * Koltuk yazması. OEM klima uygulaması gibi önce (gerekiyorsa) {@code ID_AC_DISPLAY_ACTIVE = 1} gönderir; bu olmadan
+     * bazı araçlarda (ör. Omoda 5 Pro) konfor ünitesi koltuk komutunu yok sayabilir.
+     */
+    private static void sendSeatCommand(CarInfoProxy proxy, int itemId, int value) {
+        if (SeatComfortConfig.needsHvacWake()) {
+            proxy.sendItemValue(MODULE_HVAC, HvacID.ID_AC_DISPLAY_ACTIVE, 1);
+        }
+        proxy.sendItemValue(MODULE_SETTING, itemId, value);
     }
 
     private boolean isRuleTimedOut(String id, ClimateAutomationStore.Rule rule, long nowMs) {

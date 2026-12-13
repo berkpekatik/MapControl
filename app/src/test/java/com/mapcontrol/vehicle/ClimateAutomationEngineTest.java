@@ -144,6 +144,39 @@ public class ClimateAutomationEngineTest {
     }
 
     @Test
+    public void seatFeedbackReadsLevelDirectlyLikeOemHvac() {
+        // OEM SVHvac: okunan değer doğrudan kademedir (0 kapalı, 1..3). Kademe 1 açıkken okunan 1 etkin sayılır.
+        assertEquals(Boolean.TRUE, ClimateAutomationEngine.evaluateSeatFeedback(1, 1, false));
+        assertEquals(Boolean.TRUE, ClimateAutomationEngine.evaluateSeatFeedback(2, 2, false));
+        assertEquals(Boolean.FALSE, ClimateAutomationEngine.evaluateSeatFeedback(0, 1, true));
+        // Hedef 2 iken okunan 1: sürücü kademeyi düşürdü ya da kapattı.
+        assertEquals(Boolean.FALSE, ClimateAutomationEngine.evaluateSeatFeedback(1, 2, true));
+
+        assertTrue(ClimateAutomationEngine.isSeatOffNotification(0, 1));
+        assertFalse(ClimateAutomationEngine.isSeatOffNotification(1, 1));
+        assertTrue(ClimateAutomationEngine.isSeatOffNotification(1, 3));
+        assertFalse(ClimateAutomationEngine.isSeatOffNotification(2, 3));
+    }
+
+    @Test
+    public void seatComfortConfigFollowsOemChairModel() {
+        // T19FL uluslararası (model 12, bölge != 0): 2 kademe; diğerleri 3.
+        assertEquals(2, SeatComfortConfig.maxLevelFor(12, 1));
+        assertEquals(3, SeatComfortConfig.maxLevelFor(12, 0));
+        assertEquals(3, SeatComfortConfig.maxLevelFor(7, 1));
+        assertEquals(2, SeatComfortConfig.clampLevel(3, 2));
+        assertEquals(0, SeatComfortConfig.clampLevel(0, 2));
+
+        // HVAC 9 uyandırması: OEM istisnaları ve Tiggo 7 (T19C) hariç gönderilir.
+        assertTrue(SeatComfortConfig.needsHvacWakeFor("", 12, 0, 1));
+        assertFalse(SeatComfortConfig.needsHvacWakeFor("703002433AA", 12, 0, 1));
+        assertFalse(SeatComfortConfig.needsHvacWakeFor("703002435AA", 12, 0, 1));
+        assertFalse(SeatComfortConfig.needsHvacWakeFor("", 5, 3, 1));
+        assertTrue(SeatComfortConfig.needsHvacWakeFor("", 5, 0, 1));
+        assertFalse(SeatComfortConfig.needsHvacWakeFor("", 7, 0, 1));
+    }
+
+    @Test
     public void carPowerMode4RearmsOncePerDrive() {
         // Non-running ID_CAR_POWER_MODE values (0, 1, 2, -1) must not trigger engine start
         assertFalse(ClimateAutomationEngine.isCarPowerModeRunning(-1));
