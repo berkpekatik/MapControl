@@ -1026,6 +1026,17 @@ public class MainActivity extends AppCompatActivity {
             public String getCarToken() {
                 return prefs.getString("carToken", null);
             }
+
+            @Override
+            public void openAppsTab() {
+                // Yan menüdeki Uygulamalar ile aynı kapı: uyarı kabul edilmediyse önce o sorulur.
+                if (getSharedPreferences("MapControlPrefs", MODE_PRIVATE)
+                        .getBoolean("appManagementDisclaimerAccepted", false)) {
+                    crossfadeContent(() -> switchTab(5));
+                } else {
+                    showAppManagementDisclaimer();
+                }
+            }
         });
         settingsScrollView = settingsTabBuilder.getScrollView();
         settingsTabContent = settingsTabBuilder.getSettingsTabContent();

@@ -34,13 +34,15 @@ import com.mapcontrol.util.GithubContributors;
 import com.mapcontrol.util.PermissionProbeDialog;
 
 /**
- * "Hakkında" sekmesi (Ayarlar'ın hemen altında): sürüm + son güncelleme, teknik ayrıntılar (izinler, sunucu
- * duyurusu/değişiklik günlüğü) ve GitHub katkıcıları. Eskiden Ayarlar'daki "Teknik ayrıntıları göster" altındaydı.
+ * "Hakkında" sekmesi: üstte uygulama kartı (sürüm, son güncelleme, güncellik durumu), altında yenilikler
+ * (yalnız ilgili sürüm; tüm notlar ayrı pencerede), GitHub katkıcıları ve izin kontrolü. Genişte iki sütun.
  */
 public class AboutTabBuilder {
     public interface Callback {
         void log(String message);
         String getCarToken();
+        /** Uygulamalar sekmesine geç (güncelleme orada). */
+        void openAppsTab();
     }
 
     private static final String CACHE_PREFS = "about_cache";
@@ -69,24 +71,45 @@ public class AboutTabBuilder {
         scrollView.setBackgroundColor(Color.TRANSPARENT);
         scrollView.setFillViewport(true);
 
-        LinearLayout outer = new LinearLayout(context);
-        outer.setOrientation(LinearLayout.VERTICAL);
+        float d = context.getResources().getDisplayMetrics().density;
         int margin = UiStyles.dimenPx(context, R.dimen.oem_card_margin);
-        outer.setPadding(margin, margin, margin, margin);
+        int gap = UiStyles.dimenPx(context, R.dimen.spacing_medium);
 
         content = new LinearLayout(context);
         content.setOrientation(LinearLayout.VERTICAL);
-        int inner = UiStyles.dimenPx(context, R.dimen.oem_card_inner_padding);
-        content.setPadding(inner, inner, inner, inner);
-        outer.addView(content, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-        scrollView.addView(outer, new ScrollView.LayoutParams(
+        content.setPadding(margin, margin, margin, margin);
+        scrollView.addView(content, new ScrollView.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
-        createAppInfoSection(createCard());
-        contributorsCard = createCard();
+        buildHeroCard(addCard(content));
+
+        // Geniş ekranda iki sütun (solda notlar, sağda katkıcılar + izinler), dikeyde alt alta.
+        LinearLayout left;
+        LinearLayout right;
+        if (isWideLayout()) {
+            LinearLayout columns = new LinearLayout(context);
+            columns.setOrientation(LinearLayout.HORIZONTAL);
+            left = new LinearLayout(context);
+            left.setOrientation(LinearLayout.VERTICAL);
+            right = new LinearLayout(context);
+            right.setOrientation(LinearLayout.VERTICAL);
+            columns.addView(left, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 3f));
+            LinearLayout.LayoutParams rightLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 2f);
+            rightLp.setMarginStart(gap);
+            columns.addView(right, rightLp);
+            content.addView(columns, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        } else {
+            left = content;
+            right = content;
+        }
+
+        buildNotesCard(addCard(left));
+        contributorsCard = addCard(right);
         createContributorsSection(contributorsCard);
-        createPermissionsSection(createCard());
+        buildPermissionsCard(addCard(right));
+
+        fetchAnnouncement();
         return scrollView;
     }
 
@@ -99,7 +122,15 @@ public class AboutTabBuilder {
         refreshContributorsIfStale();
     }
 
-    private LinearLayout createCard() {
+    /** İçerik ~900dp'den genişse iki sütun. Yatayda sol şerit ekranın ~%30'u, dikeyde menü altta. */
+    private boolean isWideLayout() {
+        android.util.DisplayMetrics dm = context.getResources().getDisplayMetrics();
+        boolean landscape = dm.widthPixels > dm.heightPixels;
+        float contentDp = dm.widthPixels * (landscape ? 0.7f : 0.94f) / dm.density;
+        return contentDp >= 900f;
+    }
+
+    private LinearLayout addCard(LinearLayout parent) {
         LinearLayout card = new LinearLayout(context);
         card.setOrientation(LinearLayout.VERTICAL);
         int padding = UiStyles.dimenPx(context, R.dimen.oem_card_inner_padding);
@@ -108,8 +139,24 @@ public class AboutTabBuilder {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         lp.bottomMargin = UiStyles.dimenPx(context, R.dimen.spacing_medium);
-        content.addView(card, lp);
+        parent.addView(card, lp);
         return card;
+    }
+
+    private TextView text(CharSequence value, int sizeRes, int colorRes, boolean bold) {
+        TextView t = new TextView(context);
+        t.setText(value);
+        UiStyles.setTextSize(t, sizeRes);
+        t.setTextColor(UiStyles.color(context, colorRes));
+        UiStyles.setFontStyle(t, bold ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
+        return t;
+    }
+
+    private static LinearLayout.LayoutParams wrapLp(int topMarginPx) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = topMarginPx;
+        return lp;
     }
 
     private String formatLastUpdate(long lastUpdateTimeMs) {
@@ -118,245 +165,280 @@ public class AboutTabBuilder {
         return context.getString(R.string.about_last_update, fmt.format(new Date(lastUpdateTimeMs)));
     }
 
-    private void createPermissionsSection(LinearLayout parentContainer) {
-        TextView sectionTitle = new TextView(context);
-        sectionTitle.setText(R.string.settings_permissions_title);
-        UiStyles.setTextSize(sectionTitle, R.dimen.text_size_medium);
-        sectionTitle.setTextColor(UiStyles.color(context, R.color.textPrimary));
-        UiStyles.setFontStyle(sectionTitle, android.graphics.Typeface.BOLD);
-        sectionTitle.setPadding(0, 0, 0, 8);
-        parentContainer.addView(sectionTitle, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT));
+    // --- Üst kart: ikon, ad, sürüm, güncellik durumu --------------------------------------------
 
-        TextView sectionDesc = new TextView(context);
-        sectionDesc.setText(R.string.settings_permissions_desc);
-        UiStyles.setTextSize(sectionDesc, R.dimen.text_size_small);
-        sectionDesc.setTextColor(UiStyles.color(context, R.color.textHint));
-        sectionDesc.setPadding(0, 0, 0, 8);
-        parentContainer.addView(sectionDesc, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT));
+    private TextView statusChip;
+    private Button updateButton;
+    private TextView notesVersion;
+    private TextView notesBody;
+    private Button allNotesButton;
+    private CharSequence allNotes;
+    private String currentVersionName = "";
 
-        final Button toggle = new Button(context);
-        toggle.setText(R.string.settings_permissions_show);
-        UiStyles.styleOemButton(toggle, UiStyles.color(context, R.color.accentHighlight));
-        LinearLayout.LayoutParams toggleLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT);
-        toggleLp.setMargins(16, 0, 16, 8);
-        toggle.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                PermissionProbeDialog.show(context);
-            }
-        });
-        parentContainer.addView(toggle, toggleLp);
-    }
-
-
-    private void createAppInfoSection(LinearLayout parentContainer) {
-        TextView appInfoTitle = new TextView(context);
-        appInfoTitle.setText(R.string.about_app_section_title);
-        UiStyles.setTextSize(appInfoTitle, R.dimen.text_size_medium);
-        appInfoTitle.setTextColor(UiStyles.color(context, R.color.textPrimary));
-        UiStyles.setFontStyle(appInfoTitle, android.graphics.Typeface.BOLD);
-        appInfoTitle.setPadding(16, 24, 16, 8);
-        parentContainer.addView(appInfoTitle, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT));
-
-        TextView versionTitle = new TextView(context);
-        versionTitle.setText(R.string.settings_version_title);
-        UiStyles.setTextSize(versionTitle, R.dimen.text_size_normal);
-        versionTitle.setTextColor(UiStyles.color(context, R.color.textPrimary));
-        UiStyles.setFontStyle(versionTitle, android.graphics.Typeface.BOLD);
-        versionTitle.setPadding(16, 16, 16, 8);
-        parentContainer.addView(versionTitle, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT));
-
-        TextView versionText = new TextView(context);
-        TextView lastUpdateText = new TextView(context);
+    private void buildHeroCard(LinearLayout card) {
+        float d = context.getResources().getDisplayMetrics().density;
+        PackageManager pm = context.getPackageManager();
+        String label = context.getString(R.string.app_name);
+        long lastUpdate = 0L;
+        long versionCode = 0L;
+        android.graphics.drawable.Drawable icon = null;
         try {
-            PackageInfo info = context.getPackageManager().getPackageInfo(context.getPackageName(), 0);
-            versionText.setText(context.getString(R.string.about_version_current,
-                    info.versionName, PackageInfoCompat.getLongVersionCode(info)));
-            lastUpdateText.setText(formatLastUpdate(info.lastUpdateTime));
-        } catch (PackageManager.NameNotFoundException e) {
-            versionText.setText(R.string.settings_version_current_unknown);
-            lastUpdateText.setText(R.string.about_last_update_unknown);
+            PackageInfo info = pm.getPackageInfo(context.getPackageName(), 0);
+            currentVersionName = info.versionName != null ? info.versionName : "";
+            versionCode = PackageInfoCompat.getLongVersionCode(info);
+            lastUpdate = info.lastUpdateTime;
+            icon = pm.getApplicationIcon(context.getPackageName());
+            CharSequence l = pm.getApplicationLabel(info.applicationInfo);
+            if (l != null) label = l.toString();
+        } catch (Exception ignored) {
         }
-        UiStyles.setTextSize(versionText, R.dimen.text_size_small);
-        versionText.setTextColor(UiStyles.color(context, R.color.textHint));
-        versionText.setPadding(16, 0, 16, 8);
-        parentContainer.addView(versionText, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT));
 
-        UiStyles.setTextSize(lastUpdateText, R.dimen.text_size_small);
-        lastUpdateText.setTextColor(UiStyles.color(context, R.color.textHint));
-        lastUpdateText.setPadding(16, 0, 16, 16);
-        parentContainer.addView(lastUpdateText, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT));
+        LinearLayout row = new LinearLayout(context);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(android.view.Gravity.CENTER_VERTICAL);
 
-        TextView latestVersionText = new TextView(context);
-        latestVersionText.setId(View.generateViewId());
-        latestVersionText.setText(R.string.settings_version_latest_loading);
-        UiStyles.setTextSize(latestVersionText, R.dimen.text_size_small);
-        latestVersionText.setTextColor(UiStyles.color(context, R.color.textHint));
-        latestVersionText.setPadding(16, 0, 16, 16);
-        parentContainer.addView(latestVersionText, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT));
+        android.widget.ImageView iconView = new android.widget.ImageView(context);
+        if (icon != null) iconView.setImageDrawable(icon);
+        int iconPx = Math.round(72 * d);
+        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(iconPx, iconPx);
+        iconLp.setMarginEnd(Math.round(20 * d));
+        row.addView(iconView, iconLp);
 
-        TextView freeInstallTitle = new TextView(context);
-        freeInstallTitle.setText(R.string.settings_install_title);
-        UiStyles.setTextSize(freeInstallTitle, R.dimen.text_size_normal);
-        freeInstallTitle.setTextColor(UiStyles.color(context, R.color.textPrimary));
-        UiStyles.setFontStyle(freeInstallTitle, android.graphics.Typeface.BOLD);
-        freeInstallTitle.setPadding(16, 16, 16, 8);
-        parentContainer.addView(freeInstallTitle, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT));
+        LinearLayout info = new LinearLayout(context);
+        info.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout nameRow = new LinearLayout(context);
+        nameRow.setOrientation(LinearLayout.HORIZONTAL);
+        nameRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        nameRow.addView(text(label, R.dimen.text_size_large, R.color.textPrimary, true));
+        TextView version = text(currentVersionName.isEmpty()
+                        ? context.getString(R.string.settings_version_current_unknown)
+                        : context.getString(R.string.about_version_short, currentVersionName, versionCode),
+                R.dimen.text_size_normal, R.color.textSecondaryCool, false);
+        LinearLayout.LayoutParams versionLp = wrapLp(0);
+        versionLp.setMarginStart(Math.round(12 * d));
+        nameRow.addView(version, versionLp);
+        info.addView(nameRow);
 
-        TextView freeInstallText = new TextView(context);
-        freeInstallText.setText(R.string.settings_install_body);
-        UiStyles.setTextSize(freeInstallText, R.dimen.text_size_small);
-        freeInstallText.setTextColor(UiStyles.color(context, R.color.textHint));
-        freeInstallText.setPadding(16, 0, 16, 16);
-        parentContainer.addView(freeInstallText, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT));
+        info.addView(text(lastUpdate > 0 ? formatLastUpdate(lastUpdate)
+                        : context.getString(R.string.about_last_update_unknown),
+                R.dimen.text_size_small, R.color.textHint, false), wrapLp(Math.round(6 * d)));
+        info.addView(text(context.getString(R.string.settings_install_body),
+                R.dimen.text_size_small, R.color.textHint, false), wrapLp(Math.round(2 * d)));
+        row.addView(info, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
-        TextView changelogTitle = new TextView(context);
-        changelogTitle.setText(R.string.settings_changelog_title);
-        UiStyles.setTextSize(changelogTitle, R.dimen.text_size_normal);
-        changelogTitle.setTextColor(UiStyles.color(context, R.color.textPrimary));
-        UiStyles.setFontStyle(changelogTitle, android.graphics.Typeface.BOLD);
-        changelogTitle.setPadding(16, 16, 16, 8);
-        parentContainer.addView(changelogTitle, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT));
+        LinearLayout status = new LinearLayout(context);
+        status.setOrientation(LinearLayout.VERTICAL);
+        status.setGravity(android.view.Gravity.END | android.view.Gravity.CENTER_VERTICAL);
+        statusChip = text("", R.dimen.text_size_normal, R.color.textMuted, true);
+        int chipH = Math.round(14 * d);
+        int chipV = Math.round(6 * d);
+        statusChip.setPadding(chipH, chipV, chipH, chipV);
+        status.addView(statusChip);
+        updateButton = new Button(context);
+        updateButton.setText(R.string.about_update_button);
+        UiStyles.styleOemButton(updateButton, UiStyles.color(context, R.color.buttonCta));
+        updateButton.setVisibility(View.GONE);
+        updateButton.setOnClickListener(v -> callback.openAppsTab());
+        LinearLayout.LayoutParams updateLp = wrapLp(Math.round(10 * d));
+        updateLp.gravity = android.view.Gravity.END;
+        status.addView(updateButton, updateLp);
+        LinearLayout.LayoutParams statusLp = wrapLp(0);
+        statusLp.setMarginStart(Math.round(16 * d));
+        row.addView(status, statusLp);
 
-        TextView changelogText = new TextView(context);
-        changelogText.setId(View.generateViewId());
-        changelogText.setText(R.string.common_loading);
-        UiStyles.setTextSize(changelogText, R.dimen.text_size_small);
-        changelogText.setTextColor(UiStyles.color(context, R.color.textHint));
-        changelogText.setPadding(16, 0, 16, 16);
-        changelogText.setLineSpacing(4, 1.0f);
-        parentContainer.addView(changelogText, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT));
-
-        fetchAnnouncement(latestVersionText, changelogText);
+        card.addView(row);
+        setStatus(R.string.about_status_checking, R.color.textMuted, false);
     }
 
-    private void fetchAnnouncement(TextView latestVersionView, TextView changelogView) {
+    private void setStatus(CharSequence label, int colorRes, boolean showUpdate) {
+        if (statusChip == null) return;
+        int color = UiStyles.color(context, colorRes);
+        statusChip.setText(label);
+        statusChip.setTextColor(color);
+        UiStyles.applySolidRoundedBackgroundDp(statusChip,
+                androidx.core.graphics.ColorUtils.setAlphaComponent(color, 0x26), 999f);
+        updateButton.setVisibility(showUpdate ? View.VISIBLE : View.GONE);
+    }
+
+    private void setStatus(int labelRes, int colorRes, boolean showUpdate) {
+        setStatus(context.getString(labelRes), colorRes, showUpdate);
+    }
+
+    // --- Yenilikler -----------------------------------------------------------------------------
+
+    private void buildNotesCard(LinearLayout card) {
+        float d = context.getResources().getDisplayMetrics().density;
+        card.addView(text(context.getString(R.string.about_whats_new), R.dimen.text_size_medium, R.color.textPrimary, true));
+        notesVersion = text("", R.dimen.text_size_small, R.color.statusInfo, true);
+        notesVersion.setVisibility(View.GONE);
+        card.addView(notesVersion, wrapLp(Math.round(4 * d)));
+        notesBody = text(context.getString(R.string.common_loading), R.dimen.text_size_small, R.color.textPrimary, false);
+        notesBody.setLineSpacing(4 * d, 1.0f);
+        card.addView(notesBody, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        ((LinearLayout.LayoutParams) notesBody.getLayoutParams()).topMargin = Math.round(10 * d);
+
+        allNotesButton = new Button(context);
+        allNotesButton.setAllCaps(false);
+        allNotesButton.setText(R.string.about_all_notes);
+        UiStyles.styleOemButton(allNotesButton, UiStyles.color(context, R.color.buttonSecondaryMuted));
+        allNotesButton.setTextColor(UiStyles.color(context, R.color.textPrimary));
+        allNotesButton.setVisibility(View.GONE);
+        allNotesButton.setOnClickListener(v -> showAllNotes());
+        card.addView(allNotesButton, wrapLp(Math.round(14 * d)));
+    }
+
+    private void showAllNotes() {
+        if (allNotes == null) return;
+        float d = context.getResources().getDisplayMetrics().density;
+        ScrollView sv = new ScrollView(context);
+        TextView tv = text(allNotes, R.dimen.text_size_small, R.color.textPrimary, false);
+        tv.setLineSpacing(4 * d, 1.0f);
+        int pad = Math.round(24 * d);
+        tv.setPadding(pad, Math.round(8 * d), pad, pad);
+        sv.addView(tv);
+        new android.app.AlertDialog.Builder(context)
+                .setTitle(R.string.about_all_notes)
+                .setView(sv)
+                .setPositiveButton(R.string.apps_perm_close, null)
+                .show();
+    }
+
+    /** Duyuru başlığı: başlık varsa o, yoksa sürüm. */
+    private static String noteHeading(String version, String title) {
+        if (!title.isEmpty()) return title;
+        return version;
+    }
+
+    private void fetchAnnouncement() {
+        final String currentVersion = currentVersionName.isEmpty() ? "1.0.0" : currentVersionName;
         new Thread(() -> {
             try {
-                String currentVersion = "1.0.0";
-                try {
-                    currentVersion = context.getPackageManager().getPackageInfo(context.getPackageName(), 0).versionName;
-                } catch (PackageManager.NameNotFoundException ignored) {
-                }
-
                 String token = callback.getCarToken();
                 URL url = new URL("https://api.vnoisy.dev/api/announcement/get");
                 HttpURLConnection connection = (HttpURLConnection) url.openConnection();
                 connection.setRequestMethod("GET");
                 connection.setConnectTimeout(5000);
                 connection.setReadTimeout(5000);
-
                 if (token != null && !token.isEmpty()) {
                     connection.setRequestProperty("Authorization", "Bearer " + token);
                 }
 
                 int responseCode = connection.getResponseCode();
-                if (responseCode == HttpURLConnection.HTTP_OK) {
-                    java.io.BufferedReader reader = new java.io.BufferedReader(
-                            new java.io.InputStreamReader(connection.getInputStream()));
-                    StringBuilder response = new StringBuilder();
+                if (responseCode != HttpURLConnection.HTTP_OK) {
+                    handler.post(() -> onAnnouncementFailed(
+                            context.getString(R.string.settings_changelog_load_failed, responseCode)));
+                    connection.disconnect();
+                    return;
+                }
+                StringBuilder response = new StringBuilder();
+                try (BufferedReader reader = new BufferedReader(new InputStreamReader(
+                        connection.getInputStream(), StandardCharsets.UTF_8))) {
                     String line;
-                    while ((line = reader.readLine()) != null) {
-                        response.append(line);
-                    }
-                    reader.close();
-
-                    String responseStr = response.toString().trim();
-                    if (responseStr.startsWith("[")) {
-                        JSONArray announcements = new JSONArray(responseStr);
-                        StringBuilder changelogBuilder = new StringBuilder();
-                        String latestVersionFromApi = currentVersion;
-
-                        for (int i = 0; i < announcements.length(); i++) {
-                            JSONObject announcement = announcements.getJSONObject(i);
-                            String version = announcement.optString("version", "");
-                            String title = announcement.optString("title", "");
-                            String message = announcement.optString("message", "");
-
-                            if (!version.isEmpty() && compareVersions(version, latestVersionFromApi) > 0) {
-                                latestVersionFromApi = version;
-                            }
-
-                            if (!title.isEmpty() || !message.isEmpty()) {
-                                if (changelogBuilder.length() > 0) {
-                                    changelogBuilder.append("\n\n");
-                                }
-                                if (!version.isEmpty()) {
-                                    changelogBuilder.append(context.getString(R.string.settings_changelog_version_prefix)).append(version);
-                                    if (!title.isEmpty()) {
-                                        changelogBuilder.append(" - ");
-                                    } else {
-                                        changelogBuilder.append("\n");
-                                    }
-                                }
-                                if (!title.isEmpty()) {
-                                    changelogBuilder.append(title).append("\n");
-                                }
-                                if (!message.isEmpty()) {
-                                    changelogBuilder.append(message);
-                                }
-                            }
-                        }
-
-                        final String finalLatestVersion = latestVersionFromApi;
-                        final String finalChangelog = changelogBuilder.length() > 0
-                                ? changelogBuilder.toString() : context.getString(R.string.settings_changelog_not_found);
-
-                        handler.post(() -> {
-                            latestVersionView.setText(context.getString(R.string.settings_version_latest, finalLatestVersion));
-                            changelogView.setText(finalChangelog);
-                        });
-                    } else {
-                        JSONObject json = new JSONObject(responseStr);
-                        String latestVersion = json.optString("version", currentVersion);
-                        String changelog = json.optString("changelog", json.optString("message",
-                                context.getString(R.string.settings_changelog_not_found)));
-
-                        handler.post(() -> {
-                            latestVersionView.setText(context.getString(R.string.settings_version_latest, latestVersion));
-                            CharSequence parsed = parseMarkdown(changelog);
-                            changelogView.setText(parsed != null ? parsed : changelog);
-                        });
-                    }
-                } else {
-                    handler.post(() -> {
-                        latestVersionView.setText(R.string.settings_version_latest_failed);
-                        changelogView.setText(context.getString(R.string.settings_changelog_load_failed, responseCode));
-                    });
+                    while ((line = reader.readLine()) != null) response.append(line).append('\n');
                 }
                 connection.disconnect();
-            } catch (Exception e) {
+
+                String responseStr = response.toString().trim();
+                String latest = currentVersion;
+                String headVersion = "";
+                CharSequence headBody;
+                CharSequence all = null;
+                if (responseStr.startsWith("[")) {
+                    JSONArray announcements = new JSONArray(responseStr);
+                    android.text.SpannableStringBuilder allBuilder = new android.text.SpannableStringBuilder();
+                    int currentIndex = -1;
+                    int newestIndex = -1;
+                    String newest = "";
+                    for (int i = 0; i < announcements.length(); i++) {
+                        JSONObject a = announcements.getJSONObject(i);
+                        String version = a.optString("version", "");
+                        String title = a.optString("title", "").trim();
+                        String message = a.optString("message", "").trim();
+                        if (!version.isEmpty() && compareVersions(version, latest) > 0) latest = version;
+                        if (title.isEmpty() && message.isEmpty()) continue;
+                        if (version.equals(currentVersion)) currentIndex = i;
+                        if (newestIndex < 0 || compareVersions(version, newest) > 0) {
+                            newest = version;
+                            newestIndex = i;
+                        }
+                        if (allBuilder.length() > 0) allBuilder.append("\n\n");
+                        int startBold = allBuilder.length();
+                        allBuilder.append(noteHeading(version, title));
+                        allBuilder.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD),
+                                startBold, allBuilder.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                        if (!message.isEmpty()) allBuilder.append("\n").append(message);
+                    }
+                    // Yüklü sürümün notu varsa o, yoksa en yeni sürümünki öne çıkar.
+                    int headIndex = currentIndex >= 0 ? currentIndex : newestIndex;
+                    if (headIndex >= 0) {
+                        JSONObject h = announcements.getJSONObject(headIndex);
+                        headVersion = noteHeading(h.optString("version", ""), h.optString("title", "").trim());
+                        headBody = h.optString("message", "").trim();
+                    } else {
+                        headBody = context.getString(R.string.settings_changelog_not_found);
+                    }
+                    if (announcements.length() > 1 && allBuilder.length() > 0) all = allBuilder;
+                } else {
+                    JSONObject json = new JSONObject(responseStr);
+                    latest = json.optString("version", currentVersion);
+                    String changelog = json.optString("changelog", json.optString("message",
+                            context.getString(R.string.settings_changelog_not_found)));
+                    CharSequence parsed = parseMarkdown(changelog);
+                    headBody = parsed != null ? parsed : changelog;
+                }
+
+                final String finalLatest = latest;
+                final String finalHeadVersion = headVersion;
+                final CharSequence finalHeadBody = headBody;
+                final CharSequence finalAll = all;
                 handler.post(() -> {
-                    latestVersionView.setText(R.string.settings_version_latest_error);
-                    changelogView.setText(context.getString(R.string.settings_changelog_load_error, e.getMessage()));
+                    if (compareVersions(finalLatest, currentVersion) > 0) {
+                        setStatus(context.getString(R.string.about_status_update, finalLatest),
+                                R.color.statusInfo, true);
+                    } else {
+                        setStatus(R.string.about_status_up_to_date, R.color.statusSuccess, false);
+                    }
+                    if (notesVersion != null) {
+                        notesVersion.setText(finalHeadVersion);
+                        notesVersion.setVisibility(finalHeadVersion.isEmpty() ? View.GONE : View.VISIBLE);
+                    }
+                    if (notesBody != null) notesBody.setText(finalHeadBody);
+                    allNotes = finalAll;
+                    if (allNotesButton != null) {
+                        allNotesButton.setVisibility(finalAll != null ? View.VISIBLE : View.GONE);
+                    }
                 });
+            } catch (Exception e) {
+                handler.post(() -> onAnnouncementFailed(
+                        context.getString(R.string.settings_changelog_load_error, e.getMessage())));
                 callback.log("fetchAnnouncement hatası: " + e.getMessage());
             }
-        }).start();
+        }, "about-announcement").start();
+    }
+
+    private void onAnnouncementFailed(String detail) {
+        setStatus(R.string.about_status_failed, R.color.textMuted, false);
+        if (notesBody != null) {
+            notesBody.setText(detail);
+            notesBody.setTextColor(UiStyles.color(context, R.color.textHint));
+        }
+    }
+
+    // --- İzinler ---------------------------------------------------------------------------------
+
+    private void buildPermissionsCard(LinearLayout card) {
+        float d = context.getResources().getDisplayMetrics().density;
+        card.addView(text(context.getString(R.string.settings_permissions_title),
+                R.dimen.text_size_medium, R.color.textPrimary, true));
+        card.addView(text(context.getString(R.string.settings_permissions_desc),
+                R.dimen.text_size_small, R.color.textHint, false), wrapLp(Math.round(6 * d)));
+        Button show = new Button(context);
+        show.setAllCaps(false);
+        show.setText(R.string.settings_permissions_show);
+        UiStyles.styleOemButton(show, UiStyles.color(context, R.color.buttonCta));
+        show.setOnClickListener(v -> PermissionProbeDialog.show(context));
+        card.addView(show, wrapLp(Math.round(14 * d)));
     }
 
     private int compareVersions(String v1, String v2) {
@@ -384,48 +466,82 @@ public class AboutTabBuilder {
 
     private void createContributorsSection(LinearLayout card) {
         card.removeAllViews();
-        TextView title = new TextView(context);
-        title.setText(R.string.about_contributors_title);
-        UiStyles.setTextSize(title, R.dimen.text_size_medium);
-        title.setTextColor(UiStyles.color(context, R.color.textPrimary));
-        UiStyles.setFontStyle(title, android.graphics.Typeface.BOLD);
-        title.setPadding(16, 8, 16, 8);
-        card.addView(title, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        float d = context.getResources().getDisplayMetrics().density;
+
+        LinearLayout header = new LinearLayout(context);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        header.addView(text(context.getString(R.string.about_contributors_title),
+                R.dimen.text_size_medium, R.color.textPrimary, true),
+                new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        if (!contributorsFetching) {
+            Button refresh = new Button(context);
+            int fg = UiStyles.color(context, R.color.textPrimary);
+            refresh.setBackgroundColor(Color.TRANSPARENT);
+            refresh.setPadding(12, 12, 12, 12);
+            refresh.setMinWidth(0);
+            refresh.setMinimumWidth(0);
+            UiStyles.setButtonIconOnlyTinted(refresh, R.drawable.ic_mdi_refresh, fg,
+                    context.getString(R.string.about_contributors_refresh));
+            refresh.setOnClickListener(v -> fetchContributors());
+            header.addView(refresh);
+        }
+        card.addView(header);
 
         List<GithubContributors.Contributor> list =
                 GithubContributors.parse(cache.getString(KEY_CONTRIBUTORS_JSON, null));
         if (list == null) {
-            addContributorsLine(card, context.getString(contributorsFetching
-                    ? R.string.common_loading : R.string.about_contributors_offline), false);
+            card.addView(text(context.getString(contributorsFetching
+                            ? R.string.common_loading : R.string.about_contributors_offline),
+                    R.dimen.text_size_small, R.color.textHint, false), wrapLp(Math.round(6 * d)));
         } else if (list.isEmpty()) {
-            addContributorsLine(card, context.getString(R.string.about_contributors_empty), false);
+            card.addView(text(context.getString(R.string.about_contributors_empty),
+                    R.dimen.text_size_small, R.color.textHint, false), wrapLp(Math.round(6 * d)));
         } else {
             for (GithubContributors.Contributor c : list) {
-                addContributorsLine(card, context.getString(R.string.about_contributor_row,
-                        c.getLogin(), c.getContributions()), true);
+                addContributorRow(card, c.getLogin(), c.getContributions());
             }
-        }
-        if (!contributorsFetching) {
-            Button refresh = new Button(context);
-            refresh.setText(R.string.about_contributors_refresh);
-            UiStyles.styleOemButton(refresh, UiStyles.color(context, R.color.buttonSecondaryMuted));
-            refresh.setOnClickListener(v -> fetchContributors());
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            lp.setMargins(16, 8, 16, 8);
-            card.addView(refresh, lp);
         }
     }
 
-    private void addContributorsLine(LinearLayout card, String text, boolean primary) {
-        TextView row = new TextView(context);
-        row.setText(text);
-        UiStyles.setTextSize(row, R.dimen.text_size_normal);
-        row.setTextColor(UiStyles.color(context, primary ? R.color.textPrimary : R.color.textHint));
-        row.setPadding(16, 6, 16, 6);
-        card.addView(row, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+    /** Baş harfli yuvarlak rozet + ad + katkı sayısı (avatar indirmez: araç çoğu zaman çevrimdışı). */
+    private void addContributorRow(LinearLayout card, String login, int contributions) {
+        float d = context.getResources().getDisplayMetrics().density;
+        LinearLayout row = new LinearLayout(context);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+
+        TextView badge = new TextView(context);
+        String initial = login == null || login.isEmpty() ? "?" : login.substring(0, 1).toUpperCase(Locale.ROOT);
+        badge.setText(initial);
+        badge.setGravity(android.view.Gravity.CENTER);
+        badge.setTextColor(Color.WHITE);
+        UiStyles.setTextSize(badge, R.dimen.text_size_normal);
+        UiStyles.setFontStyle(badge, android.graphics.Typeface.BOLD);
+        UiStyles.applySolidRoundedBackgroundDp(badge, badgeColor(login), 999f);
+        int size = Math.round(40 * d);
+        LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(size, size);
+        badgeLp.setMarginEnd(Math.round(14 * d));
+        row.addView(badge, badgeLp);
+
+        LinearLayout info = new LinearLayout(context);
+        info.setOrientation(LinearLayout.VERTICAL);
+        info.addView(text(login, R.dimen.text_size_normal, R.color.textPrimary, false));
+        info.addView(text(context.getResources().getQuantityString(R.plurals.about_contributions, contributions, contributions),
+                R.dimen.text_size_small, R.color.textHint, false));
+        row.addView(info, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = Math.round(12 * d);
+        card.addView(row, lp);
+    }
+
+    /** Aynı ad hep aynı renk. */
+    private int badgeColor(String login) {
+        int[] palette = {R.color.accent, R.color.buttonSuccess, R.color.buttonGold, R.color.buttonDanger, R.color.buttonCta};
+        int h = login != null ? login.hashCode() : 0;
+        return UiStyles.color(context, palette[Math.floorMod(h, palette.length)]);
     }
 
     private void refreshContributorsIfStale() {
