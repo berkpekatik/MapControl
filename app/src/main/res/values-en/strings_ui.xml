@@ -995,10 +995,12 @@
     <string name="home_screen_car_model_tiggo">Tiggo 7</string>
     <string name="home_screen_car_model_jaecoo7">Jaecoo 7</string>
     <string name="home_screen_car_model_tiggo8">Tiggo 8</string>
+    <string name="home_screen_car_model_tiggo8_pm">Tiggo 8 PM</string>
     <string name="home_screen_car_model_help_auto">Follows the screen type: Tiggo 7 on the combined screen, Tiggo 8 on the center screen, Jaecoo 7 on the vertical screen.</string>
     <string name="home_screen_car_model_help_tiggo">The home screen shows the Tiggo 7 (2D by default; 3D can be turned on).</string>
     <string name="home_screen_car_model_help_jaecoo7">The home screen shows the Jaecoo 7.</string>
     <string name="home_screen_car_model_help_tiggo8">The home screen shows the Tiggo 8 (3D by default; can be switched to 2D).</string>
+    <string name="home_screen_car_model_help_tiggo8_pm">The home screen shows the Tiggo 8 Pro Max (3D by default; can be switched to 2D).</string>
     <string name="climate_auto_badge_driver">DRIVER</string>
     <string name="climate_auto_badge_passenger">PASSENGER</string>
     <string name="climate_auto_cond_gt">Turn on above %1$d°C</string>
@@ -1290,4 +1292,5 @@
     <string name="camera360_risk_hd_title">High quality recording risks</string>
     <string name="camera360_risk_hd_msg">1280×800 records the most detail. However:\n\n• Processor, encoder and heat load go up. With navigation or video running you may see stutter and dropped frames.\n• Each file writes about 60 MB per minute. With separate files this is multiplied by the number of cameras.\n• If a slow USB drive cannot keep up, recording may stop or a clip may be damaged; the drive also fills and wears faster.\n\n960×600 is recommended for daily use.</string>
     <string name="camera360_risk_hd_note">⚠️ 1280×800 puts the most load on the processor and USB drive. If you see stutter or dropped frames, choose 960×600.</string>
+    <string name="overlay_permission_settings_unavailable">This vehicle has no overlay permission settings screen. Enable the permission through the vehicle setup.</string>
 </resources>

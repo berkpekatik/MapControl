@@ -255,19 +255,24 @@ internal object LicensePlate {
         val doc = model.document
         val materials = doc.getJSONArray("materials")
         val index = (0 until materials.length()).first { materials.getJSONObject(it).optString("name") == "NumberPlate" }
-        val tex = materials.getJSONObject(index).getJSONObject("pbrMetallicRoughness").getJSONObject("baseColorTexture").getInt("index")
-        val textures = doc.getJSONArray("textures")
-        val images = doc.getJSONArray("images")
+        val plateMaterial = materials.getJSONObject(index)
+        val pbr = plateMaterial.getJSONObject("pbrMetallicRoughness")
+        // GLB optimizers may replace a solid placeholder texture with a colour.
+        // The user-owned plate still needs its own texture in that valid case.
+        val tex = pbr.optJSONObject("baseColorTexture")?.optInt("index", -1) ?: -1
+        val textures = doc.optJSONArray("textures") ?: org.json.JSONArray().also { doc.put("textures", it) }
+        val images = doc.optJSONArray("images") ?: org.json.JSONArray().also { doc.put("images", it) }
         val image = images.length()
         images.put(org.json.JSONObject())
-        materials.getJSONObject(index).getJSONObject("pbrMetallicRoughness").getJSONObject("baseColorTexture").put("index", textures.length())
-        textures.put(org.json.JSONObject(textures.getJSONObject(tex).toString()).put("source", image))
+        pbr.put("baseColorTexture", org.json.JSONObject().put("index", textures.length()))
+        val texture = if (tex in 0 until textures.length()) org.json.JSONObject(textures.getJSONObject(tex).toString())
+            else org.json.JSONObject()
+        textures.put(texture.put("source", image))
         // The GLB loader owns the sole plate texture and generates its mip chain.
         val samplers = doc.optJSONArray("samplers") ?: org.json.JSONArray().also { doc.put("samplers", it) }
         textures.getJSONObject(textures.length() - 1).put("sampler", samplers.length())
         samplers.put(org.json.JSONObject().put("minFilter", 9987).put("magFilter", 9729)
             .put("wrapS", 33071).put("wrapT", 33071))
-        val plateMaterial = materials.getJSONObject(index)
         plateMaterial.getJSONObject("pbrMetallicRoughness")
             .put("baseColorFactor", org.json.JSONArray("[1,1,1,1]"))
             .put("metallicFactor", 0).put("roughnessFactor", 1)

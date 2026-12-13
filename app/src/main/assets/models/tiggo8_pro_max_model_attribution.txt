@@ -1,0 +1,152 @@
+3D Model Attribution — Chery Tiggo 8 Pro Max
+
+Project: MapControl
+Asset: tiggo_8_pro_max.glb
+Model Development and Integration: Eray Burak ÇAKIR
+
+1. Development and Integration
+
+The final Chery Tiggo 8 Pro Max asset was developed and adapted for MapControl by Eray Burak ÇAKIR under the project owner's reference-based design direction.
+
+Development contributions include custom modeling, geometry adaptation, wheel design, interior and door detailing, material authoring, lighting configuration, animation adaptation, interactive vehicle components, and real-time rendering optimization.
+
+This asset incorporates third-party geometry alongside custom-developed components. Original third-party authorship and applicable licensing requirements are acknowledged below.
+
+2. Third-Party Source Assets
+
+Chery Tiggo 8 Pro
+
+Original author: Nieve5677
+
+Source platform: Sketchfab
+
+Source URL: https://sketchfab.com/3d-models/chery-tiggo-8-pro-4a51e690819a4111a2055205a1009167
+
+License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+
+License URL: https://creativecommons.org/licenses/by/4.0/
+
+Modifications: Yes
+
+Source geometry was supplied by the project owner and incorporated into the MapControl vehicle asset. Adaptations include rear-body integration, geometry fitting, material adjustments, lighting configuration, and interactive component integration.
+
+Original authorship of the incorporated source geometry remains credited to Nieve5677.
+
+Chery Tiggo 7 Pro 2026
+
+Original author: vinishows-1753d1
+
+Source platform: Sketchfab
+
+Source URL: https://sketchfab.com/3d-models/chery-tiggo-7-pro-2026-5257c2750cc84f8b97beeaaf7d5d43ca
+
+License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+
+License URL: https://creativecommons.org/licenses/by/4.0/
+
+Modifications: Yes
+
+Selected headlamp, cabin, interior hardware, and panoramic-roof geometry were incorporated from the MapControl Tiggo 7 adaptation.
+
+MapControl-specific adaptation and integration were performed by Eray Burak ÇAKIR. Additional information is available in tiggo7_model_attribution.txt.
+
+Original authorship of the incorporated source geometry remains credited to vinishows-1753d1.
+
+3. MapControl-Specific Development and Modifications
+
+Exterior and Body Integration
+
+Integrates the supplied Tiggo 8 rear assembly with the existing Pro Max front body.
+
+Fits rear quarter panels, rear glazing, spoiler, tailgate, bumper, exhaust outlets, lettering, and license plate recess.
+
+Refines body seams, exterior cladding, roof rails, and rear quarter windows.
+
+Maintains consistent dynamic PBR body paint across integrated geometry.
+
+Preserves seven supplied OEM paint colour entries using visual colour approximations.
+
+Adds chrome TIGGO8 and red PROMAX lettering attached to the animated tailgate.
+
+Maintains editable front and rear license plate artwork.
+
+Wheels and Interior
+
+Develops custom 19-inch five-spoke rims with machined borders, dark alloy surfaces, recessed brakes, lug bolts, and centre emblems.
+
+Adapts steering, dashboard, console controls, seats, and articulated door inserts.
+
+Develops a bevelled Pro Max gear selector.
+
+Refines door-card materials, silver surrounds, speaker grilles, pull handles, and patterned inserts.
+
+Applies consistent brown leather finishes, stitching, and anthracite interior materials.
+
+Preserves separate rubber seals, plastic trim, switches, and metallic hardware.
+
+Retains the supplied third-row seating geometry and cargo trim.
+
+Panoramic Roof and Glazing
+
+Integrates panoramic glass, retractable fabric shade, rails, frame, deflector, and supporting components.
+
+Adapts the roof and headliner geometry to accommodate the panoramic opening.
+
+Preserves the inclined shade mechanism and conceals retracted components within the rear cassette.
+
+Configures smoked panoramic glass and independent rear privacy glazing.
+
+Implements preclipped side-window aperture frames to prevent glass geometry from protruding through articulated doors.
+
+Lighting and Interactive Components
+
+Integrates the adapted Tiggo 7 front optical assembly, including light guides, projectors, housings, covers, and signal elements.
+
+Configures independent front fog lamps using MapControl's vehicle lighting policy.
+
+Adapts rear lamp geometry for tail lights, brake lights, reverse lights, and independently controlled amber turn-signal zones.
+
+Implements sequential lighting behaviour through MapControl runtime controls.
+
+Retains articulated doors, windows, hood, tailgate, and associated mechanisms from the integrated vehicle assemblies.
+
+Preserves the tailgate and support mechanism animation clips present in the supplied rear assembly.
+
+Adds engine-side trim, cowl panels, and radiator-cover geometry.
+
+Materials and Rendering Optimization
+
+Develops and adapts PBR material configurations for real-time rendering.
+
+Refines dynamic body paint, leather upholstery, metallic surfaces, glazing, and exterior plastic materials.
+
+Configures selected paint finishes through metallic, roughness, and clear-coat parameters.
+
+Consolidates compatible geometry and material primitives to reduce rendering overhead.
+
+Removes unused data, deduplicates geometry, and applies Draco compression.
+
+Preserves functional material identifiers required by MapControl's runtime lighting and vehicle control systems.
+
+4. Licensing and Attribution Notice
+
+The incorporated third-party source geometry remains subject to the Creative Commons Attribution 4.0 International (CC BY 4.0) license.
+
+Original source asset creators:
+
+Nieve5677 — Chery Tiggo 8 Pro
+
+vinishows-1753d1 — Chery Tiggo 7 Pro 2026
+
+Both source assets have been modified and adapted for integration into MapControl.
+
+Custom modeling, adaptation, material development, functional integration, and optimization contributions are credited to Eray Burak ÇAKIR.
+
+No claim of original authorship is made over third-party source geometry.
+
+Nothing in this attribution notice restricts the rights granted under the applicable Creative Commons licenses.
+
+Full license text:
+https://creativecommons.org/licenses/by/4.0/legalcode
+
+This project is an independent vehicle visualization and integration effort. No affiliation with or endorsement by Chery Automobile or the original source asset creators is implied.

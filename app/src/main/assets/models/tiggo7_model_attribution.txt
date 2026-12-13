@@ -35,3 +35,14 @@ The original creator does not endorse or sponsor this adaptation.
 CHERY and TIGGO are trademarks of their respective owners. This project is an independent, unofficial visualization and is not affiliated with, endorsed by, or sponsored by CHERY or its subsidiaries.
 
 The original model remains subject to its original CC BY 4.0 license. Attribution to the original creator is retained.
+
+Additional MapControl body-fit repair (2026-12-09):
+- Side-window travel is clipped to the original aperture; only the selected
+  frame is visible, and fully lowered panes are removed from the scene.
+- Completes the fixed inner sheet-metal returns beside the tail lamps with
+  32 triangles sharing existing body paint, keeping native lid/strut clips.
+
+Cargo aperture finishing (2026-12-09):
+- Completes the curved inner return above the third recessed fastener while
+  retaining the lower recesses and dark cargo trim. Exterior mounting flanges
+  share the dynamic body paint; the original lid/support clips remain intact.

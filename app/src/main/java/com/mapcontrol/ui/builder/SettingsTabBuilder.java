@@ -544,19 +544,9 @@ public class SettingsTabBuilder {
                     if (isEnabled) {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                             if (!android.provider.Settings.canDrawOverlays(context)) {
-                                try {
-                                    Intent intent = new Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION);
-                                    intent.setData(android.net.Uri.parse("package:" + context.getPackageName()));
-                                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                                    context.startActivity(intent);
-                                    Toast.makeText(context, R.string.overlay_permission_toast, Toast.LENGTH_LONG).show();
-                                    floatingHandleRef[0].setLeftSelected(false);
-                                    return;
-                                } catch (Exception e) {
-                                    callback.log("İzin ayarlarına gidilemedi: " + e.getMessage());
-                                    floatingHandleRef[0].setLeftSelected(false);
-                                    return;
-                                }
+                                floatingBackButtonManager.requestOverlayPermission();
+                                floatingHandleRef[0].setLeftSelected(false);
+                                return;
                             }
                         }
                         floatingBackButtonManager.show();
@@ -572,15 +562,6 @@ public class SettingsTabBuilder {
             boolean enabled = FloatingBackButtonManager.loadEnabledState(context);
             if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
                     && !android.provider.Settings.canDrawOverlays(context)) {
-                try {
-                    Intent intent = new Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION);
-                    intent.setData(android.net.Uri.parse("package:" + context.getPackageName()));
-                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    context.startActivity(intent);
-                    Toast.makeText(context, R.string.overlay_permission_toast, Toast.LENGTH_LONG).show();
-                } catch (Exception e) {
-                    callback.log("İzin ayarlarına gidilemedi: " + e.getMessage());
-                }
                 floatingHandleRef[0].setLeftSelected(false);
                 return;
             }

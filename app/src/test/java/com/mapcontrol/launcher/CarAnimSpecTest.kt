@@ -144,7 +144,7 @@ class CarAnimSpecTest {
         for (c in CarColor.values()) assertEquals(c, CarColor.fromKey(c.key))
         assertEquals(CarColor.GRAFIT, CarColor.fromKey(null))
         assertEquals(CarColor.GRAFIT, CarColor.fromKey("pembe"))
-        assertEquals(listOf("grafit", "siyah", "beyaz", "gumus", "kirmizi", "mavi", "bambu", "beyaz_siyah", "teknoloji_gri", "golge_gri", "kirmizi_siyah", "kuzey_yesili", "kum_gri"), CarColor.values().map { it.key })
+        assertEquals(listOf("grafit", "siyah", "beyaz", "gumus", "kirmizi", "mavi", "bambu", "beyaz_siyah", "teknoloji_gri", "golge_gri", "kirmizi_siyah", "kuzey_yesili", "kum_gri", "yildiz_moru", "zumrut_yesili"), CarColor.values().map { it.key })
         assertEquals(CarColor.GRAFIT, CarColor.BAMBU.rasterColor)
         assertEquals(CarColor.BEYAZ, CarColor.BEYAZ_SIYAH.rasterColor)
         assertEquals(CarColor.GUMUS, CarColor.TEKNOLOJI_GRI.rasterColor)
@@ -152,6 +152,8 @@ class CarAnimSpecTest {
         assertEquals(CarColor.KIRMIZI, CarColor.KIRMIZI_SIYAH.rasterColor)
         assertEquals(CarColor.GRAFIT, CarColor.KUZEY_YESILI.rasterColor)
         assertEquals(CarColor.GUMUS, CarColor.KUM_GRI.rasterColor)
+        assertEquals(CarColor.MAVI, CarColor.YILDIZ_MORU.rasterColor)
+        assertEquals(CarColor.GRAFIT, CarColor.ZUMRUT_YESILI.rasterColor)
         for (c in listOf(CarColor.GRAFIT, CarColor.SIYAH, CarColor.BEYAZ, CarColor.GUMUS, CarColor.KIRMIZI, CarColor.MAVI)) assertEquals(c, c.rasterColor)
     }
 

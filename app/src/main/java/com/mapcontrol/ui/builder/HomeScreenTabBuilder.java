@@ -474,13 +474,15 @@ public class HomeScreenTabBuilder {
                         context.getString(R.string.home_screen_vehicle_auto),
                         context.getString(R.string.home_screen_car_model_tiggo),
                         context.getString(R.string.home_screen_car_model_tiggo8),
+                        context.getString(R.string.home_screen_car_model_tiggo8_pm),
                         context.getString(R.string.home_screen_car_model_jaecoo7)},
                 new String[]{
                         context.getString(R.string.home_screen_car_model_help_auto),
                         context.getString(R.string.home_screen_car_model_help_tiggo),
                         context.getString(R.string.home_screen_car_model_help_tiggo8),
+                        context.getString(R.string.home_screen_car_model_help_tiggo8_pm),
                         context.getString(R.string.home_screen_car_model_help_jaecoo7)},
-                new int[]{0, 1, 3, 2},
+                new int[]{0, 1, 3, 4, 2},
                 HomeScreenPrefs.carModelIndex(context),
                 index -> {
                     HomeScreenPrefs.setCarModelIndex(context, index);

@@ -12,15 +12,20 @@ internal object CarPaintPalette {
         CarColor.TEKNOLOJI_GRI, CarColor.KIRMIZI_SIYAH, CarColor.BEYAZ_SIYAH)
     private val standard = listOf(CarColor.GRAFIT, CarColor.SIYAH, CarColor.BEYAZ,
         CarColor.GUMUS, CarColor.KIRMIZI, CarColor.MAVI)
-    // Chery Türkiye Tiggo 8 catalogue, colour page (2026): no blue or red option.
+    // Tiggo 8 3D paint options.
     private val tiggo8 = listOf(CarColor.BEYAZ, CarColor.KUZEY_YESILI, CarColor.BAMBU,
         CarColor.SIYAH, CarColor.KUM_GRI)
+    // User-supplied Pro Max names/codes; sRGB values below are visual approximations.
+    // BAB (alternative BAA), WAA (solid-white alternative WAB), SAA, GAA, PAA, LAA.
+    private val tiggo8Pm = listOf(CarColor.SIYAH, CarColor.BEYAZ, CarColor.GUMUS,
+        CarColor.TEKNOLOJI_GRI, CarColor.YILDIZ_MORU, CarColor.MAVI, CarColor.ZUMRUT_YESILI)
 
     /** 2D keeps the six colours that have raster artwork for every model; only the 3D scenes use model paints. */
     fun colors(model: CarModel, threeD: Boolean): List<CarColor> = when {
         !threeD -> standard
         model == CarModel.TIGGO -> tiggo7
         model == CarModel.TIGGO8 -> tiggo8
+        model == CarModel.TIGGO8_PM -> tiggo8Pm
         else -> standard
     }
 
@@ -28,8 +33,8 @@ internal object CarPaintPalette {
         toStandard(color)
     } else if (model == CarModel.TIGGO) {
         when (color) {
-            CarColor.GRAFIT, CarColor.BAMBU, CarColor.KUZEY_YESILI -> CarColor.GOLGE_GRI
-            CarColor.MAVI -> CarColor.TEKNOLOJI_GRI
+            CarColor.GRAFIT, CarColor.BAMBU, CarColor.KUZEY_YESILI, CarColor.ZUMRUT_YESILI -> CarColor.GOLGE_GRI
+            CarColor.MAVI, CarColor.YILDIZ_MORU -> CarColor.TEKNOLOJI_GRI
             CarColor.KUM_GRI -> CarColor.GUMUS
             CarColor.KIRMIZI -> CarColor.KIRMIZI_SIYAH
             else -> color
@@ -37,8 +42,18 @@ internal object CarPaintPalette {
     } else if (model == CarModel.TIGGO8) {
         when (color) {
             CarColor.BEYAZ_SIYAH -> CarColor.BEYAZ
+            CarColor.ZUMRUT_YESILI -> CarColor.KUZEY_YESILI
             in tiggo8 -> color
             else -> CarColor.KUM_GRI
+        }
+    } else if (model == CarModel.TIGGO8_PM) {
+        when (color) {
+            CarColor.BEYAZ_SIYAH -> CarColor.BEYAZ
+            CarColor.KUZEY_YESILI -> CarColor.ZUMRUT_YESILI
+            CarColor.GRAFIT, CarColor.GOLGE_GRI, CarColor.BAMBU -> CarColor.TEKNOLOJI_GRI
+            CarColor.KUM_GRI -> CarColor.GUMUS
+            in tiggo8Pm -> color
+            else -> CarColor.BEYAZ
         }
     } else toStandard(color)
 
@@ -51,6 +66,8 @@ internal object CarPaintPalette {
             CarColor.BAMBU -> CarColor.GRAFIT
             CarColor.KUZEY_YESILI -> CarColor.GRAFIT
             CarColor.KUM_GRI -> CarColor.GUMUS
+            CarColor.YILDIZ_MORU -> CarColor.MAVI
+            CarColor.ZUMRUT_YESILI -> CarColor.GRAFIT
             else -> color
         }
 
@@ -69,6 +86,14 @@ internal object CarPaintPalette {
             CarColor.BEYAZ -> R.string.car_color_tas_beyaz
             else -> color.label
         }
+    } else if (model == CarModel.TIGGO8_PM) {
+        when (color) {
+            CarColor.SIYAH -> R.string.car_color_inci_siyah
+            CarColor.BEYAZ -> R.string.car_color_inci_beyazi
+            CarColor.GUMUS -> R.string.car_color_gumus_gri
+            CarColor.MAVI -> R.string.car_color_gece_mavisi
+            else -> color.label
+        }
     } else color.label
 
     fun bodyColor(model: CarModel, color: CarColor): Int = if (model == CarModel.TIGGO) {
@@ -78,6 +103,17 @@ internal object CarPaintPalette {
             CarColor.GUMUS -> 0xFFA9ADB1.toInt()
             CarColor.TEKNOLOJI_GRI -> 0xFF83878C.toInt()
             CarColor.GOLGE_GRI -> 0xFF4A4E54.toInt()
+            else -> color.swatch
+        }
+    } else if (model == CarModel.TIGGO8_PM) {
+        when (color) {
+            CarColor.SIYAH -> 0xFF101216.toInt()          // BAB Ink / Obsidian Black
+            CarColor.BEYAZ -> 0xFFF3F2EC.toInt()          // WAA Khaki / Pearl White
+            CarColor.GUMUS -> 0xFFB0B5BC.toInt()          // SAA Nasdaq Silver
+            CarColor.TEKNOLOJI_GRI -> 0xFF6F757C.toInt()  // GAA Technology / Phantom Grey
+            CarColor.YILDIZ_MORU -> 0xFF3E2B52.toInt()    // PAA Starry Purple
+            CarColor.MAVI -> 0xFF1B345E.toInt()           // LAA Deep Sea Blue
+            CarColor.ZUMRUT_YESILI -> 0xFF1B4A40.toInt()  // Aurora Green
             else -> color.swatch
         }
     } else if (color == CarColor.BEYAZ_SIYAH) CarColor.BEYAZ.swatch else color.swatch

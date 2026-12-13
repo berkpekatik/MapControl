@@ -113,7 +113,7 @@ class CarModelTest {
     }
 
     @Test fun modelsUseDistinctResourcePrefixes() {
-        assertEquals(listOf("car_", "car_j7_", "car_t8_"), CarModel.values().map { it.prefix })
+        assertEquals(listOf("car_", "car_j7_", "car_t8_", "car_t8_"), CarModel.values().map { it.prefix })
         assertEquals(CarModel.values().size, CarModel.values().map { it.key }.toSet().size)
         // Bir modelin ön eki diğerinin renk dosyalarıyla çakışmaz ("car_j7_" hiçbir "car_<renk>_" ile başlamaz).
         for (c in CarColor.values()) assertTrue(c.key, !"car_j7_".startsWith("car_${c.key}_") && !c.key.startsWith("j7"))
@@ -285,8 +285,8 @@ class CarModelTest {
             assertEquals(m.key, 0f, StageFit.frameOverflowRight(1f, g.stageScale), 0f)
         }
         // Seçenekler yalnız Tiggo 8'de açık.
-        assertEquals(listOf(CarModel.TIGGO8), CarModel.values().filter { it.geometry.bodySize != null })
-        assertEquals(listOf(CarModel.TIGGO8), CarModel.values().filter { it.geometry.roofGlassInsetY != 0f })
+        assertEquals(listOf(CarModel.TIGGO8, CarModel.TIGGO8_PM), CarModel.values().filter { it.geometry.bodySize != null })
+        assertEquals(listOf(CarModel.TIGGO8, CarModel.TIGGO8_PM), CarModel.values().filter { it.geometry.roofGlassInsetY != 0f })
     }
 
     /** Kapı sprite'ının açık haldeki dönüşümü ([CarStageView.drawSprite] ile aynı sıra: pivot · dönme · ölçek). */
@@ -455,6 +455,7 @@ class CarModelTest {
             assertEquals(p.name, CarModel.TIGGO, CarModel.choose(1, p))
             assertEquals(p.name, CarModel.JAECOO7, CarModel.choose(2, p))
             assertEquals(p.name, CarModel.TIGGO8, CarModel.choose(3, p))
+            assertEquals(p.name, CarModel.TIGGO8_PM, CarModel.choose(4, p))
             // Bilinmeyen değer Otomatik gibi davranır.
             assertEquals(p.name, CarModel.choose(CarModel.OVERRIDE_AUTO, p), CarModel.choose(7, p))
             assertEquals(p.name, CarModel.choose(CarModel.OVERRIDE_AUTO, p), CarModel.choose(-1, p))
@@ -466,6 +467,7 @@ class CarModelTest {
         assertEquals(CarModel.TIGGO, CarModel.parse("tiggo"))
         assertEquals(CarModel.JAECOO7, CarModel.parse(" Jaecoo7 "))
         assertEquals(CarModel.TIGGO8, CarModel.parse("tiggo8"))
+        assertEquals(CarModel.TIGGO8_PM, CarModel.parse(" Tiggo8_PM "))
         assertNull(CarModel.parse("tiggo7"))
         assertNull(CarModel.parse(null))
     }

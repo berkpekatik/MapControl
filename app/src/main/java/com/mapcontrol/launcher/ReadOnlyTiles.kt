@@ -375,6 +375,7 @@ internal object ReadOnlyDemo {
             BodyPart.WINDOW_RF to ("wrf" in LauncherDemo.openParts),
             BodyPart.WINDOW_LR to ("wlr" in LauncherDemo.openParts),
             BodyPart.WINDOW_RR to ("wrr" in LauncherDemo.openParts),
+            BodyPart.HOOD to ("hood" in LauncherDemo.openParts),
             BodyPart.FUEL_CAP to ("fuel" in LauncherDemo.openParts),
         ),
         tires = TireReading(LauncherDemo.TIRES, warning = LauncherDemo.TIRE_WARNING),

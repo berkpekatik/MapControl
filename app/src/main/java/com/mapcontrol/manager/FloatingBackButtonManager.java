@@ -319,18 +319,8 @@ public class FloatingBackButtonManager {
 
         if (!Settings.canDrawOverlays(context)) {
             log("[WARN] Floating Back: overlay izni yok");
-            handler.post(() -> {
-                try {
-                    Intent intent = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION);
-                    intent.setData(android.net.Uri.parse("package:" + context.getPackageName()));
-                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    context.startActivity(intent);
-                    Toast.makeText(context, R.string.overlay_permission_toast, Toast.LENGTH_LONG).show();
-                } catch (Exception e) {
-                    Toast.makeText(context, context.getString(R.string.floating_back_permission_settings, e.getMessage()),
-                            Toast.LENGTH_SHORT).show();
-                }
-            });
+            // Service startup/settings restoration must not launch external UI.
+            // Automotive Settings may not implement the overlay-permission action.
             return;
         }
 
@@ -404,6 +394,27 @@ public class FloatingBackButtonManager {
                     Toast.makeText(context, context.getString(R.string.floating_back_show_failed, e.getMessage()),
                             Toast.LENGTH_SHORT).show());
         }
+    }
+
+    /** Called only by an explicit user action, never by show()/service startup. */
+    public void requestOverlayPermission() {
+        android.net.Uri app = android.net.Uri.parse("package:" + context.getPackageName());
+        Intent[] candidates = {
+                new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, app),
+                new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION),
+                new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, app)
+        };
+        for (Intent intent : candidates) {
+            try {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                context.startActivity(intent);
+                Toast.makeText(context, R.string.overlay_permission_toast, Toast.LENGTH_LONG).show();
+                return;
+            } catch (android.content.ActivityNotFoundException | SecurityException unavailable) {
+                log("[WARN] Overlay permission settings unavailable: " + intent.getAction());
+            }
+        }
+        Toast.makeText(context, R.string.overlay_permission_settings_unavailable, Toast.LENGTH_LONG).show();
     }
 
     // ---------------------------------------------------------------- dokunma
