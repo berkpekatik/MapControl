@@ -283,7 +283,7 @@
     <string name="cluster_test_output">Çıktı hem burada hem ana logda (MainActivity açıkken).</string>
 
     <string name="assist_card_iss">Otomatik motor durdurma</string>
-    <string name="assist_card_spd_limit">Hız Limitleyici</string>
+    <string name="assist_card_spd_limit">Hız Limit Uyarısı</string>
     <string name="assist_card_ldw">Şerit Takip Uyarısı</string>
     <string name="assist_card_ldp">Şeritte tutma yardımı</string>
     <string name="assist_card_fcw">Önden çarpışma uyarısı</string>
@@ -293,7 +293,7 @@
     <string name="assist_cpd_disclaimer">CPD: Araç içi çocuk algılama. Donanım ve yazılıma bağlıdır; her modelde çalışmayabilir (ör. bazı Tiggo 8 donanımları). Araçta etkisini kontrol edin.</string>
     <string name="assist_status_not_set">Ayarlanmadı</string>
     <string name="assist_status_iss">ISS Kapalı</string>
-    <string name="assist_status_spd">Uyarı Kapalı</string>
+    <string name="assist_status_spd">Sesli Uyarı Kapalı</string>
     <string name="assist_status_ldw">LDW Kapalı</string>
     <string name="assist_status_ldp">LDP Kapalı</string>
     <string name="assist_status_fcw">FCW Kapalı</string>

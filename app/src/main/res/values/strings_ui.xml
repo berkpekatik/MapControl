@@ -264,7 +264,7 @@
     <string name="cluster_test_output">Output appears here and in the main log (when MainActivity is open).</string>
 
     <string name="assist_card_iss">Automatic engine stop</string>
-    <string name="assist_card_spd_limit">Speed limiter</string>
+    <string name="assist_card_spd_limit">Speed limit warning</string>
     <string name="assist_card_ldw">Lane departure warning</string>
     <string name="assist_card_ldp">Lane keeping assistance</string>
     <string name="assist_card_fcw">Forward collision warning</string>
@@ -274,7 +274,7 @@
     <string name="assist_cpd_disclaimer">CPD: In-car child detection. Depends on hardware and software; may not work on every model (e.g. some Tiggo 8 trims). Verify on your vehicle.</string>
     <string name="assist_status_not_set">Not configured</string>
     <string name="assist_status_iss">ISS off</string>
-    <string name="assist_status_spd">Warning off</string>
+    <string name="assist_status_spd">Audible warning off</string>
     <string name="assist_status_ldw">LDW off</string>
     <string name="assist_status_ldp">LDP off</string>
     <string name="assist_status_fcw">FCW off</string>

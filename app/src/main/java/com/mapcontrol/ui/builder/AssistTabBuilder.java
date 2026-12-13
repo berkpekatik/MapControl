@@ -97,7 +97,7 @@ public class AssistTabBuilder {
 
         Object[][] assistCards = {
                 {R.string.assist_card_iss, R.drawable.ic_mdi_restart, 0, -1, "issSetting", "ISS"},
-                {R.string.assist_card_spd_limit, R.drawable.ic_mdi_speedometer, 2, -1, "spdLimitSetting", "Hız Limitleyici"},
+                {R.string.assist_card_spd_limit, R.drawable.ic_mdi_speedometer, 2, -1, "spdLimitSetting", "Hız Limit Uyarısı"},
                 {R.string.assist_card_ldw, R.drawable.ic_mdi_road_variant, 2, -1, "ldwSetting", "LDW"},
                 {R.string.assist_card_ldp, R.drawable.ic_mdi_shield_car, 2, -1, "ldpSetting", "LDP"},
                 {R.string.assist_card_fcw, R.drawable.ic_mdi_car_brake_alert, 2, -1, "fcwSetting", "FCW"},
