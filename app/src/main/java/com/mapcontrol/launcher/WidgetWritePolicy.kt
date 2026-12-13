@@ -90,6 +90,12 @@ internal object WidgetWritePolicy {
      */
     const val STEER_HEAT_WRITE_VERIFIED = true
 
+    /** HVAC 9'a koltuk yazmasından önce yazılan tek değer (OEM ChairModel). */
+    const val SEAT_HVAC_WAKE_VALUE = 1
+
+    /** Koltuk uyandırması açık mı (kapatılırsa koltuk yazmaları uyandırmasız gider). */
+    const val SEAT_HVAC_WAKE_ON = true
+
     val ENTRIES: List<Entry> = listOf(
         seat("SeatHeatDriver", CarSettingID.ID_CAR_DRIVER_SEAT_HEAT),
         seat("SeatHeatPassenger", CarSettingID.ID_CAR_COPILOT_SEAT_HEAT),
@@ -162,12 +168,6 @@ internal object WidgetWritePolicy {
         Entry("SeatHvacWake", HV, HvacID.ID_AC_DISPLAY_ACTIVE, setOf(SEAT_HVAC_WAKE_VALUE), listOf(PANEL_ACTIVE),
             verified = SEAT_HVAC_WAKE_ON),
     )
-
-    /** HVAC 9'a koltuk yazmasından önce yazılan tek değer (OEM ChairModel). */
-    const val SEAT_HVAC_WAKE_VALUE = 1
-
-    /** Koltuk uyandırması açık mı (kapatılırsa koltuk yazmaları uyandırmasız gider). */
-    const val SEAT_HVAC_WAKE_ON = true
 
     private fun seat(widget: String, id: Int) =
         Entry(widget, CS, id, SEAT_VALUES, listOf(sig("cs${id}_${widget.lowercase()}", CS, id)), verified = true)
