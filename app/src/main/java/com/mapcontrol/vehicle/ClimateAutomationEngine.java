@@ -698,8 +698,11 @@ public final class ClimateAutomationEngine {
     }
 
     static Boolean evaluateSeatFeedback(int rawValue, int uiLevel, boolean alreadyAppliedThisDrive) {
-        if (rawValue == 0 || rawValue == 1) {
+        if (rawValue == 0) {
             return Boolean.FALSE;
+        }
+        if (rawValue == 1) {
+            return uiLevel == 1 ? Boolean.TRUE : Boolean.FALSE;
         }
         int wire = Math.max(ClimateAutomationStore.LEVEL_MIN,
                 Math.min(ClimateAutomationStore.LEVEL_MAX, uiLevel)) + 1;
@@ -731,9 +734,9 @@ public final class ClimateAutomationEngine {
         boolean isOffNotification;
         boolean isOnNotification;
         if (ClimateAutomationStore.usesHeatLevel(ruleId)) {
-            // Koltuk ısıtma / soğutma: 0 veya 1 = kapalı
-            isOffNotification = (raw == 0 || raw == 1);
-            isOnNotification = (raw > 1);
+            int uiLevel = ClimateAutomationStore.getRule(prefs, ruleId).level;
+            isOffNotification = isSeatOffSignal(raw, uiLevel);
+            isOnNotification = isSeatOnSignal(raw, uiLevel);
         } else if (ClimateAutomationStore.STEER_HEAT.equals(ruleId)
                 || ClimateAutomationStore.WINDSHIELD.equals(ruleId)
                 || ClimateAutomationStore.REAR_DEFROST.equals(ruleId)) {
@@ -774,6 +777,14 @@ public final class ClimateAutomationEngine {
             }
             notifyListeners();
         }
+    }
+
+    static boolean isSeatOffSignal(int raw, int uiLevel) {
+        return raw == 0 || (raw == 1 && uiLevel != 1);
+    }
+
+    static boolean isSeatOnSignal(int raw, int uiLevel) {
+        return raw > 1 || (raw == 1 && uiLevel == 1);
     }
 
     static boolean shouldIgnoreComfortNotifyEcho(
