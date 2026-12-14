@@ -106,7 +106,7 @@ internal object CarDetail {
  * yanında lastik basıncı (psi), sağda kapı / bagaj / kaput / cam / tavan durumu, bakıma kalan, araç sağlığı özeti ve hava
  * kalitesi. Açıkken gelen yeni veriyle [bind] yeniden çağrılır. Yalnızca okur; araca bir şey göndermez.
  */
-internal class CarDetailSheet(private val activity: Activity) {
+internal class CarDetailSheet(private val activity: Activity, private val onDemoBrake: () -> Unit) {
 
     private val tireMap = TireMap(activity)
     /** İki sütun (araç ekranı 720 px: tek sütunda alt satırlar taşıyordu): solda gövde, sağda bakım / sağlık / hava. */
@@ -172,24 +172,33 @@ internal class CarDetailSheet(private val activity: Activity) {
             val joined = open.mapIndexed { i, x -> s(names[x]).let { if (i == 0) it else it.lowercase(locale) } }.joinToString(", ")
             return activity.getString(R.string.launcher_part_open, joined) to true
         }
+        val omodaDemo = LauncherDemo.enabled && CarModel.active == CarModel.OMODA5
+        val omoda3dDemo = omodaDemo && HomeScreenPrefs.model3d(activity, CarModel.OMODA5)
         val (doors, doorsOpen) = list(m.doors, DOOR_NAMES)
         row(s(R.string.launcher_detail_doors), doors, doorsOpen)
+        if (omodaDemo) makeDemoRowClickable {
+            LauncherDemo.toggleOpenPreview(setOf("lf", "rf", "lr", "rr"))
+        }
         row(s(R.string.launcher_trunk), openClosed(m.trunk), m.trunk == true)
-        val hoodPreview = LauncherDemo.enabled
+        if (omodaDemo) makeDemoRowClickable { LauncherDemo.toggleOpenPreview(setOf("trunk")) }
+        val hoodPreview = LauncherDemo.enabled && (CarModel.active != CarModel.OMODA5 || omodaDemo)
         row(s(R.string.launcher_body_hood), if (hoodPreview) s(if (m.hood == true)
             R.string.launcher_hood_preview_close else R.string.launcher_hood_preview_open) else openClosed(m.hood), m.hood == true)
-        if (hoodPreview) rows.getChildAt(rows.childCount - 1).apply {
-            isClickable = true
-            isFocusable = true
-            setOnClickListener {
-                LauncherDemo.toggleHoodPreview()
-                dialog?.dismiss()
-            }
-            pressFeedback()
-        }
+        if (hoodPreview) makeDemoRowClickable { LauncherDemo.toggleOpenPreview(setOf("hood")) }
         val (windows, windowsOpen) = list(m.windows, WINDOW_NAMES)
         row(s(R.string.launcher_detail_windows), windows, windowsOpen)
+        if (omoda3dDemo) makeDemoRowClickable {
+            LauncherDemo.toggleOpenPreview(setOf("wlf", "wrf", "wlr", "wrr"))
+        }
         row(s(R.string.launcher_detail_sunroof), openClosed(m.sunroof), m.sunroof == true)
+        if (omoda3dDemo) {
+            makeDemoRowClickable {
+                val tilt = !((LauncherDemo.roof?.tilt == true) || "sunroof" in LauncherDemo.openParts)
+                LauncherDemo.previewRoof(RoofState(shade = null, tilt = tilt), tilt)
+            }
+            row(s(R.string.launcher_brake_preview), openClosed(LauncherDemo.lights.brake), LauncherDemo.lights.brake)
+            makeDemoRowClickable(onDemoBrake)
+        }
         row(s(R.string.launcher_detail_outside), m.outsideC?.let { activity.getString(R.string.launcher_temp_c, TripDecode.outsideText(it)) } ?: dash, false)
         rows = stateRows
         val number = java.text.NumberFormat.getIntegerInstance(java.util.Locale.getDefault())
@@ -218,6 +227,18 @@ internal class CarDetailSheet(private val activity: Activity) {
             "$grade · " + activity.getString(R.string.launcher_air_pm, pm)
         } ?: dash
         row(s(R.string.launcher_widget_air), air, StageCorners.airShown(m.pm25In))
+    }
+
+    private fun makeDemoRowClickable(action: () -> Unit) {
+        rows.getChildAt(rows.childCount - 1).apply {
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                action()
+                dialog?.dismiss()
+            }
+            pressFeedback()
+        }
     }
 
     private fun issueLabel(i: HealthMath.Issue): Int = when (i) {

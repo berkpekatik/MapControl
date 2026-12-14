@@ -30,6 +30,7 @@ object HomeScreenPrefs {
     private const val KEY_TIGGO8_3D = "tiggo8_3d"
     private const val KEY_TIGGO8_PM_3D = "tiggo8_pm_3d"
     private const val KEY_TIGGO7_PM_3D = "tiggo7_pm_3d"
+    private const val KEY_OMODA5_3D = "omoda5_3d"
     private const val KEY_TIGGO7_3D = "tiggo7_3d"
 
     /** "Araç ekranı": 0 = Otomatik (ekrandan), 1 = Tiggo 7, 2 = Tiggo 8, 3 = Dikey (Jaecoo). Launcher bir sonraki öne gelişinde yeniden kurulur. */
@@ -67,6 +68,7 @@ object HomeScreenPrefs {
             .let { if (it in CarModel.OVERRIDE_AUTO..CarModel.OVERRIDE_MAX) it else CarModel.OVERRIDE_AUTO }
 
     @JvmStatic @StringRes fun model3dTitle(context: Context): Int = when (CarModel.compute(context)) {
+        CarModel.OMODA5 -> R.string.home_screen_omoda5_3d
         CarModel.TIGGO7_PM -> R.string.home_screen_tiggo7_pm_3d
         CarModel.TIGGO8, CarModel.TIGGO8_PM -> R.string.home_screen_tiggo8_3d
         else -> R.string.home_screen_tiggo7_3d
@@ -74,18 +76,20 @@ object HomeScreenPrefs {
 
     @JvmStatic @StringRes fun model3dHelp(context: Context, enabled: Boolean): Int =
         when (CarModel.compute(context)) {
+            CarModel.OMODA5 -> if (enabled) R.string.home_screen_omoda5_3d_help_on else R.string.home_screen_omoda5_3d_help_off
             CarModel.TIGGO7_PM -> if (enabled) R.string.home_screen_tiggo7_pm_3d_help_on else R.string.home_screen_tiggo7_pm_3d_help_off
             CarModel.TIGGO8, CarModel.TIGGO8_PM -> if (enabled) R.string.home_screen_tiggo8_3d_help_on else R.string.home_screen_tiggo8_3d_help_off
             else -> if (enabled) R.string.home_screen_tiggo7_3d_help_on else R.string.home_screen_tiggo7_3d_help_off
         }
 
     @JvmStatic fun supportsModel3d(context: Context): Boolean =
-        CarModel.compute(context) in setOf(CarModel.TIGGO, CarModel.TIGGO7_PM, CarModel.TIGGO8, CarModel.TIGGO8_PM)
+        CarModel.compute(context) in setOf(CarModel.TIGGO, CarModel.TIGGO7_PM, CarModel.TIGGO8, CarModel.TIGGO8_PM, CarModel.OMODA5)
 
     /** Independent 3D/2D selections: changing Tiggo 7 never changes the saved Tiggo 8 choice. Tiggo 7 starts in 2D until tested on the car. */
     @JvmStatic fun model3d(context: Context): Boolean = model3d(context, CarModel.compute(context))
 
     fun model3d(context: Context, model: CarModel): Boolean = when (model) {
+        CarModel.OMODA5 -> context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getBoolean(KEY_OMODA5_3D, true)
         CarModel.TIGGO7_PM -> context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getBoolean(KEY_TIGGO7_PM_3D, true)
         CarModel.TIGGO -> context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getBoolean(KEY_TIGGO7_3D, false)
         CarModel.TIGGO8 -> tiggo8Model3d(context)
@@ -95,6 +99,7 @@ object HomeScreenPrefs {
 
     @JvmStatic fun setModel3d(context: Context, use3d: Boolean) {
         val key = when (CarModel.compute(context)) {
+            CarModel.OMODA5 -> KEY_OMODA5_3D
             CarModel.TIGGO7_PM -> KEY_TIGGO7_PM_3D
             CarModel.TIGGO -> KEY_TIGGO7_3D
             CarModel.TIGGO8 -> KEY_TIGGO8_3D
@@ -223,6 +228,7 @@ object HomeScreenPrefs {
 
     @JvmStatic fun carColorTitle(context: Context): String {
         val modelName = when (CarModel.compute(context)) {
+            CarModel.OMODA5 -> R.string.home_screen_car_model_omoda5
             CarModel.TIGGO7_PM -> com.mapcontrol.R.string.home_screen_car_model_tiggo7_pm
             CarModel.TIGGO -> com.mapcontrol.R.string.home_screen_car_model_tiggo
             CarModel.TIGGO8 -> com.mapcontrol.R.string.home_screen_car_model_tiggo8

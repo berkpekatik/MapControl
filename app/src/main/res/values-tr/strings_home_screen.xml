@@ -98,4 +98,9 @@
     <string name="home_screen_model_credits_hint">Tiggo 7: vinishows-1753d1 · CC BY 4.0</string>
     <string name="home_screen_car_model_tiggo7_pm">Tiggo 7 Pro Max</string>
     <string name="home_screen_car_model_help_tiggo7_pm">Tiggo 7 Pro Max: siyah iç mekân, panoramik tavan ve bağımsız boya seçenekleri.</string>
+    <string name="home_screen_car_model_omoda5">Omoda 5</string>
+    <string name="home_screen_car_model_help_omoda5">Sekiz boya seçeneğiyle etkileşimli 3D Omoda 5.</string>
+    <string name="home_screen_omoda5_3d">Omoda 5 3D modeli</string>
+    <string name="home_screen_omoda5_3d_help_on">Omoda 5, platform üzerinde döndürülebilen 3D modelle gösterilir.</string>
+    <string name="home_screen_omoda5_3d_help_off">Omoda 5, seçili renkte 2D üstten görünümle gösterilir.</string>
 </resources>

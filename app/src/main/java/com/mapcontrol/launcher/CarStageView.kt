@@ -280,13 +280,17 @@ class CarStageView(context: Context, allow3d: Boolean = false) : ViewGroup(conte
     }
 
     /** Ekrandaki ölçek: base pikselinden görünüm pikseline. */
-    private val k: Float get() = width / (CarAnimSpec.BASE_W + geo.padLeft + geo.padRight)
+    private val padLeft = if (model == CarModel.OMODA5) OmodaRasterArt.PAD_X else geo.padLeft
+    private val padRight = if (model == CarModel.OMODA5) OmodaRasterArt.PAD_X else geo.padRight
+    private val padTop = if (model == CarModel.OMODA5) OmodaRasterArt.PAD_Y else geo.padTop
+    private val padBottom = if (model == CarModel.OMODA5) OmodaRasterArt.PAD_Y else geo.padBottom
+    private val k: Float get() = width / (CarAnimSpec.BASE_W + padLeft + padRight)
 
     /** Verilen gövde genişliği için görünümün tam boyu ve gövdenin görünüm içindeki yeri (SahneStage yerleşimi); bu görünümün [model]ine göre. */
-    fun widthFor(carW: Int): Int = (carW * (CarAnimSpec.BASE_W + geo.padLeft + geo.padRight) / CarAnimSpec.BASE_W).toInt()
-    fun heightFor(carW: Int): Int = (carW * (CarAnimSpec.BASE_H + geo.padTop + geo.padBottom) / CarAnimSpec.BASE_W).toInt()
-    fun carLeft(carW: Int): Int = (carW * geo.padLeft / CarAnimSpec.BASE_W).toInt()
-    fun carTop(carW: Int): Int = (carW * geo.padTop / CarAnimSpec.BASE_W).toInt()
+    fun widthFor(carW: Int): Int = (carW * (CarAnimSpec.BASE_W + padLeft + padRight) / CarAnimSpec.BASE_W).toInt()
+    fun heightFor(carW: Int): Int = (carW * (CarAnimSpec.BASE_H + padTop + padBottom) / CarAnimSpec.BASE_W).toInt()
+    fun carLeft(carW: Int): Int = (carW * padLeft / CarAnimSpec.BASE_W).toInt()
+    fun carTop(carW: Int): Int = (carW * padTop / CarAnimSpec.BASE_W).toInt()
 
     /**
      * Açık parçalar. [animate] false ise (ekran açılışındaki ilk durum) doğrudan son hal çizilir; aksi halde değişen her
@@ -334,6 +338,7 @@ class CarStageView(context: Context, allow3d: Boolean = false) : ViewGroup(conte
      * bir geçişle belirir / söner.
      */
     internal fun setGlass(windows: Collection<BodyPart>, sunroof: Boolean, animate: Boolean) {
+        if (model == CarModel.OMODA5) return
         view3d?.setWindows(BooleanArray(WINDOWS_3D.size) { WINDOWS_3D[it] in windows },
             animate && isAttachedToWindow && isLaidOut)
         var changed = false
@@ -376,6 +381,7 @@ class CarStageView(context: Context, allow3d: Boolean = false) : ViewGroup(conte
      * hiçbir şey çizilmez. Aynı durum hiçbir şey yapmaz.
      */
     fun setRoof(state: RoofState?, animate: Boolean) {
+        if (model == CarModel.OMODA5) return
         if (state == roof) return
         val now = android.os.SystemClock.uptimeMillis()
         val anim = animate && isAttachedToWindow && isLaidOut && ValueAnimator.areAnimatorsEnabled()
@@ -701,6 +707,10 @@ class CarStageView(context: Context, allow3d: Boolean = false) : ViewGroup(conte
     override fun dispatchDraw(canvas: Canvas) {
         val t = drawingTime
         view3d?.let { drawChild(canvas, it, t); return }
+        if (model == CarModel.OMODA5) {
+            drawCar(canvas)
+            return
+        }
         for (v in under) if (v.visibility == VISIBLE) drawChild(canvas, v, t)
         drawCar(canvas)
         for (v in over) if (v.visibility == VISIBLE) drawChild(canvas, v, t)
@@ -749,8 +759,13 @@ class CarStageView(context: Context, allow3d: Boolean = false) : ViewGroup(conte
         if (k <= 0f) return
         val save = canvas.save()
         canvas.scale(k, k)
-        canvas.translate(geo.padLeft, geo.padTop)
+        canvas.translate(padLeft, padTop)
         paint.alpha = 255
+        if (model == CarModel.OMODA5) {
+            b.omoda?.draw(canvas,b.base,motions)
+            canvas.restoreToCount(save)
+            return
+        }
         geo.tailGate?.let { g ->
             // Çubuğun ortası kapak görseline bağlıdır: kapalı görsel kayıp sönerken çubuk onunla kayar ve söner, açık görsel belirirken
             // kalkık kapağın çizgisindeki çubuk belirir; uçlar gövdede kalır. Geri lambaları açık kapağın altında söner, zemin ışığı kayar.
@@ -988,6 +1003,7 @@ class CarStageView(context: Context, allow3d: Boolean = false) : ViewGroup(conte
         val sprite: Array<Bitmap?>,
         val gap: Array<Bitmap?>,
         val overlay: Array<Bitmap?>,
+        val omoda: OmodaRasterArt?,
         /** Modelin grafit takımından bir görsel (yalnız gerekince çözülür): LED çizgisinin yeri boyadan bağımsız okunsun diye. */
         private val grafit: (String) -> Bitmap?,
     ) {
@@ -1034,7 +1050,9 @@ class CarStageView(context: Context, allow3d: Boolean = false) : ViewGroup(conte
                 val res = context.resources
                 // Kaynak tablosunun paket adı (launcher test APK'sında uygulama kimliğinden farklı olabilir).
                 val pkg = res.getResourcePackageName(R.drawable.car_grafit_base)
-                fun load(name: String, key: String = color.rasterColor.key): Bitmap? = try {
+                fun load(name: String, key: String = if (model == CarModel.OMODA5) {
+                    OmodaPaint.option(color).variant
+                } else color.rasterColor.key): Bitmap? = try {
                     val id = res.getIdentifier("${model.prefix}${key}_$name", "drawable", pkg)
                     if (id == 0) null else BitmapFactory.decodeResource(res, id, BitmapFactory.Options().apply { inScaled = false })
                 } catch (e: OutOfMemoryError) {
@@ -1048,6 +1066,7 @@ class CarStageView(context: Context, allow3d: Boolean = false) : ViewGroup(conte
                     Array(all.size) { load("sprite_" + all[it].asset) },
                     Array(all.size) { load("gap_" + all[it].asset) },
                     Array(all.size) { load("overlay_" + all[it].asset) },
+                    if (model == CarModel.OMODA5) OmodaRasterArt(context,OmodaPaint.option(color).variant) { load(it) } else null,
                     { name -> load(name, CarColor.GRAFIT.key) },
                 ).also { cached = it }
             }
