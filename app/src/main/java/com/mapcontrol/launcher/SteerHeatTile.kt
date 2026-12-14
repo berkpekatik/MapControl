@@ -96,7 +96,7 @@ internal class SteerHeatModel(
     }
 
     /** Gösterilecek durum: iyimser hedef, yoksa okunan; okunamıyorsa null. */
-    fun shownOn(): Boolean? = pending ?: if (LauncherDemo.enabled) false else read?.let { SteerHeatLogic.isOn(it) }
+    fun shownOn(): Boolean? = pending ?: if (LauncherDemo.enabled) LauncherDemo.steerHeatOn else read?.let { SteerHeatLogic.isOn(it) }
 
     private fun refresh() {
         if (LauncherDemo.enabled) { onChange(); return }
@@ -122,7 +122,13 @@ internal class SteerHeatModel(
     }
 
     fun toggle() {
-        if (LauncherDemo.enabled || !available) return
+        if (LauncherDemo.enabled) {
+            // Demo (emülatör): araç yok; durum yalnız demoda çevrilir ki gösterge denenebilsin.
+            LauncherDemo.steerHeatOn = !LauncherDemo.steerHeatOn
+            onChange()
+            return
+        }
+        if (!available) return
         val want = !(shownOn() ?: return)
         io.runSafely {
             val current = readNow()
@@ -238,7 +244,7 @@ internal class SteerHeatTile(private val activity: Activity) : SizedWidget, Them
 
     private fun tap() {
         // Kutucuk yalnız yapılandırma kesin "var" dediğinde yazar (eski davranış).
-        if (CarFeatures.steerHeat != true) return
+        if (!LauncherDemo.enabled && CarFeatures.steerHeat != true) return
         model.toggle()
     }
 

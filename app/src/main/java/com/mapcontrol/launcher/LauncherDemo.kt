@@ -478,6 +478,10 @@ internal object LauncherDemo {
         demoSeat[(if (vent) 2 else 0) + (if (driver) 0 else 1)] = level.coerceIn(0, 3)
     }
 
+    /** Demo direksiyon ısıtma durumu (araç yok; [SteerHeatModel] dokunuşla çevirir). */
+    @Volatile
+    var steerHeatOn = false
+
     val DRIVER_SEAT_LEVEL get() = seatLevel(vent = false, driver = true)
     val PASSENGER_SEAT_LEVEL get() = seatLevel(vent = false, driver = false)
     /** Klima önizlemesi: `--es launcher_demo_climate "17.5,27.5,7"` sürücü °C, yolcu °C, fan kademesi (boş alan varsayılan). */
