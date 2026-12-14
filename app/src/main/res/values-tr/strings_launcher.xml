@@ -130,6 +130,7 @@
     <string name="launcher_climate_air_foot">Ayağa üfleme</string>
     <string name="launcher_climate_air_window">Ön cama üfleme</string>
     <string name="launcher_climate_recirc">İç hava sirkülasyonu</string>
+    <string name="launcher_climate_sync">SYNC (yolcu sürücüyü izler)</string>
     <string name="launcher_climate_decrease">Azalt</string>
     <string name="launcher_health_row_battery">Akü</string>
     <string name="launcher_health_all_ok">Her şey normal</string>
@@ -183,6 +184,7 @@
     <string name="launcher_body_hood">Kaput</string>
     <string name="launcher_body_fuel_cap">Yakıt kapağı</string>
     <string name="launcher_drive_theme">Sürüş moduna göre renk</string>
+    <string name="launcher_snow_effect">Kar efekti (yılbaşı)</string>
     <string name="launcher_auto_drive_layout">Sürüşte ayrı düzen</string>
     <string name="launcher_auto_drive_layout_hint">Araç giderken ayrı bir sürüş düzeni gösterir.</string>
     <string name="launcher_toggle_on">Açık</string>

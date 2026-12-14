@@ -3,7 +3,11 @@ package com.mapcontrol.media;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.net.Uri;
 import android.media.MediaMetadata;
 import android.media.session.MediaController;
 import android.media.session.MediaSessionManager;
@@ -14,6 +18,7 @@ import android.os.SystemClock;
 import android.provider.Settings;
 import android.service.notification.NotificationListenerService;
 import android.text.TextUtils;
+import android.util.Log;
 
 import androidx.annotation.Nullable;
 
@@ -24,6 +29,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArraySet;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.io.InputStream;
 
 /**
  * Aktif medya oturumunu dinler ve launcher dashboard için oynatma bilgisi sunar.
@@ -88,6 +96,7 @@ public final class LauncherMediaController {
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final Set<Listener> listeners = new CopyOnWriteArraySet<>();
 
+    private static final String TAG = "LauncherMedia";
     private static final String PREFS = "launcher_media";
     private static final String KEY_LAST_SOURCE = "last_source";
     /** Süreç başına bir kez: izin açık ama dinleyici bağlı değilse sistemden yeniden bağlama istenir. */
@@ -99,6 +108,15 @@ public final class LauncherMediaController {
     private MediaController activeController;
     @Nullable private String lastArtworkKey;
     @Nullable private Bitmap lastArtwork;
+    /** Üstveride bitmap yerine yalnız kapak URI'si olan oturumlar (ör. media3 tabanlı Spotify) için son çözülen URI ve görseli. */
+    @Nullable private String uriArtKey;
+    @Nullable private Bitmap uriArt;
+    @Nullable private String pendingArtUri;
+    private final ExecutorService artLoader = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "launcher-media-art");
+        t.setDaemon(true);
+        return t;
+    });
     private boolean started;
     private boolean sessionsListenerRegistered;
 
@@ -382,7 +400,7 @@ public final class LauncherMediaController {
             return false;
         }
         try {
-            Intent launch = appContext.getPackageManager().getLaunchIntentForPackage(pkg);
+            Intent launch = launchIntentFor(pkg);
             if (launch == null) {
                 return false;
             }
@@ -416,7 +434,7 @@ public final class LauncherMediaController {
             }
         }
         try {
-            Intent launch = appContext.getPackageManager().getLaunchIntentForPackage(pkg);
+            Intent launch = launchIntentFor(pkg);
             if (launch == null) {
                 return false;
             }
@@ -426,6 +444,52 @@ public final class LauncherMediaController {
         } catch (Exception e) {
             return false;
         }
+    }
+
+    /**
+     * [pkg] başlatıcısı; yoksa arayüzü ayrı pakette duran oturumlar için (ör. başlatıcısız medya servisi
+     * {@code x.y.spotifybase} + arayüz {@code x.y.lionspotify}) aynı imzalı ve aynı paket önekli tek başlatıcılı kardeş paket.
+     */
+    @Nullable
+    private Intent launchIntentFor(String pkg) {
+        PackageManager pm = appContext.getPackageManager();
+        Intent launch = pm.getLaunchIntentForPackage(pkg);
+        if (launch != null) {
+            return launch;
+        }
+        String sibling = siblingLauncherPackage(pm, pkg);
+        if (sibling == null) {
+            Log.w(TAG, "no launcher for media source " + pkg);
+            return null;
+        }
+        Log.i(TAG, "media source " + pkg + " has no launcher, opening sibling " + sibling);
+        return pm.getLaunchIntentForPackage(sibling);
+    }
+
+    @Nullable
+    private String siblingLauncherPackage(PackageManager pm, String pkg) {
+        int dot = pkg.lastIndexOf('.');
+        if (dot <= 0) {
+            return null;
+        }
+        String prefix = pkg.substring(0, dot + 1);
+        Intent query = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+        String found = null;
+        for (ResolveInfo ri : pm.queryIntentActivities(query, 0)) {
+            String other = ri.activityInfo != null ? ri.activityInfo.packageName : null;
+            if (other == null || other.equals(pkg) || other.equals(found)
+                    || other.equals(appContext.getPackageName()) || !other.startsWith(prefix)) {
+                continue;
+            }
+            if (pm.checkSignatures(pkg, other) != PackageManager.SIGNATURE_MATCH) {
+                continue;
+            }
+            if (found != null) {
+                return null; // birden çok aday: tahmin etme
+            }
+            found = other;
+        }
+        return found;
     }
 
     private void rememberSource(@Nullable String pkg) {
@@ -633,7 +697,7 @@ public final class LauncherMediaController {
     }
 
     @Nullable
-    private static MediaController pickController(@Nullable List<MediaController> controllers,
+    static MediaController pickController(@Nullable List<MediaController> controllers,
                                                   @Nullable MediaController current) {
         if (controllers == null || controllers.isEmpty()) {
             return null;
@@ -815,6 +879,12 @@ public final class LauncherMediaController {
         if (artwork == null && metadata != null) {
             artwork = metadata.getBitmap(MediaMetadata.METADATA_KEY_ART);
         }
+        if (artwork == null && metadata != null) {
+            artwork = metadata.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON);
+        }
+        if (artwork == null) {
+            artwork = artworkFromUri(firstArtUri(metadata));
+        }
         // Bluetooth servisi aynı şarkının üstverisini ~5 sn'de bir yeniden yollar ve her seferinde
         // yeni Bitmap nesnesi gelir; kapak titremesin diye aynı parçada eski örneği koru.
         String album = metadata != null
@@ -872,5 +942,113 @@ public final class LauncherMediaController {
                 Math.max(0L, positionMs),
                 Math.max(0L, durationMs),
                 artwork);
+    }
+
+    /** Kapak URI'si önceden çözüldüyse görseli döndürür; çözülmediyse arka planda yükleyip durumu yeniden yayınlar. */
+    @Nullable
+    private Bitmap artworkFromUri(@Nullable Uri uri) {
+        if (uri == null) {
+            return null;
+        }
+        String key = uri.toString();
+        if (key.equals(uriArtKey)) {
+            return uriArt;
+        }
+        if (key.equals(pendingArtUri)) {
+            return null;
+        }
+        pendingArtUri = key;
+        artLoader.execute(() -> {
+            Bitmap loaded = loadArtUri(uri);
+            mainHandler.post(() -> {
+                if (!key.equals(pendingArtUri)) {
+                    return;
+                }
+                pendingArtUri = null;
+                uriArtKey = key; // başarısızsa da kaydet: aynı URI için döngüyle tekrar denenmesin
+                uriArt = loaded;
+                if (loaded != null) {
+                    notifyState();
+                } else {
+                    Log.w(TAG, "artwork uri unreadable: " + uri.getScheme() + "://" + uri.getAuthority());
+                }
+            });
+        });
+        return null;
+    }
+
+    private static final int ART_EDGE_PX = 512;
+    private static final int ART_BYTES_CAP = 4 * 1024 * 1024;
+
+    @Nullable
+    private Bitmap loadArtUri(Uri uri) {
+        String scheme = uri.getScheme();
+        if (scheme == null) {
+            return null;
+        }
+        try {
+            byte[] raw;
+            if (scheme.equals("content") || scheme.equals("file") || scheme.equals("android.resource")) {
+                try (InputStream in = appContext.getContentResolver().openInputStream(uri)) {
+                    raw = in == null ? null : readCapped(in);
+                }
+            } else if (scheme.equals("http") || scheme.equals("https")) {
+                java.net.HttpURLConnection conn =
+                        (java.net.HttpURLConnection) new java.net.URL(uri.toString()).openConnection();
+                conn.setConnectTimeout(5000);
+                conn.setReadTimeout(5000);
+                try (InputStream in = conn.getInputStream()) {
+                    raw = readCapped(in);
+                } finally {
+                    conn.disconnect();
+                }
+            } else {
+                return null;
+            }
+            if (raw == null) {
+                return null;
+            }
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            BitmapFactory.decodeByteArray(raw, 0, raw.length, bounds);
+            BitmapFactory.Options opts = new BitmapFactory.Options();
+            int longest = Math.max(bounds.outWidth, bounds.outHeight);
+            while (longest / (opts.inSampleSize * 2) >= ART_EDGE_PX) {
+                opts.inSampleSize *= 2;
+            }
+            return BitmapFactory.decodeByteArray(raw, 0, raw.length, opts);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    @Nullable
+    private static byte[] readCapped(InputStream in) throws java.io.IOException {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        int n;
+        while ((n = in.read(buf)) >= 0) {
+            if (out.size() + n > ART_BYTES_CAP) {
+                return null;
+            }
+            out.write(buf, 0, n);
+        }
+        return out.toByteArray();
+    }
+
+    @Nullable
+    private static Uri firstArtUri(@Nullable MediaMetadata metadata) {
+        if (metadata == null) {
+            return null;
+        }
+        String[] keys = {MediaMetadata.METADATA_KEY_ALBUM_ART_URI, MediaMetadata.METADATA_KEY_ART_URI,
+                MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI};
+        for (String k : keys) {
+            String raw = metadata.getString(k);
+            if (raw != null && !raw.trim().isEmpty()) {
+                return Uri.parse(raw.trim());
+            }
+        }
+        return metadata.getDescription() != null ? metadata.getDescription().getIconUri() : null;
     }
 }

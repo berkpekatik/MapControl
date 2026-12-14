@@ -42,6 +42,8 @@ internal data class ClimateReadout(
     val airFlow: AirFlow? = null,
     /** Devridaim açık mı (HVAC 8 == 0); okunamadıysa null. */
     val recirc: Boolean? = null,
+    /** SYNC açık mı (HVAC 3 == 0); okunamadıysa null. */
+    val sync: Boolean? = null,
 )
 
 /**
@@ -68,7 +70,7 @@ class OurBottomBar(
 
     // --- Klima ---
     /**
-     * Fanın iki yanında hava yönü (yüz · ayak | cam) ve devridaim düğmeleri: Tiggo 8'de her zaman, Tiggo 7 ve dikey ekranda
+     * Fanın iki yanında hava yönü (yüz · ayak | cam), devridaim ve SYNC düğmeleri: Tiggo 8'de her zaman, Tiggo 7 ve dikey ekranda
      * (Jaecoo) "Klima hava tuşları" açıksa (varsayılan kapalı).
      */
     private val showAirButtons = VehicleProfile.active.showsAirButtons(HomeScreenPrefs.t7AirButtons(context))
@@ -113,6 +115,7 @@ class OurBottomBar(
         if (showAirButtons) {
             addView(climateControl.airView(AirButton.WINDOW), airLp())
             addView(climateControl.airView(AirButton.RECIRC), airLp())
+            addView(climateControl.airView(AirButton.SYNC), airLp())
         }
         addView(sep(), sepLp())
         addView(climateControl.passengerView, LinearLayout.LayoutParams(0, context.dp(80), 1f))
@@ -258,7 +261,7 @@ class OurBottomBar(
     /** Araçtan salt-okur: sürücü/yolcu sıcaklığı (HVAC 10/13), fan kademesi (HVAC 12) ve klima gücü (HVAC 18). Yazma yok. */
     private fun readClimate(): ClimateReadout {
         if (LauncherDemo.enabled) return ClimateReadout(true, LauncherDemo.DRIVER_TEMP, LauncherDemo.PASSENGER_TEMP, LauncherDemo.FAN_LEVEL,
-            power = LauncherDemo.climateOn, airFlow = LauncherDemo.airFlow, recirc = LauncherDemo.recirc)
+            power = LauncherDemo.climateOn, airFlow = LauncherDemo.airFlow, recirc = LauncherDemo.recirc, sync = LauncherDemo.sync)
         val proxy = CarInfoProxy.getInstance()
         if (!proxy.isServiceConnnected) return ClimateReadout()
         return try {
@@ -272,6 +275,7 @@ class OurBottomBar(
                 // Hava yönü ve devridaim yalnız hava düğmeleri gösteriliyorsa okunur ([showAirButtons]).
                 airFlow = if (showAirButtons) ClimateMath.airFlowFromRead(first(HvacID.ID_AC_MODE_ADJUST)) else null,
                 recirc = if (showAirButtons) ClimateMath.recircOn(first(HvacID.ID_AC_CIRCULATION_MODE)) else null,
+                sync = if (showAirButtons) ClimateMath.syncOn(first(HvacID.ID_AC_DUAL_MODE)) else null,
             )
         } catch (e: RuntimeException) {
             ClimateReadout()

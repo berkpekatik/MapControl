@@ -14,11 +14,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import org.json.JSONArray;
-import org.json.JSONObject;
 
-import java.net.HttpURLConnection;
-import java.net.URL;
 
 import androidx.core.content.ContextCompat;
 
@@ -29,7 +25,6 @@ import com.mapcontrol.manager.FloatingBackButtonManager;
 import com.mapcontrol.service.BootReceiver;
 import com.mapcontrol.util.AppLocaleManager;
 import com.mapcontrol.util.LauncherModeManager;
-import com.mapcontrol.util.PermissionProbeDialog;
 
 public class SettingsTabBuilder {
     public interface SettingsCallback {
@@ -103,25 +98,6 @@ public class SettingsTabBuilder {
         }
         createDiagnosticsSection(createSettingsCard(settingsTabContent));
         createServiceModeSection(createSettingsCard(settingsTabContent));
-
-        Button advancedToggle = new Button(context);
-        advancedToggle.setText(R.string.ui_advanced_show);
-        UiStyles.styleOemButton(advancedToggle, UiStyles.color(context, R.color.buttonSecondaryMuted));
-        settingsTabContent.addView(advancedToggle, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-        LinearLayout advanced = new LinearLayout(context);
-        advanced.setOrientation(LinearLayout.VERTICAL);
-        advanced.setVisibility(View.GONE);
-        settingsTabContent.addView(advanced);
-        advancedToggle.setOnClickListener(v -> {
-            boolean show = advanced.getVisibility() != View.VISIBLE;
-            advanced.setVisibility(show ? View.VISIBLE : View.GONE);
-            advancedToggle.setText(show ? R.string.ui_advanced_hide : R.string.ui_advanced_show);
-            if (show && advanced.getChildCount() == 0) {
-                createPermissionsSection(createSettingsCard(advanced));
-                createAppInfoSection(createSettingsCard(advanced));
-            }
-        });
         return scrollView;
     }
 
@@ -238,43 +214,6 @@ public class SettingsTabBuilder {
                 on -> prefs.edit().putBoolean(BootReceiver.KEY_BOOT_AUTO_LAUNCH_UI, on).apply());
     }
 
-    private void createPermissionsSection(LinearLayout parentContainer) {
-        TextView sectionTitle = new TextView(context);
-        sectionTitle.setText(R.string.settings_permissions_title);
-        UiStyles.setTextSize(sectionTitle, R.dimen.text_size_medium);
-        sectionTitle.setTextColor(UiStyles.color(context, R.color.textPrimary));
-        UiStyles.setFontStyle(sectionTitle, android.graphics.Typeface.BOLD);
-        sectionTitle.setPadding(0, 0, 0, 8);
-        parentContainer.addView(sectionTitle, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT));
-
-        TextView sectionDesc = new TextView(context);
-        sectionDesc.setText(R.string.settings_permissions_desc);
-        UiStyles.setTextSize(sectionDesc, R.dimen.text_size_small);
-        sectionDesc.setTextColor(UiStyles.color(context, R.color.textHint));
-        sectionDesc.setPadding(0, 0, 0, 8);
-        parentContainer.addView(sectionDesc, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT));
-
-        final Button toggle = new Button(context);
-        toggle.setText(R.string.settings_permissions_show);
-        UiStyles.styleOemButton(toggle, UiStyles.color(context, R.color.accentHighlight));
-        LinearLayout.LayoutParams toggleLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT);
-        toggleLp.setMargins(16, 0, 16, 8);
-        toggle.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                PermissionProbeDialog.show(context);
-            }
-        });
-        parentContainer.addView(toggle, toggleLp);
-    }
-
-    /** "Log Kaydını Geliştiriciye Gönder": onaydan sonra bir kez toplanır, maskelenir, hesaba yüklenir. */
     private void createDiagnosticsSection(LinearLayout parentContainer) {
         TextView title = new TextView(context);
         title.setText(R.string.diag_title);
@@ -544,19 +483,9 @@ public class SettingsTabBuilder {
                     if (isEnabled) {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                             if (!android.provider.Settings.canDrawOverlays(context)) {
-                                try {
-                                    Intent intent = new Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION);
-                                    intent.setData(android.net.Uri.parse("package:" + context.getPackageName()));
-                                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                                    context.startActivity(intent);
-                                    Toast.makeText(context, R.string.overlay_permission_toast, Toast.LENGTH_LONG).show();
-                                    floatingHandleRef[0].setLeftSelected(false);
-                                    return;
-                                } catch (Exception e) {
-                                    callback.log("İzin ayarlarına gidilemedi: " + e.getMessage());
-                                    floatingHandleRef[0].setLeftSelected(false);
-                                    return;
-                                }
+                                floatingBackButtonManager.requestOverlayPermission();
+                                floatingHandleRef[0].setLeftSelected(false);
+                                return;
                             }
                         }
                         floatingBackButtonManager.show();
@@ -572,15 +501,6 @@ public class SettingsTabBuilder {
             boolean enabled = FloatingBackButtonManager.loadEnabledState(context);
             if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
                     && !android.provider.Settings.canDrawOverlays(context)) {
-                try {
-                    Intent intent = new Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION);
-                    intent.setData(android.net.Uri.parse("package:" + context.getPackageName()));
-                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    context.startActivity(intent);
-                    Toast.makeText(context, R.string.overlay_permission_toast, Toast.LENGTH_LONG).show();
-                } catch (Exception e) {
-                    callback.log("İzin ayarlarına gidilemedi: " + e.getMessage());
-                }
                 floatingHandleRef[0].setLeftSelected(false);
                 return;
             }
@@ -590,220 +510,6 @@ public class SettingsTabBuilder {
                 floatingBackButtonManager.hide();
             }
         });
-    }
-
-    private void createAppInfoSection(LinearLayout parentContainer) {
-        TextView appInfoTitle = new TextView(context);
-        appInfoTitle.setText(R.string.settings_app_about_title);
-        UiStyles.setTextSize(appInfoTitle, R.dimen.text_size_medium);
-        appInfoTitle.setTextColor(UiStyles.color(context, R.color.textPrimary));
-        UiStyles.setFontStyle(appInfoTitle, android.graphics.Typeface.BOLD);
-        appInfoTitle.setPadding(16, 24, 16, 8);
-        parentContainer.addView(appInfoTitle, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT));
-
-        TextView versionTitle = new TextView(context);
-        versionTitle.setText(R.string.settings_version_title);
-        UiStyles.setTextSize(versionTitle, R.dimen.text_size_normal);
-        versionTitle.setTextColor(UiStyles.color(context, R.color.textPrimary));
-        UiStyles.setFontStyle(versionTitle, android.graphics.Typeface.BOLD);
-        versionTitle.setPadding(16, 16, 16, 8);
-        parentContainer.addView(versionTitle, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT));
-
-        TextView versionText = new TextView(context);
-        try {
-            String versionName = context.getPackageManager().getPackageInfo(context.getPackageName(), 0).versionName;
-            versionText.setText(context.getString(R.string.settings_version_current, versionName));
-        } catch (PackageManager.NameNotFoundException e) {
-            versionText.setText(R.string.settings_version_current_unknown);
-        }
-        UiStyles.setTextSize(versionText, R.dimen.text_size_small);
-        versionText.setTextColor(UiStyles.color(context, R.color.textHint));
-        versionText.setPadding(16, 0, 16, 16);
-        parentContainer.addView(versionText, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT));
-
-        TextView latestVersionText = new TextView(context);
-        latestVersionText.setId(View.generateViewId());
-        latestVersionText.setText(R.string.settings_version_latest_loading);
-        UiStyles.setTextSize(latestVersionText, R.dimen.text_size_small);
-        latestVersionText.setTextColor(UiStyles.color(context, R.color.textHint));
-        latestVersionText.setPadding(16, 0, 16, 16);
-        parentContainer.addView(latestVersionText, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT));
-
-        TextView freeInstallTitle = new TextView(context);
-        freeInstallTitle.setText(R.string.settings_install_title);
-        UiStyles.setTextSize(freeInstallTitle, R.dimen.text_size_normal);
-        freeInstallTitle.setTextColor(UiStyles.color(context, R.color.textPrimary));
-        UiStyles.setFontStyle(freeInstallTitle, android.graphics.Typeface.BOLD);
-        freeInstallTitle.setPadding(16, 16, 16, 8);
-        parentContainer.addView(freeInstallTitle, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT));
-
-        TextView freeInstallText = new TextView(context);
-        freeInstallText.setText(R.string.settings_install_body);
-        UiStyles.setTextSize(freeInstallText, R.dimen.text_size_small);
-        freeInstallText.setTextColor(UiStyles.color(context, R.color.textHint));
-        freeInstallText.setPadding(16, 0, 16, 16);
-        parentContainer.addView(freeInstallText, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT));
-
-        TextView changelogTitle = new TextView(context);
-        changelogTitle.setText(R.string.settings_changelog_title);
-        UiStyles.setTextSize(changelogTitle, R.dimen.text_size_normal);
-        changelogTitle.setTextColor(UiStyles.color(context, R.color.textPrimary));
-        UiStyles.setFontStyle(changelogTitle, android.graphics.Typeface.BOLD);
-        changelogTitle.setPadding(16, 16, 16, 8);
-        parentContainer.addView(changelogTitle, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT));
-
-        TextView changelogText = new TextView(context);
-        changelogText.setId(View.generateViewId());
-        changelogText.setText(R.string.common_loading);
-        UiStyles.setTextSize(changelogText, R.dimen.text_size_small);
-        changelogText.setTextColor(UiStyles.color(context, R.color.textHint));
-        changelogText.setPadding(16, 0, 16, 16);
-        changelogText.setLineSpacing(4, 1.0f);
-        parentContainer.addView(changelogText, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT));
-
-        fetchAnnouncement(latestVersionText, changelogText);
-    }
-
-    private void fetchAnnouncement(TextView latestVersionView, TextView changelogView) {
-        new Thread(() -> {
-            try {
-                String currentVersion = "1.0.0";
-                try {
-                    currentVersion = context.getPackageManager().getPackageInfo(context.getPackageName(), 0).versionName;
-                } catch (PackageManager.NameNotFoundException ignored) {
-                }
-
-                String token = callback.getCarToken();
-                URL url = new URL("https://api.vnoisy.dev/api/announcement/get");
-                HttpURLConnection connection = (HttpURLConnection) url.openConnection();
-                connection.setRequestMethod("GET");
-                connection.setConnectTimeout(5000);
-                connection.setReadTimeout(5000);
-
-                if (token != null && !token.isEmpty()) {
-                    connection.setRequestProperty("Authorization", "Bearer " + token);
-                }
-
-                int responseCode = connection.getResponseCode();
-                if (responseCode == HttpURLConnection.HTTP_OK) {
-                    java.io.BufferedReader reader = new java.io.BufferedReader(
-                            new java.io.InputStreamReader(connection.getInputStream()));
-                    StringBuilder response = new StringBuilder();
-                    String line;
-                    while ((line = reader.readLine()) != null) {
-                        response.append(line);
-                    }
-                    reader.close();
-
-                    String responseStr = response.toString().trim();
-                    if (responseStr.startsWith("[")) {
-                        JSONArray announcements = new JSONArray(responseStr);
-                        StringBuilder changelogBuilder = new StringBuilder();
-                        String latestVersionFromApi = currentVersion;
-
-                        for (int i = 0; i < announcements.length(); i++) {
-                            JSONObject announcement = announcements.getJSONObject(i);
-                            String version = announcement.optString("version", "");
-                            String title = announcement.optString("title", "");
-                            String message = announcement.optString("message", "");
-
-                            if (!version.isEmpty() && compareVersions(version, latestVersionFromApi) > 0) {
-                                latestVersionFromApi = version;
-                            }
-
-                            if (!title.isEmpty() || !message.isEmpty()) {
-                                if (changelogBuilder.length() > 0) {
-                                    changelogBuilder.append("\n\n");
-                                }
-                                if (!version.isEmpty()) {
-                                    changelogBuilder.append(context.getString(R.string.settings_changelog_version_prefix)).append(version);
-                                    if (!title.isEmpty()) {
-                                        changelogBuilder.append(" - ");
-                                    } else {
-                                        changelogBuilder.append("\n");
-                                    }
-                                }
-                                if (!title.isEmpty()) {
-                                    changelogBuilder.append(title).append("\n");
-                                }
-                                if (!message.isEmpty()) {
-                                    changelogBuilder.append(message);
-                                }
-                            }
-                        }
-
-                        final String finalLatestVersion = latestVersionFromApi;
-                        final String finalChangelog = changelogBuilder.length() > 0
-                                ? changelogBuilder.toString() : context.getString(R.string.settings_changelog_not_found);
-
-                        handler.post(() -> {
-                            latestVersionView.setText(context.getString(R.string.settings_version_latest, finalLatestVersion));
-                            changelogView.setText(finalChangelog);
-                        });
-                    } else {
-                        JSONObject json = new JSONObject(responseStr);
-                        String latestVersion = json.optString("version", currentVersion);
-                        String changelog = json.optString("changelog", json.optString("message",
-                                context.getString(R.string.settings_changelog_not_found)));
-
-                        handler.post(() -> {
-                            latestVersionView.setText(context.getString(R.string.settings_version_latest, latestVersion));
-                            CharSequence parsed = parseMarkdown(changelog);
-                            changelogView.setText(parsed != null ? parsed : changelog);
-                        });
-                    }
-                } else {
-                    handler.post(() -> {
-                        latestVersionView.setText(R.string.settings_version_latest_failed);
-                        changelogView.setText(context.getString(R.string.settings_changelog_load_failed, responseCode));
-                    });
-                }
-                connection.disconnect();
-            } catch (Exception e) {
-                handler.post(() -> {
-                    latestVersionView.setText(R.string.settings_version_latest_error);
-                    changelogView.setText(context.getString(R.string.settings_changelog_load_error, e.getMessage()));
-                });
-                callback.log("fetchAnnouncement hatası: " + e.getMessage());
-            }
-        }).start();
-    }
-
-    private int compareVersions(String v1, String v2) {
-        try {
-            String[] parts1 = v1.split("\\.");
-            String[] parts2 = v2.split("\\.");
-            int maxLength = Math.max(parts1.length, parts2.length);
-            for (int i = 0; i < maxLength; i++) {
-                int num1 = (i < parts1.length) ? Integer.parseInt(parts1[i]) : 0;
-                int num2 = (i < parts2.length) ? Integer.parseInt(parts2[i]) : 0;
-                if (num1 > num2) return 1;
-                if (num1 < num2) return -1;
-            }
-            return 0;
-        } catch (Exception e) {
-            return v1.compareTo(v2);
-        }
-    }
-
-    private android.text.SpannableString parseMarkdown(String markdownText) {
-        return com.mapcontrol.util.MarkdownUtil.parse(markdownText);
     }
 
     /**

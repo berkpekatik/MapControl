@@ -20,9 +20,15 @@ import java.util.List;
  * <pre>
  * {"version":1,
  *  "sunroof":{"enabled":false,"mode":0,"sensitivity":1,"targetScope":1,"rainGuard":true,"speedGuard":true,"closeAtNight":false},
- *  "climate":{"enabled":false,"rules":{"driver_heat":{"enabled":false,"delayMinutes":0,"compare":0,"tempC":6,"level":2}, ...}},
+ *  "climate":{"enabled":false,"rearmCooldownMinutes":0,"windshieldHeatOnly":false,
+ *             "rules":{"driver_heat":{"enabled":false,"startDelayMinutes":0,"delayMinutes":0,"compare":0,"tempC":6,"level":2}, ...}},
  *  "memory":{"driveMode":-1,"assistsOff":{"iss":false,"spdLimit":false,"ldw":false,"ldp":false,"fcw":false,"aeb":false,"cpd":false},"childLock":false}}
  * </pre>
+ *
+ * {@code startDelayMinutes} (kontaktan sonra açılma gecikmesi), {@code rearmCooldownMinutes} (kısa mola beklemesi) ve
+ * {@code windshieldHeatOnly} (ön cam kuralı yalnız rezistansı açar) sonradan eklendi: eski yedekte yoksa araçtaki
+ * değer olduğu gibi kalır. Telefon bu belgeyle klima kurallarını doğrudan da düzenler ({@code PUT} yalnız
+ * {@code climate} bölümüyle).
  *
  * Belgeye isteğe bağlı bir {@code "app"} bölümü de girer (MapControl tercihleri, bkz. {@link AppBackup}); {@code version}
  * 1 kalır, bilmeyen eski araç bölümü yok sayar.
@@ -119,6 +125,7 @@ public final class AutomationBackup {
             ClimateAutomationStore.Rule r = ClimateAutomationStore.getRule(main, id);
             rules.put(id, new JSONObject()
                     .put("enabled", r.enabled)
+                    .put("startDelayMinutes", r.startDelayMinutes)
                     .put("delayMinutes", r.delayMinutes)
                     .put("compare", r.compare)
                     .put("tempC", r.tempC)
@@ -126,6 +133,8 @@ public final class AutomationBackup {
         }
         JSONObject climate = new JSONObject()
                 .put("enabled", ClimateAutomationStore.isMasterEnabled(main))
+                .put("rearmCooldownMinutes", ClimateAutomationStore.getRearmCooldownMinutes(main))
+                .put("windshieldHeatOnly", ClimateAutomationStore.isWindshieldHeatOnly(main))
                 .put("rules", rules);
         JSONObject off = new JSONObject();
         for (String[] a : ASSISTS) {
@@ -209,6 +218,8 @@ public final class AutomationBackup {
 
         SharedPreferences.Editor mainEdit = main.edit();
         Boolean masterValue = null;
+        Integer rearmCooldown = null;
+        Boolean windshieldHeatOnly = null;
         List<String> ruleIds = new ArrayList<>();
         List<ClimateAutomationStore.Rule> parsedRules = new ArrayList<>();
         if (climate != null) {
@@ -218,6 +229,16 @@ public final class AutomationBackup {
                     masterValue = (Boolean) v;
                 } else {
                     errors.add("climate.enabled");
+                }
+            }
+            rearmCooldown = intIn(climate, "rearmCooldownMinutes", 0,
+                    ClimateAutomationStore.REARM_COOLDOWN_MAX_MINUTES, "climate", errors);
+            if (climate.has("windshieldHeatOnly")) {
+                Object v = climate.opt("windshieldHeatOnly");
+                if (v instanceof Boolean) {
+                    windshieldHeatOnly = (Boolean) v;
+                } else {
+                    errors.add("climate.windshieldHeatOnly");
                 }
             }
             JSONObject rules = climate.optJSONObject("rules");
@@ -308,6 +329,12 @@ public final class AutomationBackup {
         if (masterValue != null) {
             mainEdit.putBoolean("climateAutoEnabled", masterValue).commit();
         }
+        if (rearmCooldown != null) {
+            ClimateAutomationStore.setRearmCooldownMinutes(main, rearmCooldown);
+        }
+        if (windshieldHeatOnly != null) {
+            ClimateAutomationStore.setWindshieldHeatOnly(main, windshieldHeatOnly);
+        }
         for (int i = 0; i < ruleIds.size(); i++) {
             ClimateAutomationStore.putRule(main, ruleIds.get(i), parsedRules.get(i));
         }
@@ -361,6 +388,33 @@ public final class AutomationBackup {
         return null;
     }
 
+    /**
+     * Klima bölümünde [before] ile [after] arasında değişenler (ikisi de {@link #export} çıktısının {@code climate}
+     * bölümü). Klima motoru değişikliği bununla öğrenir: {@code "enabled"} (ana anahtar),
+     * {@code "rearmCooldownMinutes"}, {@code "windshieldHeatOnly"} ve değişen kuralların kimlikleri.
+     */
+    public static List<String> climateChanges(JSONObject before, JSONObject after) {
+        List<String> out = new ArrayList<>();
+        if (before == null || after == null) {
+            return out;
+        }
+        for (String key : new String[]{"enabled", "rearmCooldownMinutes", "windshieldHeatOnly"}) {
+            if (!String.valueOf(before.opt(key)).equals(String.valueOf(after.opt(key)))) {
+                out.add(key);
+            }
+        }
+        JSONObject rb = before.optJSONObject("rules");
+        JSONObject ra = after.optJSONObject("rules");
+        for (String id : ClimateAutomationStore.ALL_IDS) {
+            JSONObject b = rb == null ? null : rb.optJSONObject(id);
+            JSONObject a = ra == null ? null : ra.optJSONObject(id);
+            if (!String.valueOf(b).equals(String.valueOf(a))) {
+                out.add(id);
+            }
+        }
+        return out;
+    }
+
     /** Gizli (arayüzde görünmeyen) kural yedeğe girmez; geri yüklemede de kabul edilmez. */
     private static boolean isKnownRule(String id) {
         for (String known : ClimateAutomationStore.ALL_IDS) {
@@ -389,10 +443,14 @@ public final class AutomationBackup {
                 ok = false;
             }
         }
+        Integer startDelay = intIn(o, "startDelayMinutes", 0, ClimateAutomationStore.DELAY_MAX_MINUTES, at, errors);
         Integer delay = intIn(o, "delayMinutes", 0, ClimateAutomationStore.DELAY_MAX_MINUTES, at, errors);
         Integer cmp = intIn(o, "compare", ClimateAutomationStore.CMP_LT, ClimateAutomationStore.CMP_GTE, at, errors);
         Integer temp = intIn(o, "tempC", ClimateAutomationStore.TEMP_MIN, ClimateAutomationStore.TEMP_MAX, at, errors);
         Integer level = intIn(o, "level", ClimateAutomationStore.LEVEL_MIN, ClimateAutomationStore.LEVEL_MAX, at, errors);
+        if (startDelay != null) {
+            rule.startDelayMinutes = startDelay;
+        }
         if (delay != null) {
             rule.delayMinutes = delay;
         }

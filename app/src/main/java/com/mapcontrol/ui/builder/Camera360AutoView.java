@@ -331,10 +331,15 @@ final class Camera360AutoView {
         return card;
     }
 
+    private final android.os.Handler mainHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+
     private void onToggle(boolean enabled) {
         if (!enabled) {
-            dvr.setAutoInternalEnabled(false);
-            refresh();
+            // Senkron :cam cagrisi: ana thread'de yapilmaz.
+            new Thread(() -> {
+                dvr.setAutoInternalEnabled(false);
+                mainHandler.post(this::refresh);
+            }, "dvr-auto-int").start();
             return;
         }
         if (!dvr.canEnableAutoInternal()) {
@@ -348,10 +353,13 @@ final class Camera360AutoView {
                 .setMessage(ui.context.getString(R.string.camera360_auto_consent_msg,
                         dvr.getInternalDir().getAbsolutePath()))
                 .setPositiveButton(R.string.camera360_auto_consent_ok, (d, w) -> {
-                    if (!dvr.setAutoInternalEnabled(true)) {
-                        enableSegment.syncVisualWithoutCommit(false);
-                    }
-                    refresh();
+                    new Thread(() -> {
+                        boolean ok = dvr.setAutoInternalEnabled(true);
+                        mainHandler.post(() -> {
+                            if (!ok) enableSegment.syncVisualWithoutCommit(false);
+                            refresh();
+                        });
+                    }, "dvr-auto-int").start();
                 })
                 .setNegativeButton(R.string.camera360_cancel, (d, w) -> {
                     enableSegment.syncVisualWithoutCommit(false);
@@ -444,8 +452,8 @@ final class Camera360AutoView {
 
     private void updateRecLine() {
         recLine.setText(ui.context.getString(R.string.camera360_auto_recording_line,
-                Camera360Ui.formatElapsed(dvr.recorder().getElapsedMs()),
-                Camera360Ui.formatSize(dvr.recorder().getTotalBytes())));
+                Camera360Ui.formatElapsed(dvr.getElapsedMs()),
+                Camera360Ui.formatSize(dvr.getTotalBytes())));
     }
 
     private void updatePulse(boolean on) {

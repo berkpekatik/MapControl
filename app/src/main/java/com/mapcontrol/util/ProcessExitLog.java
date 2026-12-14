@@ -72,10 +72,11 @@ public final class ProcessExitLog {
             }
             newest = Math.max(newest, exit.getTimestamp());
             String reason = reasonName(exit.getReason());
-            Log.w(TAG, reason + " at=" + exit.getTimestamp() + " importance=" + exit.getImportance()
+            Log.w(TAG, reason + " process=" + exit.getProcessName() + " at=" + exit.getTimestamp() + " importance=" + exit.getImportance()
                     + " status=" + exit.getStatus() + " desc=" + exit.getDescription());
             if (shouldReport(exit.getReason(), exit.getDescription())) {
                 Map<String, String> extras = new LinkedHashMap<>();
+                extras.put("process", String.valueOf(exit.getProcessName()));
                 extras.put("timestamp", String.valueOf(exit.getTimestamp()));
                 extras.put("importance", String.valueOf(exit.getImportance()));
                 extras.put("status", String.valueOf(exit.getStatus()));

@@ -81,6 +81,14 @@ public final class AppBackup {
         int screenWidth();
 
         int screenHeight();
+
+        /**
+         * {@link #FILE_CAMERA} anahtarlarinin tek yazari :cam surecidir; gercek ortam dosyaya yazmak yerine
+         * degeri :cam'e iletir ve {@code true} doner. Varsayilan {@code false}: dosyaya yazilir.
+         */
+        default boolean applyCameraSetting(String key, Object value) {
+            return false;
+        }
     }
 
     /**
@@ -424,6 +432,9 @@ public final class AppBackup {
             Map<String, SharedPreferences.Editor> editors = new LinkedHashMap<>();
             for (Object[] w : writes) {
                 Field f = (Field) w[0];
+                if (FILE_CAMERA.equals(f.file) && env.applyCameraSetting(f.key, w[1])) {
+                    continue;
+                }
                 SharedPreferences.Editor ed = editors.get(f.file);
                 if (ed == null) {
                     ed = env.prefs(f.file).edit();

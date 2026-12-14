@@ -1,75 +1,56 @@
 package com.mapcontrol.dvr;
 
-import android.content.BroadcastReceiver;
 import android.content.Context;
-import android.content.Intent;
-import android.content.IntentFilter;
-import android.content.SharedPreferences;
-import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
-import android.os.SystemClock;
-import android.net.Uri;
-import android.os.storage.StorageManager;
-import android.os.storage.StorageVolume;
+import android.os.RemoteException;
 import android.util.Log;
+import android.view.Surface;
 
-import com.desaysv.ivi.extra.project.carinfo.ReadOnlyID;
-import com.desaysv.ivi.extra.project.carinfo.proxy.CarInfoProxy;
-import com.desaysv.ivi.vdb.event.id.carinfo.VDEventCarInfo;
-import com.mapcontrol.service.RecordingService;
-import com.mapcontrol.util.AppLaunchHelper;
-import com.mapcontrol.util.ClusterNavigationState;
-import com.mapcontrol.util.DisplayHelper;
+import com.mapcontrol.BuildConfig;
+import com.mapcontrol.dvr.ipc.CameraClient;
+import com.mapcontrol.dvr.ipc.ClipParcel;
+import com.mapcontrol.dvr.ipc.DvrClientState;
+import com.mapcontrol.dvr.ipc.DvrKeys;
+import com.mapcontrol.dvr.ipc.DvrSnapshot;
+import com.mapcontrol.dvr.ipc.ICameraService;
+import com.mapcontrol.dvr.ipc.IpcThreadGuard;
 
 import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
-import java.nio.channels.FileChannel;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
-import java.util.function.Supplier;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 
 /**
- * Uygulama genelinde tek kayit sahibi. Uc kaynak ayni {@link CameraRecorder}'i paylasir:
- * <ul>
- *   <li>Elle USB kaydi (Kamera 360 &gt; USB Kayit)</li>
- *   <li>Kontakla USB'ye otomatik kayit (powermode 2 + USB takili)</li>
- *   <li>Arac ici otomatik kayit: {@link #getInternalDir()}, 3 dk klipler, 960x600</li>
- * </ul>
- * Kayit her zaman tek mozaik dosyadir (tek encoder). Tum kaynaklar 3 dk kliplere bolunur ve
- * klipler "_id_N" alir; USB'de de dongusel silme vardir, ancak yalnizca id'li klipler silinir
- * (id'siz eski kayitlara ve diger dosyalara dokunulmaz).
- * Arac ici mod acikken USB kaydi ve USB otomatik kayit kullanilamaz; USB otomatik
- * kayit acikken arac ici mod kullanilamaz. Arac ici modda bos alan her zaman en az
- * {@link #RESERVE_BYTES} kalir. Klipler zaman damgasi + artan "_id_N" ile adlandirilir
- * (son id'den devam eder, yoksa 1); rezerv asilmaya basladiginda en kucuk id'li klipten
- * baslanarak yer acilana kadar silinir. Tarihe gore silme yoktur.
- *
- * Tum durum main thread'de tutulur; dosya tarama/silme {@code dvr-io} thread'indedir.
+ * Ana surecin kamera/kayit cephesi. Gercek is {@code :cam} surecindeki {@link DvrCore}'dadir;
+ * bu sinif ayni imzalari korur, ayar/komutlari AIDL ile iletir ve {@link DvrSnapshot} onbellegini
+ * okur. Dinleyiciler ana thread'de cagrilir. Senkron (sonuc donen) cagrilar yalnizca arka plan
+ * thread'inden yapilmalidir; ana thread'den yalnizca oneway cagrilar vardir.
  */
 public final class DvrController {
     private static final String TAG = "DvrController";
 
     public enum Source { NONE, MANUAL_USB, AUTO_USB, AUTO_INTERNAL }
 
-    /** Arac ici kayit boyutu: tek mozaik dosya (s_), tek encoder. */
-    private static final int INTERNAL_WIDTH = 960;
-    private static final int INTERNAL_HEIGHT = 600;
-
     public enum AutoStatus {
         OFF, WAITING_IGNITION, STARTING, RECORDING, SUSPENDED,
         NO_CAMERA, NOT_WRITABLE, LOW_SPACE, NO_USB, USB_FULL, ERROR
     }
+
+    /** {@link #startManualUsbAsync} sonucu. */
+    public enum ManualStart { STARTED, UNSUPPORTED, BLOCKED_INTERNAL, BUSY, NO_USB, NOT_WRITABLE, USB_FULL, NO_CAMERA }
 
     public static final String USB_DIR_NAME = "MapControl";
     public static final String USB_EXPORT_DIR_NAME = "Klipler";
@@ -77,51 +58,13 @@ public final class DvrController {
     public static final long RESERVE_BYTES = 2_000_000_000L;
     public static final long SEGMENT_MS = 3 * 60_000L;
     public static final long MIN_USB_FIT_MINUTES = 10;
-    /** Rezervin ustunde kayda baslamak icin gereken en az sure. */
-    private static final long MIN_INTERNAL_START_MINUTES = 10;
-    /**
-     * Kayit surerken rezervin ustunde tutulan tampon: bir klibin (3 dk) + 1 dk boyutu.
-     * Sonraki klip acilmadan once bu kadar yer yoksa en kucuk id'li klipler silinir.
-     */
-    private static final long HEADROOM_MINUTES = SEGMENT_MS / 60_000L + 1;
-
     public static final String PREFS = "camera360";
-    private static final String KEY_AUTO_INTERNAL = "autoInternal";
-    private static final String KEY_AUTO_USB = "autoUsb";
-    private static final String KEY_RES_INDEX = "resIndex";
-    /** USB kayit duzeni: false tek tuval (mozaik), true secili kameralar ayri dosyalarda. */
-    private static final String KEY_USB_SEPARATE = "usbSeparate";
-    /** Ayri USB kaydinda kameralar: bit i = kamera i (0=On,1=Sag,2=Sol,3=Arka). */
-    private static final String KEY_USB_CAM_MASK = "usbCamMask";
-    /** Kayit kodlama yolu CPU'ya zorlu (varsayilan GPU yuzey yolu, kurulamazsa zaten CPU'ya duser). */
-    private static final String KEY_CPU_RENDER = "cpuRender";
-    /** Kamera tamponlari onbellekli ("hizli okuma"); gizli ayar, varsayilan acik. */
-    private static final String KEY_ION_CACHED = "ionCached";
-    /**
-     * Kayit (encoder'lar) acikken true. Surec kayit sirasinda olurse (or. son uygulamalardan
-     * kaydirma: bu ROM on plan servisine ragmen sureci oldurur) true kalir; sonraki acilista
-     * okunur ve otomatik kayit {@link #UNCLEAN_EXIT_HOLD_MS} ertelenir.
-     */
-    private static final String KEY_REC_ACTIVE = "recActive";
-    /**
-     * Kirli cikistan sonra otomatik kayit beklemesi. Qualcomm media.hwcodec cokup yeniden
-     * baslarken hemen yeni encoder acmak cokmeyi zincirleme hale getiriyordu (aracta: HAL ikinci
-     * kez coktu, ardindan surfaceflinger dongusu ve siyah ekran).
-     */
-    private static final long UNCLEAN_EXIT_HOLD_MS = 20_000;
-    /** Kurulum oncesi kaydin ve kameralarin kapanmasi icin en fazla bekleme. */
-    private static final long PREPARE_INSTALL_TIMEOUT_MS = 20_000;
-    private static final long CLUSTER_SPLASH_REMOVE_TIMEOUT_MS = 2_000;
-    /** USB ayrilirken otomatik kayit ve kameralar bu sure kapali kalir (vold isi bitsin). */
-    private static final long VOLUME_STOP_HOLD_MS = 15_000;
-    /** Sinyal geldiginde kameralarin kapanmasi icin en fazla bekleme. */
-    private static final long VOLUME_STOP_WAIT_MS = 5_000;
-    /** Kayit uyarisi (kaydirarak kapatma / guncelleme) bir kez gosterildi. */
-    private static final String KEY_KILL_WARNING_SHOWN = "killWarningShown";
+    public static final int[] CLEAN_MINUTE_OPTIONS = {0, 10, 20, 30};
+    public static final int ALL_CAM_MASK = 0xF;
 
-    private static final long TICK_MS = 10_000;
-    private static final long RETRY_MS = 30_000;
-    private static final String HUB_TAG_PROBE = "dvr-auto";
+    /** DvrCore.PREPARE_INSTALL_TIMEOUT_MS (20 sn) + binder payi; ikisi esit tutulmali. */
+    private static final long PREPARE_INSTALL_CALL_MS = 20_000 + 2_000;
+    private static final long SYNC_CALL_MS = 3000;
 
     public interface Listener {
         default void onStarted(Source source, File file) {
@@ -138,7 +81,7 @@ public final class DvrController {
         }
     }
 
-    /** Arac ici depolama ozeti (dvr-io thread'inde hesaplanir). */
+    /** Arac ici depolama ozeti. */
     public static final class StorageInfo {
         public boolean writable;
         public long freeBytes = -1;
@@ -147,7 +90,7 @@ public final class DvrController {
         public int clipCount;
         public long oldestClipMs;
         /** Hesaplandigi andaki kayit modunun dakikalik boyutu. */
-        public long bytesPerMinute = internalBytesPerMinute();
+        public long bytesPerMinute;
 
         /** Klipler icin kullanilabilecek toplam alan: bos + mevcut klipler - rezerv. */
         public long recordBudgetBytes() {
@@ -160,9 +103,36 @@ public final class DvrController {
         }
     }
 
+    public interface ClipsCallback {
+        void onClips(List<DvrClipStore.Clip> clips);
+    }
+
+    public interface ExportCallback {
+        void onProgress(int percent);
+
+        void onDone(File targetDir, String error);
+    }
+
+    public interface DeleteCallback {
+        void onDeleted(int clipCount);
+    }
+
+    /** Ana thread'de cagrilir. */
+    public interface ParkPhotoCallback {
+        void onResult(boolean ok, String note, long capturedAt);
+    }
+
+    private interface RemoteCall {
+        void run(ICameraService s) throws RemoteException;
+    }
+
+    private interface SyncCall {
+        boolean run(ICameraService s) throws RemoteException;
+    }
+
     private static volatile DvrController instance;
 
-    /** Oluşturmadan mevcut örneği döndürür (tanılama: yan etkisiz okuma). */
+    /** Olusturmadan mevcut ornegi dondurur (tanilama: yan etkisiz okuma). */
     public static DvrController peek() {
         return instance;
     }
@@ -174,234 +144,131 @@ public final class DvrController {
         return instance;
     }
 
-    /**
-     * Çöken süreçte açık klibi kapatır. Ana iş parçacığı ölmüş olabileceği için ona iş göndermez,
-     * kilit almaz (çökme kilit altında olmuş olabilir) ve denetleyici henüz yoksa oluşturmaz.
-     */
-    public static void finishRecordingForCrash(long timeoutMs) throws InterruptedException {
-        DvrController controller = instance;
-        if (controller != null) {
-            controller.recorder.finishForCrash(timeoutMs);
-        }
-    }
-
     private final Context app;
-    private final File internalDir;
-    private final SharedPreferences prefs;
     private final Handler main = new Handler(Looper.getMainLooper());
-    private final ExecutorService io = Executors.newSingleThreadExecutor(r -> new Thread(r, "dvr-io"));
-    /** USB yoklamasi: dvr-io'daki uzun islerin (listeleme/silme) arkasinda beklemesin. */
+    private final CameraClient client;
+    private final DvrClientState state;
+    private final List<Listener> listeners = new CopyOnWriteArrayList<>();
+    private final List<CameraHub.StateListener> camStateListeners = new CopyOnWriteArrayList<>();
+    private volatile CameraGlEngine.FpsListener fpsListener;
+    private final boolean cameraSupported = new File("/dev/hab").exists();
+    private volatile int[] camStates = new int[4];
+    private volatile File internalDirFallback;
+
+    private final AtomicInteger requestIds = new AtomicInteger();
+    private final AtomicInteger auxTokens = new AtomicInteger();
+    private final Map<Integer, Consumer<ManualStart>> manualCbs = new ConcurrentHashMap<>();
+    private final Map<Integer, ClipsCallback> clipCbs = new ConcurrentHashMap<>();
+    private final Map<Integer, ExportCallback> exportCbs = new ConcurrentHashMap<>();
+    private final Map<Integer, DeleteCallback> deleteCbs = new ConcurrentHashMap<>();
+    private final Map<Integer, ParkPhotoCallback> parkCbs = new ConcurrentHashMap<>();
+    private final Map<Integer, Runnable> auxReleased = new ConcurrentHashMap<>();
+
+    /** Yeniden baglaninca :cam'a tekrar gonderilen durum. */
+    private final Object replayLock = new Object();
+    private Surface previewSurface;
+    private int previewW;
+    private int previewH;
+    private Boolean previewEnabled;
+    private Surface auxSurface;
+    private int auxW;
+    private int auxH;
+    private int auxCam;
+    private float auxDewarp;
+    private Integer bigCam;
+    private Float dewarp;
+    private Integer powerMode;
+    private final Set<String> hubTags = new HashSet<>();
+
+    /** Senkron cagrilar icin (Future ile zaman asimi). */
+    private final ExecutorService syncPool = Executors.newCachedThreadPool(r -> {
+        Thread t = new Thread(r, "dvr-ipc");
+        t.setDaemon(true);
+        return t;
+    });
+    /** USB yoklamasi: StorageManager binder cagrisi ana thread'i tutmasin. */
     private final ExecutorService usbProbe = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "dvr-usb");
         t.setDaemon(true);
         return t;
     });
-    private final CameraRecorder recorder = new CameraRecorder();
-    private final List<Listener> listeners = new CopyOnWriteArrayList<>();
-    private final boolean cameraSupported = new File("/dev/hab").exists();
-
-    private Source source = Source.NONE;
-    private int powerMode = -1;
-    private boolean suspended;
-    private boolean starting;
-    private long retryAfterMs;
-    /** Bu zamandan once otomatik kayit baslatilmaz (kirli cikis / acil durdurma sonrasi). */
-    private long holdUntilMs;
-    private AutoStatus autoStatus = AutoStatus.OFF;
-    private String lastError;
-    private volatile StorageInfo storage = new StorageInfo();
-    private volatile Supplier<Integer> speedSupplier;
-    private volatile Supplier<String> gearSupplier;
-    private boolean ticking;
-
-    private final Runnable tickRunnable = new Runnable() {
-        @Override
-        public void run() {
-            tick();
-            main.postDelayed(this, TICK_MS);
-        }
-    };
 
     private DvrController(Context app) {
         this.app = app;
-        this.internalDir = resolveInternalDir(app);
-        this.prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        recorder.setOverlayProvider(this::overlayLines);
-        if (isAutoInternalEnabled() && isAutoUsbEnabled()) {
-            prefs.edit().putBoolean(KEY_AUTO_USB, false).apply();
-        }
-        if (cameraSupported) {
-            // Kameralar acilmadan once native tarafa iletilir (hub ilk acilista bunu okur).
-            HabNative.setIonCached(isCameraFastReadEnabled());
-        }
-        if (prefs.getBoolean(KEY_REC_ACTIVE, false)) {
-            // Onceki surec kayit sirasinda oldu: codec HAL'inin toparlanmasina zaman tani.
-            // Bayrak hemen temizlenir; bekleme sirasinda yine olursek kayit acik degildi.
-            prefs.edit().putBoolean(KEY_REC_ACTIVE, false).apply();
-            holdUntil(UNCLEAN_EXIT_HOLD_MS);
-            Log.w(TAG, "onceki kayit temiz kapanmadi; otomatik kayit "
-                    + (UNCLEAN_EXIT_HOLD_MS / 1000) + " sn ertelendi");
-        }
-        if (cameraSupported) {
-            installVolumeGuards();
-        }
+        this.client = CameraClient.get(app);
+        this.state = client.state();
+        client.setReplay(this::replayTo);
+        client.setEvents(events);
     }
 
-    // ---------- USB ayrilmasi ----------
+    // ---------- Baglanti ----------
 
-    /**
-     * USB ayrilirken vold, volume'de acik dosyasi olan sureci SIGINT ile kapatir; akislar acikken
-     * olmek sistemi cokertebilir. Iki kat onlem: MEDIA_EJECT sinyalden once gelir ve kaydi
-     * durdurur (acik dosya kalmaz, sinyal hic gelmez); yine de gelirse yakalanip kameralar kapatilir.
-     */
-    private void installVolumeGuards() {
-        IntentFilter filter = new IntentFilter();
-        filter.addAction(Intent.ACTION_MEDIA_EJECT);
-        filter.addAction(Intent.ACTION_MEDIA_UNMOUNTED);
-        filter.addAction(Intent.ACTION_MEDIA_BAD_REMOVAL);
-        filter.addDataScheme("file");
-        BroadcastReceiver receiver = new BroadcastReceiver() {
-            @Override
-            public void onReceive(Context context, Intent intent) {
-                onVolumeLeaving(intent.getData());
-            }
-        };
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            app.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED);
-        } else {
-            app.registerReceiver(receiver, filter);
-        }
-        if (!HabNative.installStopSignalHandler()) {
-            Log.w(TAG, "sinyal yakalayici kurulamadi");
-            return;
-        }
-        Thread watcher = new Thread(() -> {
-            int signal;
-            while ((signal = HabNative.awaitStopSignal()) > 0) {
-                stopCamerasForSignal(signal);
-            }
-        }, "dvr-signal");
-        watcher.setDaemon(true);
-        watcher.start();
-    }
-
-    /** Ana thread. Yalnizca ayrilan volume'e yazan kaydi durdurur. */
-    private void onVolumeLeaving(Uri volume) {
-        String path = volume != null ? volume.getPath() : null;
-        if (path == null || !recorder.isRecording()) return;
-        for (File file : recorder.getOutFiles()) {
-            if (file.getPath().startsWith(path + "/")) {
-                Log.i(TAG, "USB ayriliyor, kayit durduruluyor: " + path);
-                holdUntil(VOLUME_STOP_HOLD_MS);
-                stopRecording(false);
-                return;
-            }
-        }
-    }
-
-    /** dvr-signal thread'i. Kayit kapanisi takilabilir; once kameralar kapatilir. */
-    private void stopCamerasForSignal(int signal) {
-        Log.w(TAG, "sinyal " + signal + " yakalandi, kameralar kapatiliyor");
-        main.post(() -> {
-            holdUntil(VOLUME_STOP_HOLD_MS);
-            stopRecording(false);
-        });
-        try {
-            boolean stopped = CameraHub.get().suspendForInstall(VOLUME_STOP_WAIT_MS, VOLUME_STOP_HOLD_MS);
-            Log.i(TAG, "sinyal sonrasi kameralar: " + (stopped ? "kapali" : "zaman asimi"));
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
-    }
-
-    /** Otomatik kaydi en az ms kadar erteler; sure dolunca bir denetim calistirir. */
-    private void holdUntil(long ms) {
-        holdUntilMs = Math.max(holdUntilMs, SystemClock.elapsedRealtime() + ms);
-        main.postDelayed(() -> {
-            if (ticking) tick();
-        }, ms + 50);
-    }
-
-    /**
-     * true: "kayit acikken kaydirarak kapatmayin / guncellemeden once durdurun" uyarisi henuz
-     * gosterilmedi. UI ilk kez gosterince {@link #markKillWarningShown()} cagirir.
-     */
-    public boolean shouldShowKillWarning() {
-        return !prefs.getBoolean(KEY_KILL_WARNING_SHOWN, false);
-    }
-
-    public void markKillWarningShown() {
-        prefs.edit().putBoolean(KEY_KILL_WARNING_SHOWN, true).apply();
-    }
-
-    private void setRecordingActiveFlag(boolean active) {
-        prefs.edit().putBoolean(KEY_REC_ACTIVE, active).apply();
-    }
-
-    /** Kamera "hizli okuma" (onbellekli ION tampon) acik mi. */
-    public boolean isCameraFastReadEnabled() {
-        return prefs.getBoolean(KEY_ION_CACHED, true);
-    }
-
-    /**
-     * Hizli okumayi acar/kapatir ve kameralari yeni modla yeniden acar. Gizli ayar, varsayilan
-     * acik. Akislar acikken surecin olmesiyle gelen sistem cokmesi aracta iki modda da goruldu,
-     * bu ayara bagli degil; kurulum icin onlem {@link #prepareForSelfInstall}.
-     */
-    public void setCameraFastReadEnabled(boolean enabled) {
-        prefs.edit().putBoolean(KEY_ION_CACHED, enabled).apply();
-        HabNative.setIonCached(enabled);
-        CameraHub.get().restartAll();
-    }
-
-    /**
-     * Normal uygulama (untrusted_app) SELinux nedeniyle /data/local altina giremez;
-     * uygulamaya ait harici dizin ayni /data bolumundedir (FUSE), izin gerektirmez.
-     */
-    private static File resolveInternalDir(Context app) {
-        File ext = app.getExternalFilesDir(null);
-        return new File(ext != null ? ext : app.getFilesDir(), "DVR");
-    }
-
-    public File getInternalDir() {
-        return internalDir;
-    }
-
-    /** Servis (veya UI) acilisinda cagrilir; periyodik denetimi baslatir. */
+    /** Servis (veya UI) acilisinda cagrilir; :cam'i baslatir ve baglanir. */
     public void start() {
-        main.post(() -> {
-            if (ticking) return;
-            ticking = true;
-            main.post(tickRunnable);
-            refreshStorageAsync();
-        });
+        client.start();
     }
 
-    // ---------- Disaridan gelen olaylar ----------
+    public boolean isConnected() {
+        return state.get().connected && client.isConnected();
+    }
 
-    /** MapControlService powermode degisince cagirir (herhangi bir thread). */
-    public void onPowerMode(int mode) {
-        main.post(() -> {
-            if (mode == powerMode) return;
-            Log.i(TAG, "powermode " + powerMode + " -> " + mode);
-            com.mapcontrol.util.DiagJournal.event("arac", "guc modu " + powerMode + " -> " + mode);
-            powerMode = mode;
-            if (mode != 2) {
-                suspended = false;
-                retryAfterMs = 0;
+    private void call(RemoteCall c) {
+        client.run(s -> {
+            try {
+                c.run(s);
+            } catch (RemoteException e) {
+                Log.w(TAG, ":cam cagrisi basarisiz", e);
             }
-            tick();
         });
     }
 
-    public boolean isIgnitionOn() {
-        return powerMode == 2;
+    /**
+     * Sonuc donen cagri: arka plan thread'i gerekir; baglanti yoksa timeoutMs boyunca baglanmayi bekler.
+     * Hata/zaman asiminda false.
+     */
+    private boolean sync(String what, long timeoutMs, SyncCall c) {
+        IpcThreadGuard.checkNotMain(Looper.myLooper() == Looper.getMainLooper(), BuildConfig.DEBUG);
+        client.start();
+        long t0 = System.currentTimeMillis();
+        final ICameraService svc = client.await(timeoutMs);
+        if (svc == null) {
+            Log.w(TAG, what + ": :cam baglantisi yok");
+            return false;
+        }
+        long left = Math.max(1, timeoutMs - (System.currentTimeMillis() - t0));
+        Callable<Boolean> task = () -> c.run(svc);
+        Future<Boolean> f = syncPool.submit(task);
+        try {
+            return Boolean.TRUE.equals(f.get(left, TimeUnit.MILLISECONDS));
+        } catch (Exception e) {
+            Log.w(TAG, what + " tamamlanamadi", e);
+            f.cancel(true);
+            return false;
+        }
     }
 
-    public void setOverlaySuppliers(Supplier<Integer> speed, Supplier<String> gear) {
-        speedSupplier = speed;
-        gearSupplier = gear;
+    /** Baglanti kurulunca (bekleyen cagrilardan once) son durum yeniden gonderilir. */
+    private void replayTo(ICameraService s) {
+        try {
+            synchronized (replayLock) {
+                if (powerMode != null) s.setPowerMode(powerMode);
+                if (dewarp != null) s.setDewarp(dewarp);
+                if (bigCam != null) s.setBigCam(bigCam);
+                if (previewEnabled != null) s.setPreviewEnabled(previewEnabled);
+                if (previewSurface != null && previewSurface.isValid()) {
+                    s.setPreviewSurface(previewSurface, previewW, previewH);
+                }
+                if (auxSurface != null && auxSurface.isValid()) {
+                    s.setAuxOutput(auxSurface, auxW, auxH, auxCam, auxDewarp);
+                }
+                for (String tag : hubTags) s.acquireHub(tag);
+            }
+        } catch (RemoteException e) {
+            Log.w(TAG, "yeniden gonderim basarisiz", e);
+        }
     }
+
+    // ---------- Dinleyiciler ----------
 
     public void addListener(Listener l) {
         if (l != null && !listeners.contains(l)) listeners.add(l);
@@ -411,77 +278,288 @@ public final class DvrController {
         listeners.remove(l);
     }
 
+    public void addCameraStateListener(CameraHub.StateListener l) {
+        if (l != null && !camStateListeners.contains(l)) camStateListeners.add(l);
+    }
+
+    public void removeCameraStateListener(CameraHub.StateListener l) {
+        camStateListeners.remove(l);
+    }
+
+    public void setFpsListener(CameraGlEngine.FpsListener l) {
+        fpsListener = l;
+    }
+
+    private void notifyState() {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            for (Listener l : listeners) l.onStateChanged();
+        } else {
+            main.post(() -> {
+                for (Listener l : listeners) l.onStateChanged();
+            });
+        }
+    }
+
+    private static Source sourceOf(int ordinal) {
+        Source[] v = Source.values();
+        return ordinal >= 0 && ordinal < v.length ? v[ordinal] : Source.NONE;
+    }
+
+    private static File fileOf(String path) {
+        return path != null ? new File(path) : null;
+    }
+
+    /** CameraClient'tan ana thread'de gelen olaylar. */
+    private final CameraClient.Events events = new CameraClient.Events() {
+        @Override
+        public void onSnapshot(DvrSnapshot s) {
+            if (s.camStates != null && s.camStates.length >= 4) camStates = s.camStates.clone();
+            notifyState();
+        }
+
+        @Override
+        public void onStarted(int source, String file) {
+            Source src = sourceOf(source);
+            File f = fileOf(file);
+            for (Listener l : listeners) l.onStarted(src, f);
+        }
+
+        @Override
+        public void onStopped(int source, String file, long elapsedMs) {
+            Source src = sourceOf(source);
+            File f = fileOf(file);
+            for (Listener l : listeners) l.onStopped(src, f, elapsedMs);
+        }
+
+        @Override
+        public void onError(int source, String message) {
+            Source src = sourceOf(source);
+            for (Listener l : listeners) l.onError(src, message);
+        }
+
+        @Override
+        public void onCameraState(int cam, int st) {
+            int[] a = camStates;
+            if (cam >= 0 && cam < a.length) a[cam] = st;
+            for (CameraHub.StateListener l : camStateListeners) l.onCameraState(cam, st);
+        }
+
+        @Override
+        public void onFps(int cam, int fps) {
+            CameraGlEngine.FpsListener l = fpsListener;
+            if (l != null) l.onFps(cam, fps);
+        }
+
+        @Override
+        public void onAuxReleased(int token) {
+            Runnable r = auxReleased.remove(token);
+            if (r != null) r.run();
+        }
+
+        @Override
+        public void onClips(int requestId, List<ClipParcel> clips) {
+            ClipsCallback cb = clipCbs.remove(requestId);
+            if (cb == null) return;
+            List<DvrClipStore.Clip> out = null;
+            if (clips != null) {
+                out = new ArrayList<>(clips.size());
+                for (ClipParcel p : clips) {
+                    File[] cams = new File[p.camFiles != null ? p.camFiles.length : 0];
+                    for (int i = 0; i < cams.length; i++) cams[i] = fileOf(p.camFiles[i]);
+                    out.add(DvrClipStore.Clip.rebuild(p.base, p.timeMs, p.id, p.bytes, cams, fileOf(p.mosaic)));
+                }
+            }
+            cb.onClips(out);
+        }
+
+        @Override
+        public void onExportProgress(int requestId, int percent) {
+            ExportCallback cb = exportCbs.get(requestId);
+            if (cb != null) cb.onProgress(percent);
+        }
+
+        @Override
+        public void onExportDone(int requestId, String targetDir, String error) {
+            ExportCallback cb = exportCbs.remove(requestId);
+            if (cb != null) cb.onDone(fileOf(targetDir), error);
+        }
+
+        @Override
+        public void onDeleted(int requestId, int clipCount) {
+            DeleteCallback cb = deleteCbs.remove(requestId);
+            if (cb != null) cb.onDeleted(clipCount);
+        }
+
+        @Override
+        public void onManualStart(int requestId, int result) {
+            Consumer<ManualStart> cb = manualCbs.remove(requestId);
+            if (cb == null) return;
+            ManualStart[] v = ManualStart.values();
+            cb.accept(result >= 0 && result < v.length ? v[result] : ManualStart.NO_CAMERA);
+        }
+
+        @Override
+        public void onParkPhoto(int requestId, boolean ok, String note, long capturedAt) {
+            ParkPhotoCallback cb = parkCbs.remove(requestId);
+            if (cb != null) cb.onResult(ok, note, capturedAt);
+        }
+
+        @Override
+        public void onDisconnected() {
+            // :cam oldu: yanit beklenen istekleri bosa dusur, aux yuzeyi zaten serbest.
+            for (Integer id : new ArrayList<>(manualCbs.keySet())) {
+                Consumer<ManualStart> cb = manualCbs.remove(id);
+                if (cb != null) cb.accept(ManualStart.NO_CAMERA);
+            }
+            for (Integer id : new ArrayList<>(clipCbs.keySet())) {
+                ClipsCallback cb = clipCbs.remove(id);
+                if (cb != null) cb.onClips(null);
+            }
+            for (Integer id : new ArrayList<>(exportCbs.keySet())) {
+                ExportCallback cb = exportCbs.remove(id);
+                if (cb != null) cb.onDone(null, "cam");
+            }
+            for (Integer id : new ArrayList<>(deleteCbs.keySet())) {
+                DeleteCallback cb = deleteCbs.remove(id);
+                if (cb != null) cb.onDeleted(0);
+            }
+            for (Integer id : new ArrayList<>(parkCbs.keySet())) {
+                ParkPhotoCallback cb = parkCbs.remove(id);
+                if (cb != null) cb.onResult(false, "disconnected", 0);
+            }
+            for (Integer id : new ArrayList<>(auxReleased.keySet())) {
+                Runnable r = auxReleased.remove(id);
+                if (r != null) r.run();
+            }
+            int[] a = new int[4];
+            for (int i = 0; i < a.length; i++) a[i] = CameraHub.STATE_CONNECTING;
+            camStates = a;
+            for (int cam = 0; cam < a.length; cam++) {
+                for (CameraHub.StateListener l : camStateListeners) l.onCameraState(cam, a[cam]);
+            }
+            notifyState();
+        }
+    };
+
+    // ---------- Disaridan gelen olaylar ----------
+
+    /** MapControlService powermode degisince cagirir (herhangi bir thread). */
+    public void onPowerMode(int mode) {
+        synchronized (replayLock) {
+            powerMode = mode;
+        }
+        call(s -> s.setPowerMode(mode));
+    }
+
+    public boolean isIgnitionOn() {
+        return state.get().ignitionOn;
+    }
+
+    /** Ana surecin gonderdigi hiz/vites (kayit yazisi icin). */
+    public void setVehicleOverlay(int speedKmh, String gear) {
+        call(s -> s.setVehicleOverlay(speedKmh, gear));
+    }
+
     // ---------- Ayarlar ----------
 
+    public boolean shouldShowKillWarning() {
+        return !state.get().killWarningShown;
+    }
+
+    public void markKillWarningShown() {
+        state.get().killWarningShown = true;
+        call(ICameraService::markKillWarningShown);
+    }
+
+    public boolean isCameraFastReadEnabled() {
+        return state.get().fastRead;
+    }
+
+    public void setCameraFastReadEnabled(boolean enabled) {
+        setBoolSetting(DvrKeys.ION_CACHED, enabled);
+    }
+
+    /** Arac ici kayit klasoru; :cam baglanmadan once de bilinir (ayni yol). */
+    public File getInternalDir() {
+        String d = state.get().internalDir;
+        if (d != null) return new File(d);
+        File f = internalDirFallback;
+        if (f == null) {
+            File ext = app.getExternalFilesDir(null);
+            f = new File(ext != null ? ext : app.getFilesDir(), "DVR");
+            internalDirFallback = f;
+        }
+        return f;
+    }
+
     public boolean isAutoInternalEnabled() {
-        return prefs.getBoolean(KEY_AUTO_INTERNAL, false);
+        return state.get().autoInternal;
     }
 
     public boolean isAutoUsbEnabled() {
-        return prefs.getBoolean(KEY_AUTO_USB, false);
+        return state.get().autoUsb;
+    }
+
+    public boolean isInstallHold() {
+        return state.get().installHold;
+    }
+
+    /** Kamera icin son hub hatasi (null = yok); anlik goruntuden. */
+    public String getCameraError(int cam) {
+        String[] e = state.get().camErrors;
+        return e != null && cam >= 0 && cam < e.length ? e[cam] : null;
     }
 
     public boolean isCameraSupported() {
         return cameraSupported;
     }
 
-    /** USB otomatik kayit aciksa veya baska kayit suruyorsa acilamaz. */
     public boolean canEnableAutoInternal() {
-        return !isAutoUsbEnabled() && !recorder.isBusy();
+        return state.get().canEnableAutoInternal;
     }
 
     public boolean canEnableAutoUsb() {
-        return !isAutoInternalEnabled() && !(recorder.isBusy() && source == Source.AUTO_INTERNAL);
+        return state.get().canEnableAutoUsb;
     }
 
+    /** Senkron :cam cagrisi; yalnizca arka plan thread'inden. */
     public boolean setAutoInternalEnabled(boolean enabled) {
-        if (enabled == isAutoInternalEnabled()) return true;
-        if (enabled && !canEnableAutoInternal()) return false;
-        prefs.edit().putBoolean(KEY_AUTO_INTERNAL, enabled).apply();
-        if (enabled) {
-            retryAfterMs = 0;
-            suspended = false;
-        } else if (source == Source.AUTO_INTERNAL) {
-            stopRecording(false);
+        boolean ok = sync("setAutoInternalEnabled", SYNC_CALL_MS, s -> s.setAutoInternalEnabled(enabled));
+        if (ok) {
+            state.setBool(DvrKeys.AUTO_INTERNAL, enabled);
+            notifyState();
         }
-        tick();
-        notifyState();
-        return true;
+        return ok;
     }
 
+    /** Senkron :cam cagrisi; yalnizca arka plan thread'inden. */
     public boolean setAutoUsbEnabled(boolean enabled) {
-        if (enabled == isAutoUsbEnabled()) return true;
-        if (enabled && !canEnableAutoUsb()) return false;
-        prefs.edit().putBoolean(KEY_AUTO_USB, enabled).apply();
-        if (enabled) {
-            retryAfterMs = 0;
-            suspended = false;
-        } else if (source == Source.AUTO_USB) {
-            stopRecording(false);
+        boolean ok = sync("setAutoUsbEnabled", SYNC_CALL_MS, s -> s.setAutoUsbEnabled(enabled));
+        if (ok) {
+            state.setBool(DvrKeys.AUTO_USB, enabled);
+            notifyState();
         }
-        tick();
-        notifyState();
-        return true;
+        return ok;
     }
 
     public int getUsbResIndex() {
-        return Math.max(0, Math.min(CameraRecorder.RESOLUTIONS.length - 1, prefs.getInt(KEY_RES_INDEX, 0)));
+        return state.get().usbResIndex;
     }
 
-    // ---------- Gelismis kayit ayarlari ----------
+    public void setUsbResIndex(int index) {
+        setIntSetting(DvrKeys.RES_INDEX, index);
+    }
 
     public boolean isUsbSeparate() {
-        return prefs.getBoolean(KEY_USB_SEPARATE, false);
+        return state.get().usbSeparate;
     }
 
     public void setUsbSeparate(boolean separate) {
-        prefs.edit().putBoolean(KEY_USB_SEPARATE, separate).apply();
-        notifyState();
+        setBoolSetting(DvrKeys.USB_SEPARATE, separate);
     }
 
-    /** Ayri kayitta secili kameralar (bit maskesi, en az bir kamera). */
     public int getUsbCamMask() {
-        int m = prefs.getInt(KEY_USB_CAM_MASK, ALL_CAM_MASK) & ALL_CAM_MASK;
+        int m = state.get().usbCamMask & ALL_CAM_MASK;
         return m == 0 ? ALL_CAM_MASK : m;
     }
 
@@ -489,8 +567,7 @@ public final class DvrController {
     public void setUsbCamMask(int mask) {
         mask &= ALL_CAM_MASK;
         if (mask == 0) return;
-        prefs.edit().putInt(KEY_USB_CAM_MASK, mask).apply();
-        notifyState();
+        setIntSetting(DvrKeys.USB_CAM_MASK, mask);
     }
 
     /** USB kaydinin kameralari: null tek tuval; aksi halde kamera sirasiyla secili kameralar. */
@@ -500,161 +577,191 @@ public final class DvrController {
 
     /** USB kaydinda es zamanli dosya sayisi (alan hesabi icin). */
     public int usbStreamCount() {
-        int[] cams = usbRecordCams();
-        return cams != null ? cams.length : 1;
+        return streamCount(isUsbSeparate(), getUsbCamMask());
+    }
+
+    static int streamCount(boolean separate, int camMask) {
+        return separate ? camsOf(camMask).length : 1;
     }
 
     public static int[] camsOf(int mask) {
         int n = Integer.bitCount(mask & ALL_CAM_MASK);
         int[] out = new int[n];
         int k = 0;
-        for (int cam = 0; cam < CameraRecorder.ALL_CAMS.length; cam++) {
+        for (int cam = 0; cam < 4; cam++) {
             if ((mask & (1 << cam)) != 0) out[k++] = cam;
         }
         return out;
     }
 
     public boolean isCpuRender() {
-        return prefs.getBoolean(KEY_CPU_RENDER, false);
+        return state.get().cpuRender;
     }
 
-    /** Sonraki kayitta gecerli olur (suren kayit degismez). */
     public void setCpuRender(boolean cpu) {
-        prefs.edit().putBoolean(KEY_CPU_RENDER, cpu).apply();
+        setBoolSetting(DvrKeys.CPU_RENDER, cpu);
+    }
+
+    public boolean isRecordFlat() {
+        return state.get().recordFlat;
+    }
+
+    public void setRecordFlat(boolean on) {
+        setBoolSetting(DvrKeys.RECORD_FLAT, on);
+    }
+
+    /** USB dolunca bir seferde acilacak alan, dakika (0 = klip klip). */
+    public int getRecordFps() {
+        return state.get().recordFps;
+    }
+
+    /** Sonraki kayitta gecerli olur. */
+    public void setRecordFps(int fps) {
+        setIntSetting(DvrKeys.RECORD_FPS, fps);
+    }
+
+    public int getUsbCleanMinutes() {
+        return validCleanMinutes(state.get().usbCleanMinutes);
+    }
+
+    public int getInternalCleanMinutes() {
+        return validCleanMinutes(state.get().internalCleanMinutes);
+    }
+
+    public void setInternalCleanMinutes(int minutes) {
+        setIntSetting(DvrKeys.INTERNAL_CLEAN_MINUTES, minutes);
+    }
+
+    /** Listede olmayan deger klip klip silmeye (0) doner. */
+    static int validCleanMinutes(int v) {
+        for (int o : CLEAN_MINUTE_OPTIONS) {
+            if (o == v) return v;
+        }
+        return 0;
+    }
+
+    public void setUsbCleanMinutes(int minutes) {
+        setIntSetting(DvrKeys.USB_CLEAN_MINUTES, minutes);
+    }
+
+    /** Ayar yazar (DvrKeys anahtari): onbellek hemen, :cam oneway guncellenir. */
+    public void setBoolSetting(String key, boolean v) {
+        state.setBool(key, v);
+        call(s -> s.setBoolSetting(key, v));
         notifyState();
     }
 
-    public static final int ALL_CAM_MASK = 0xF;
+    public void setIntSetting(String key, int v) {
+        state.setInt(key, v);
+        call(s -> s.setIntSetting(key, v));
+        notifyState();
+    }
 
     // ---------- Durum ----------
 
-    public CameraRecorder recorder() {
-        return recorder;
-    }
-
     public Source getSource() {
-        return recorder.isBusy() ? source : Source.NONE;
+        return sourceOf(state.get().source);
     }
 
     public boolean isRecording() {
-        return recorder.isRecording();
+        return state.get().recording;
     }
 
     public boolean isRecordingUsb() {
-        return recorder.isRecording() && (source == Source.MANUAL_USB || source == Source.AUTO_USB);
+        return state.get().recordingUsb;
     }
 
     public boolean isRecordingInternal() {
-        return recorder.isRecording() && source == Source.AUTO_INTERNAL;
+        return state.get().recordingInternal;
     }
 
     public boolean isSuspended() {
-        return suspended;
+        return state.get().suspended;
     }
 
     public AutoStatus getAutoStatus() {
-        return autoStatus;
+        int o = state.get().autoStatus;
+        AutoStatus[] v = AutoStatus.values();
+        return o >= 0 && o < v.length ? v[o] : AutoStatus.OFF;
     }
 
     public String getLastError() {
-        return lastError;
+        return state.get().lastError;
     }
 
     public StorageInfo getStorage() {
-        return storage;
+        DvrSnapshot s = state.get();
+        StorageInfo info = new StorageInfo();
+        info.writable = s.storageWritable;
+        info.freeBytes = s.storageFree;
+        info.totalBytes = s.storageTotal;
+        info.clipsBytes = s.storageClipsBytes;
+        info.clipCount = s.storageClipCount;
+        info.oldestClipMs = s.storageOldestMs;
+        info.bytesPerMinute = s.storageBytesPerMinute;
+        return info;
     }
 
     /** Yazilmakta olan klip(ler); izleme listesinden ve silmeden haric tutulur. */
     public Set<String> activeBases() {
+        String[] a = state.get().activeBases;
         Set<String> out = new HashSet<>();
-        if (recorder.isBusy()) {
-            for (File f : recorder.getOutFiles()) {
-                String b = DvrClipStore.baseOf(f);
-                if (b != null) out.add(b);
+        if (a != null) Collections.addAll(out, a);
+        return out;
+    }
+
+    public long autoBytesPerMinute() {
+        return state.get().autoBytesPerMinute;
+    }
+
+    public boolean isRecorderBusy() {
+        return state.get().recorderBusy;
+    }
+
+    public long getElapsedMs() {
+        return state.get().elapsedMs;
+    }
+
+    public long getTotalBytes() {
+        return state.get().totalBytes;
+    }
+
+    public File getOutFile() {
+        return fileOf(state.get().outFile);
+    }
+
+    /** Yazilmakta olan dosyalar (hic yoksa bos liste). */
+    public List<File> getOutFiles() {
+        String[] a = state.get().outFiles;
+        List<File> out = new ArrayList<>();
+        if (a != null) {
+            for (String p : a) {
+                if (p != null) out.add(new File(p));
             }
         }
         return out;
     }
 
-    public long autoBytesPerMinute() {
-        return internalBytesPerMinute();
-    }
-
-    private static long internalBytesPerMinute() {
-        return CameraRecorder.bytesPerMinute(INTERNAL_WIDTH, INTERNAL_HEIGHT, false);
-    }
-
     // ---------- Elle kayit ----------
 
-    /** Elle USB kaydi. Arac ici otomatik mod acikken reddedilir. */
+    /** Senkron :cam cagrisi; yalnizca arka plan thread'inden. Arac ici otomatik mod acikken reddedilir. */
     public boolean startManualUsb(File usbRoot, int width, int height) {
-        if (isAutoInternalEnabled() || recorder.isBusy() || usbRoot == null) {
-            return false;
-        }
-        startRecorder(Source.MANUAL_USB, new File(usbRoot, USB_DIR_NAME), width, height);
-        return true;
+        if (usbRoot == null) return false;
+        final String root = usbRoot.getAbsolutePath();
+        return sync("startManualUsb", SYNC_CALL_MS, s -> s.startManualUsb(root, width, height));
     }
 
-    /** {@link #startManualUsbAsync} sonucu. */
-    public enum ManualStart { STARTED, UNSUPPORTED, BLOCKED_INTERNAL, BUSY, NO_USB, NOT_WRITABLE, USB_FULL, NO_CAMERA }
-
-    private static final String HUB_TAG_MANUAL = "dvr-manual";
-
     /**
-     * Kamera 360 sekmesi acik olmadan (launcher kisayolu) elle USB kaydi: USB bulunur, yer
-     * yoksa en eski klipler silinir (otomatik USB kaydiyla ayni dongu), en az bir kamera
-     * canli olunca {@link #startManualUsb} cagrilir. Cozunurluk sekmede secilen kayitli ayardir.
-     * done ana thread'de cagrilir.
+     * Kamera 360 sekmesi acik olmadan (launcher kisayolu) elle USB kaydi. done ana thread'de cagrilir.
      */
-    public void startManualUsbAsync(java.util.function.Consumer<ManualStart> done) {
+    public void startManualUsbAsync(Consumer<ManualStart> done) {
         if (!cameraSupported) {
             main.post(() -> done.accept(ManualStart.UNSUPPORTED));
             return;
         }
-        if (isAutoInternalEnabled()) {
-            main.post(() -> done.accept(ManualStart.BLOCKED_INTERNAL));
-            return;
-        }
-        if (recorder.isBusy() || starting) {
-            main.post(() -> done.accept(ManualStart.BUSY));
-            return;
-        }
-        final int[] wh = CameraRecorder.RESOLUTIONS[getUsbResIndex()];
-        usbProbe.execute(() -> {
-            final File usb = findUsbRoot(app);
-            if (usb == null) {
-                main.post(() -> done.accept(ManualStart.NO_USB));
-                return;
-            }
-            io.execute(() -> {
-                File dir = new File(usb, USB_DIR_NAME);
-                if (!DvrClipStore.ensureWritable(dir)) {
-                    main.post(() -> done.accept(ManualStart.NOT_WRITABLE));
-                    return;
-                }
-                long need = MIN_USB_FIT_MINUTES * CameraRecorder.bytesPerMinute(wh[0], wh[1], usbStreamCount());
-                if (DvrClipStore.freeUpTo(dir, need, null, true) < need) {
-                    main.post(() -> done.accept(ManualStart.USB_FULL));
-                    return;
-                }
-                main.post(() -> {
-                    CameraHub hub = CameraHub.get();
-                    hub.acquire(HUB_TAG_MANUAL, mask -> {
-                        ManualStart r;
-                        if (mask == 0) {
-                            r = ManualStart.NO_CAMERA;
-                        } else if (isAutoInternalEnabled()) {
-                            r = ManualStart.BLOCKED_INTERNAL;
-                        } else {
-                            r = startManualUsb(usb, wh[0], wh[1]) ? ManualStart.STARTED : ManualStart.BUSY;
-                        }
-                        hub.release(HUB_TAG_MANUAL);
-                        Log.i(TAG, "elle USB kaydi (kisayol): " + r);
-                        done.accept(r);
-                    });
-                });
-            });
-        });
+        final int id = requestIds.incrementAndGet();
+        manualCbs.put(id, done);
+        call(s -> s.startManualUsbAsync(id));
     }
 
     /**
@@ -662,70 +769,47 @@ public final class DvrController {
      * kontak dongusu boyunca yeniden baslamaz.
      */
     public void stopRecording(boolean byUser) {
-        if (!recorder.isRecording()) return;
-        if (byUser && (source == Source.AUTO_INTERNAL || source == Source.AUTO_USB)) {
-            suspended = true;
-        }
-        final Source src = source;
-        recorder.stop(new RecorderCallbacks(src));
-        updateAutoStatus();
-        notifyState();
+        call(s -> s.stopRecording(byUser));
+    }
+
+    /** Kullanicinin durdurdugu otomatik kaydi bu kontak dongusunde yeniden etkinlestirir. */
+    public void resumeAuto() {
+        call(ICameraService::resumeAuto);
     }
 
     // ---------- Kurulum oncesi hazirlik ----------
 
     /**
-     * MapControl'in kurulumu sureci oldurmeden once kaydi ve kameralari duzgunce kapatir. Kurulum
-     * olmazsa {@link #cancelSelfInstallPrepare} veya autoResumeMs sonunda her sey geri acilir.
-     *
-     * Bloklar: ana thread'den cagirma.
+     * MapControl'in kurulumu sureci oldurmeden once kaydi ve kameralari duzgunce kapatir.
+     * Bloklar: yalnizca arka plan thread'inden cagir.
      *
      * @return kayit ve kameralar sure icinde kapandiysa true
      */
     public boolean prepareForSelfInstall(long autoResumeMs) {
+        // Gosterge cizimi ana surecin penceresidir: :cam degil, burada kaldirilir.
         removeClusterSplashForInstall(autoResumeMs);
-        if (!cameraSupported) {
-            return true;
-        }
-        long deadline = SystemClock.elapsedRealtime() + PREPARE_INSTALL_TIMEOUT_MS;
-        try {
-            // Once kayit (son kareler dosyaya yazilsin), sonra akislar.
-            stopRecordingAndWait(autoResumeMs, deadline);
-            long left = Math.max(1, deadline - SystemClock.elapsedRealtime());
-            boolean stopped = CameraHub.get().suspendForInstall(left, autoResumeMs);
-            // Arada baslamis otomatik kayit varsa onu da kapat.
-            stopRecordingAndWait(autoResumeMs, deadline);
-            boolean ok = stopped && !recorder.isBusy();
-            Log.i(TAG, "kurulum hazirligi: " + (ok ? "kameralar kapali" : "zaman asimi"));
-            return ok;
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            return false;
-        }
+        return sync("prepareForSelfInstall", PREPARE_INSTALL_CALL_MS, s -> s.prepareForSelfInstall(autoResumeMs));
     }
 
     /** Kurulum basarisiz: kameralari ve otomatik kaydi hemen geri acar. */
     public void cancelSelfInstallPrepare() {
-        CameraHub.get().resumeAfterInstall();
         main.removeCallbacks(restoreClusterSplash);
         main.post(restoreClusterSplash);
-        main.post(() -> {
-            holdUntilMs = 0;
-            if (ticking) tick();
-        });
+        call(ICameraService::cancelSelfInstallPrepare);
     }
 
+    private static final long CLUSTER_SPLASH_REMOVE_TIMEOUT_MS = 2_000;
     private volatile boolean clusterSplashRemoved;
-
     private final Runnable restoreClusterSplash = this::restoreClusterSplashNow;
 
     /** Kurulum olmadıysa çizim geri gelir; göstergede harita açıksa üstünü örtmez. */
     private void restoreClusterSplashNow() {
-        DisplayHelper.allowBootSplashAfterInstall();
+        com.mapcontrol.util.DisplayHelper.allowBootSplashAfterInstall();
         if (clusterSplashRemoved) {
             clusterSplashRemoved = false;
-            if (!ClusterNavigationState.getLastKnownOpen()) {
-                DisplayHelper.showBootSplashOnDisplay(app, AppLaunchHelper.getClusterDisplayId(app));
+            if (!com.mapcontrol.util.ClusterNavigationState.getLastKnownOpen()) {
+                com.mapcontrol.util.DisplayHelper.showBootSplashOnDisplay(app,
+                        com.mapcontrol.util.AppLaunchHelper.getClusterDisplayId(app));
             }
         }
     }
@@ -733,7 +817,7 @@ public final class DvrController {
     /** Göstergede "Harita bekleniyor" çizimi takılı kalmasın: kurulumdan önce kaldırılır. */
     private void removeClusterSplashForInstall(long autoResumeMs) {
         try {
-            if (DisplayHelper.removeBootSplashForInstall(CLUSTER_SPLASH_REMOVE_TIMEOUT_MS)) {
+            if (com.mapcontrol.util.DisplayHelper.removeBootSplashForInstall(CLUSTER_SPLASH_REMOVE_TIMEOUT_MS)) {
                 clusterSplashRemoved = true;
             }
         } catch (InterruptedException e) {
@@ -743,268 +827,24 @@ public final class DvrController {
         main.postDelayed(restoreClusterSplash, autoResumeMs);
     }
 
-    private void stopRecordingAndWait(long holdMs, long deadline) throws InterruptedException {
-        CountDownLatch posted = new CountDownLatch(1);
-        main.post(() -> {
-            holdUntil(holdMs);
-            stopRecording(false);
-            posted.countDown();
-        });
-        posted.await(Math.max(1, deadline - SystemClock.elapsedRealtime()), TimeUnit.MILLISECONDS);
-        while (recorder.isBusy() && SystemClock.elapsedRealtime() < deadline) {
-            Thread.sleep(100);
-        }
-    }
-
-    /** Kullanicinin durdurdugu otomatik kaydi bu kontak dongusunde yeniden etkinlestirir. */
-    public void resumeAuto() {
-        suspended = false;
-        retryAfterMs = 0;
-        tick();
-        notifyState();
-    }
-
-    // ---------- Periyodik denetim ----------
-
-    private void tick() {
-        boolean ignition = isIgnitionOn();
-        boolean busy = recorder.isBusy();
-        if (busy) {
-            if (source == Source.AUTO_INTERNAL) {
-                if (!ignition || !isAutoInternalEnabled()) {
-                    stopRecording(false);
-                } else {
-                    final Set<String> active = activeBases();
-                    io.execute(() -> enforceInternalSpace(active));
-                }
-            } else if (source == Source.AUTO_USB) {
-                if (!ignition || !isAutoUsbEnabled()) {
-                    stopRecording(false);
-                } else {
-                    enforceUsbSpace();
-                }
-            } else if (source == Source.MANUAL_USB) {
-                enforceUsbSpace();
-            }
-        } else if (!starting && ignition && !suspended && cameraSupported
-                && SystemClock.elapsedRealtime() >= retryAfterMs
-                && SystemClock.elapsedRealtime() >= holdUntilMs) {
-            if (isAutoInternalEnabled()) {
-                tryStartInternal();
-            } else if (isAutoUsbEnabled()) {
-                tryStartUsb();
-            }
-        }
-        updateAutoStatus();
-    }
-
-    private void updateAutoStatus() {
-        AutoStatus prev = autoStatus;
-        boolean anyAuto = isAutoInternalEnabled() || isAutoUsbEnabled();
-        if (!anyAuto) {
-            autoStatus = AutoStatus.OFF;
-        } else if (recorder.isRecording() && (source == Source.AUTO_INTERNAL || source == Source.AUTO_USB)) {
-            autoStatus = AutoStatus.RECORDING;
-        } else if (starting) {
-            autoStatus = AutoStatus.STARTING;
-        } else if (!cameraSupported) {
-            autoStatus = AutoStatus.NO_CAMERA;
-        } else if (suspended) {
-            autoStatus = AutoStatus.SUSPENDED;
-        } else if (!isIgnitionOn()) {
-            autoStatus = AutoStatus.WAITING_IGNITION;
-        } else if (autoStatus == AutoStatus.RECORDING || autoStatus == AutoStatus.STARTING) {
-            autoStatus = AutoStatus.WAITING_IGNITION;
-        }
-        if (prev != autoStatus) notifyState();
-    }
-
-    private void setFailure(AutoStatus status, String message) {
-        starting = false;
-        autoStatus = status;
-        lastError = message;
-        retryAfterMs = SystemClock.elapsedRealtime() + RETRY_MS;
-        Log.w(TAG, "otomatik kayit baslamadi: " + status + (message != null ? " " + message : ""));
-        notifyState();
-    }
-
-    private void tryStartInternal() {
-        starting = true;
-        updateAutoStatus();
-        io.execute(() -> {
-            boolean writable = DvrClipStore.ensureWritable(internalDir);
-            if (!writable) {
-                refreshStorage();
-                main.post(() -> setFailure(AutoStatus.NOT_WRITABLE, internalDir.getAbsolutePath()));
-                return;
-            }
-            long need = RESERVE_BYTES + MIN_INTERNAL_START_MINUTES * autoBytesPerMinute();
-            long free = DvrClipStore.freeUpTo(internalDir, need, null);
-            refreshStorage();
-            if (free < need) {
-                main.post(() -> setFailure(AutoStatus.LOW_SPACE, null));
-                return;
-            }
-            main.post(() -> startWhenCamerasReady(Source.AUTO_INTERNAL, internalDir,
-                    INTERNAL_WIDTH, INTERNAL_HEIGHT));
-        });
-    }
-
-    private void tryStartUsb() {
-        File usb = findUsbRoot(app);
-        if (usb == null) {
-            autoStatus = AutoStatus.NO_USB;
-            notifyState();
-            return;
-        }
-        int[] wh = CameraRecorder.RESOLUTIONS[getUsbResIndex()];
-        File dir = new File(usb, USB_DIR_NAME);
-        starting = true;
-        updateAutoStatus();
-        io.execute(() -> {
-            if (!DvrClipStore.ensureWritable(dir)) {
-                main.post(() -> setFailure(AutoStatus.NOT_WRITABLE, dir.getAbsolutePath()));
-                return;
-            }
-            // Yer yoksa once en eski id'li klipler silinir.
-            long need = MIN_USB_FIT_MINUTES * CameraRecorder.bytesPerMinute(wh[0], wh[1], usbStreamCount());
-            long free = DvrClipStore.freeUpTo(dir, need, null, true);
-            if (free < need) {
-                main.post(() -> setFailure(AutoStatus.USB_FULL, null));
-                return;
-            }
-            main.post(() -> startWhenCamerasReady(Source.AUTO_USB, dir, wh[0], wh[1]));
-        });
-    }
-
-    /** Hic kamera canli degilse otomatik kayit baslatilmaz (acilista kameralar gec gelebilir). */
-    private void startWhenCamerasReady(Source src, File dir, int w, int h) {
-        CameraHub hub = CameraHub.get();
-        hub.acquire(HUB_TAG_PROBE, mask -> {
-            boolean stillWanted = isIgnitionOn() && !suspended && !recorder.isBusy()
-                    && (src == Source.AUTO_INTERNAL ? isAutoInternalEnabled() : isAutoUsbEnabled());
-            if (!stillWanted) {
-                starting = false;
-                hub.release(HUB_TAG_PROBE);
-                updateAutoStatus();
-                return;
-            }
-            if (mask == 0) {
-                hub.release(HUB_TAG_PROBE);
-                setFailure(AutoStatus.NO_CAMERA, null);
-                return;
-            }
-            startRecorder(src, dir, w, h);
-            hub.release(HUB_TAG_PROBE);
-        });
-    }
-
-    /** Her kaynak 3 dk kliplere bolunur ve klipler artan "_id_N" alir. */
-    private void startRecorder(Source src, File dir, int w, int h) {
-        source = src;
-        lastError = null;
-        // Arac ici kayit her zaman tek tuval (alan); USB kaydi Gelismis ayarlardaki duzenle.
-        int[] cams = src == Source.AUTO_INTERNAL ? null : usbRecordCams();
-        boolean cpu = isCpuRender();
-        recorder.start(dir, new RecorderCallbacks(src), w, h, cams, SEGMENT_MS, true, cpu);
-        Log.i(TAG, "kayit istendi: " + src + " -> " + dir + " " + w + "x" + h + " "
-                + (cams == null ? "mozaik" : "ayri " + java.util.Arrays.toString(cams)) + (cpu ? " CPU" : ""));
-    }
-
-    /**
-     * USB kaydinda (elle/otomatik) bir klip + 1 dk kadar bos alan tutar; gerekirse en eski
-     * id'li klipleri siler. Silinecek klip kalmadiysa kaydi durdurur.
-     */
-    private void enforceUsbSpace() {
-        File usb = findUsbRoot(app);
-        if (usb == null) {
-            return; // MEDIA_EJECT kaydi zaten durdurur
-        }
-        final File dir = new File(usb, USB_DIR_NAME);
-        final long headroom = HEADROOM_MINUTES * recorder.currentBytesPerMinute();
-        final Set<String> active = activeBases();
-        final Source src = source;
-        io.execute(() -> {
-            long free = DvrClipStore.freeUpTo(dir, headroom, active, true);
-            if (free >= 0 && free < headroom / 2) {
-                main.post(() -> {
-                    if (source != src || !isRecordingUsb()) return;
-                    Log.w(TAG, "USB doldu ve silinecek klip yok, kayit durduruluyor: " + src);
-                    stopRecording(false);
-                    if (src == Source.AUTO_USB) setFailure(AutoStatus.USB_FULL, null);
-                });
-            }
-        });
-    }
-
-    // ---------- dvr-io ----------
-
-    private void enforceInternalSpace(Set<String> active) {
-        long headroom = HEADROOM_MINUTES * autoBytesPerMinute();
-        long free = DvrClipStore.freeUpTo(internalDir, RESERVE_BYTES + headroom, active);
-        refreshStorage(active);
-        if (free >= 0 && free < RESERVE_BYTES + headroom / 2) {
-            main.post(() -> {
-                if (source == Source.AUTO_INTERNAL && recorder.isRecording()) {
-                    Log.w(TAG, "rezerv korunamiyor, arac ici kayit durduruluyor");
-                    stopRecording(false);
-                    setFailure(AutoStatus.LOW_SPACE, null);
-                }
-            });
-        }
-    }
-
     public void refreshStorageAsync() {
-        final Set<String> active = activeBases();
-        io.execute(() -> refreshStorage(active));
-    }
-
-    private void refreshStorage() {
-        refreshStorage(Collections.emptySet());
-    }
-
-    private void refreshStorage(Set<String> active) {
-        StorageInfo info = new StorageInfo();
-        if (!internalDir.exists()) internalDir.mkdirs();
-        info.writable = internalDir.isDirectory() && internalDir.canWrite();
-        File statDir = internalDir.exists() ? internalDir : internalDir.getParentFile();
-        info.freeBytes = DvrClipStore.freeBytes(statDir);
-        info.totalBytes = DvrClipStore.totalSpaceBytes(statDir);
-        List<DvrClipStore.Clip> clips = DvrClipStore.list(internalDir, active);
-        info.clipsBytes = DvrClipStore.totalBytes(clips);
-        info.clipCount = clips.size();
-        info.oldestClipMs = clips.isEmpty() ? 0 : clips.get(clips.size() - 1).timeMs;
-        info.bytesPerMinute = autoBytesPerMinute();
-        storage = info;
-        main.post(this::notifyState);
+        call(ICameraService::refreshStorage);
     }
 
     // ---------- Klip islemleri (UI) ----------
-
-    public interface ClipsCallback {
-        void onClips(List<DvrClipStore.Clip> clips);
-    }
 
     public void loadClips(ClipsCallback cb) {
         loadClips(false, cb);
     }
 
     /**
-     * usb false: arac ici klipler. usb true: USB'deki kayit klasoru (USB/MapControl) ve aktarilan
-     * klipler (USB/MapControl/Klipler) birlikte; USB takili degilse liste null doner.
+     * usb false: arac ici klipler. usb true: USB'deki kayit klasoru ve aktarilan klipler birlikte;
+     * USB takili degilse liste null doner. cb ana thread'de cagrilir.
      */
     public void loadClips(boolean usb, ClipsCallback cb) {
-        final Set<String> active = activeBases();
-        io.execute(() -> {
-            List<DvrClipStore.Clip> clips;
-            if (usb) {
-                File root = findUsbRoot(app);
-                clips = root != null ? DvrClipStore.listMerged(usbClipDirs(root), active) : null;
-            } else {
-                clips = DvrClipStore.list(internalDir, active);
-            }
-            main.post(() -> cb.onClips(clips));
-        });
+        final int id = requestIds.incrementAndGet();
+        clipCbs.put(id, cb);
+        call(s -> s.loadClips(id, usb));
     }
 
     /** USB'de kliplerin bulunabilecegi klasorler: once kayit, sonra aktarma klasoru. */
@@ -1016,79 +856,37 @@ public final class DvrController {
         return out;
     }
 
-    public interface ExportCallback {
-        void onProgress(int percent);
-
-        void onDone(File targetDir, String error);
+    private static String[] basesOf(List<DvrClipStore.Clip> clips) {
+        String[] bases = new String[clips.size()];
+        for (int i = 0; i < bases.length; i++) bases[i] = clips.get(i).base;
+        return bases;
     }
 
-    /** Kliplerin tum dosyalarini USB/MapControl/Klipler altina kopyalar. */
+    /** Kliplerin tum dosyalarini USB/MapControl/Klipler altina kopyalar (:cam'da). */
     public void exportClips(List<DvrClipStore.Clip> clips, ExportCallback cb) {
-        File usb = findUsbRoot(app);
-        if (usb == null) {
-            main.post(() -> cb.onDone(null, "USB"));
-            return;
-        }
-        final List<File> files = new ArrayList<>();
-        for (DvrClipStore.Clip c : clips) files.addAll(c.files());
-        new Thread(() -> {
-            File target = new File(new File(usb, USB_DIR_NAME), USB_EXPORT_DIR_NAME);
-            String error = null;
-            try {
-                if (!target.exists() && !target.mkdirs()) {
-                    throw new java.io.IOException(target.getAbsolutePath());
-                }
-                long total = 1;
-                for (File f : files) total += f.length();
-                long done = 0;
-                for (File src : files) {
-                    File dst = new File(target, src.getName());
-                    File tmp = new File(target, src.getName() + ".part");
-                    try (FileChannel in = new FileInputStream(src).getChannel();
-                         FileChannel out = new FileOutputStream(tmp).getChannel()) {
-                        long size = in.size();
-                        long pos = 0;
-                        while (pos < size) {
-                            pos += in.transferTo(pos, Math.min(8L << 20, size - pos), out);
-                            final int pct = (int) ((done + pos) * 100 / total);
-                            main.post(() -> cb.onProgress(Math.min(100, pct)));
-                        }
-                        out.force(true);
-                        done += size;
-                    }
-                    if (dst.exists()) dst.delete();
-                    if (!tmp.renameTo(dst)) {
-                        throw new java.io.IOException(dst.getAbsolutePath());
-                    }
-                }
-            } catch (Throwable t) {
-                Log.w(TAG, "aktarma hatasi", t);
-                error = t.getMessage() != null ? t.getMessage() : t.getClass().getSimpleName();
-            }
-            final String err = error;
-            main.post(() -> cb.onDone(target, err));
-        }, "dvr-export").start();
-    }
-
-    public interface DeleteCallback {
-        void onDeleted(int clipCount);
+        final int id = requestIds.incrementAndGet();
+        exportCbs.put(id, cb);
+        final String[] bases = basesOf(clips);
+        call(s -> s.exportClips(id, bases));
     }
 
     /** Klipleri siler; yazilmakta olan klip atlanir. */
     public void deleteClips(List<DvrClipStore.Clip> clips, DeleteCallback cb) {
-        final List<DvrClipStore.Clip> copy = new ArrayList<>(clips);
-        final Set<String> active = activeBases();
-        io.execute(() -> {
-            int n = 0;
-            for (DvrClipStore.Clip c : copy) {
-                if (active.contains(c.base)) continue;
-                if (DvrClipStore.delete(c) > 0) n++;
+        final int id = requestIds.incrementAndGet();
+        deleteCbs.put(id, cb);
+        final String[] bases = basesOf(clips);
+        // USB klibi: dosyalari arac ici klasorun disinda.
+        String internal = getInternalDir().getAbsolutePath() + File.separator;
+        boolean usb = false;
+        for (DvrClipStore.Clip c : clips) {
+            File p = c.primary();
+            if (p != null && !p.getAbsolutePath().startsWith(internal)) {
+                usb = true;
+                break;
             }
-            Log.i(TAG, n + " klip kullanici tarafindan silindi");
-            refreshStorage(active);
-            final int deleted = n;
-            main.post(() -> cb.onDeleted(deleted));
-        });
+        }
+        final boolean fromUsb = usb;
+        call(s -> s.deleteClips(id, bases, fromUsb));
     }
 
     // ---------- Yardimcilar ----------
@@ -1097,7 +895,7 @@ public final class DvrController {
      * findUsbRoot'u arka planda calistirir (StorageManager binder cagrisi + dosya sistemi
      * kontrolu ana thread'i tutmasin); sonuc ana thread'de verilir (USB yoksa null).
      */
-    public void findUsbRootAsync(java.util.function.Consumer<File> callback) {
+    public void findUsbRootAsync(Consumer<File> callback) {
         usbProbe.execute(() -> {
             File root = findUsbRoot(app);
             main.post(() -> callback.accept(root));
@@ -1106,9 +904,10 @@ public final class DvrController {
 
     public static File findUsbRoot(Context context) {
         try {
-            StorageManager sm = (StorageManager) context.getSystemService(Context.STORAGE_SERVICE);
+            android.os.storage.StorageManager sm = (android.os.storage.StorageManager)
+                    context.getSystemService(Context.STORAGE_SERVICE);
             if (sm != null) {
-                for (StorageVolume v : sm.getStorageVolumes()) {
+                for (android.os.storage.StorageVolume v : sm.getStorageVolumes()) {
                     if (v.isRemovable()) {
                         File d = v.getDirectory();
                         if (d != null && d.exists()) {
@@ -1135,122 +934,103 @@ public final class DvrController {
         return null;
     }
 
-    private String[] overlayLines() {
-        String now = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
-                .format(new java.util.Date());
-        int kmh = 0;
-        String gear = "";
-        Supplier<Integer> sp = speedSupplier;
-        Supplier<String> gp = gearSupplier;
-        try {
-            if (sp != null) {
-                Integer v = sp.get();
-                if (v != null && v > 0) kmh = v;
-            } else {
-                kmh = readCarInt(ReadOnlyID.ID_SPEED_GAUGE_DISPLAY, 0, 400);
-            }
-        } catch (Throwable ignored) {
+    // ---------- Onizleme / yardimci cikis / hub ----------
+
+    public void setPreviewSurface(Surface surface, int w, int h) {
+        synchronized (replayLock) {
+            previewSurface = surface;
+            previewW = w;
+            previewH = h;
         }
-        try {
-            if (gp != null) {
-                String g = gp.get();
-                if (g != null) gear = g;
-            } else {
-                int g = readCarInt(ReadOnlyID.ID_GEARBOX_STATE, 0, 20);
-                if (g == 1) gear = "P";
-                else if (g == 2) gear = "R";
-                else if (g == 3) gear = "N";
-                else if (g > 3) gear = "D" + (g - 3);
-            }
-        } catch (Throwable ignored) {
-        }
-        String line2 = kmh + " KM/SA";
-        if (!gear.isEmpty()) {
-            line2 += " VITES:" + gear;
-        }
-        return new String[]{now, line2};
+        call(s -> s.setPreviewSurface(surface, w, h));
     }
 
-    /** UI yokken (servisten baslayan kayit) hiz/vites dogrudan arac verisinden okunur. */
-    private static int readCarInt(int id, int min, int max) {
-        CarInfoProxy proxy = CarInfoProxy.getInstance();
-        if (!proxy.isServiceConnnected()) return 0;
-        int[] v = proxy.getItemValues(VDEventCarInfo.MODULE_READONLY_INFO, id);
-        if (v == null || v.length == 0 || v[0] < min || v[0] > max) return 0;
-        return v[0];
+    public void clearPreviewSurface() {
+        synchronized (replayLock) {
+            previewSurface = null;
+        }
+        call(ICameraService::clearPreviewSurface);
     }
 
-    private void setRecordingService(boolean start) {
-        try {
-            Intent i = new Intent(app, RecordingService.class);
-            if (start) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    app.startForegroundService(i);
-                } else {
-                    app.startService(i);
-                }
-            } else {
-                app.stopService(i);
-            }
-        } catch (Throwable ignored) {
+    public void setPreviewEnabled(boolean on) {
+        synchronized (replayLock) {
+            previewEnabled = on;
+        }
+        call(s -> s.setPreviewEnabled(on));
+    }
+
+    public int getBigCam() {
+        return state.get().bigCam;
+    }
+
+    public void setBigCam(int cam) {
+        synchronized (replayLock) {
+            bigCam = cam;
+        }
+        state.get().bigCam = cam;
+        call(s -> s.setBigCam(cam));
+    }
+
+    public void setDewarp(float v) {
+        synchronized (replayLock) {
+            dewarp = v;
+        }
+        call(s -> s.setDewarp(v));
+    }
+
+    /** Yardimci cikis yuzeyi; dondurulen token {@link #clearAuxOutput} ile kullanilir. */
+    public int setAuxOutput(Surface surface, int w, int h, int cam, float dewarpStrength) {
+        int token = auxTokens.incrementAndGet();
+        synchronized (replayLock) {
+            auxSurface = surface;
+            auxW = w;
+            auxH = h;
+            auxCam = cam;
+            auxDewarp = dewarpStrength;
+        }
+        call(s -> s.setAuxOutput(surface, w, h, cam, dewarpStrength));
+        return token;
+    }
+
+    /** onReleased: :cam yuzeyi biraktiktan sonra ana thread'de (baglanti yoksa hemen). */
+    public void clearAuxOutput(int token, Runnable onReleased) {
+        synchronized (replayLock) {
+            auxSurface = null;
+        }
+        if (onReleased != null) auxReleased.put(token, onReleased);
+        call(s -> s.clearAuxOutput(token));
+        if (onReleased != null && !client.isConnected()) {
+            // Baglanti yok: :cam'da yuzey yok; hemen birakilmis say.
+            Runnable r = auxReleased.remove(token);
+            if (r != null) main.post(r);
         }
     }
 
-    private void notifyState() {
-        for (Listener l : listeners) {
-            l.onStateChanged();
+    public void acquireHub(String tag) {
+        if (tag == null) return;
+        synchronized (replayLock) {
+            hubTags.add(tag);
         }
+        call(s -> s.acquireHub(tag));
     }
 
-    /** Recorder geri cagrilari (main thread); kayit kaynagini tasir. */
-    private final class RecorderCallbacks implements CameraRecorder.Listener {
-        private final Source src;
-
-        RecorderCallbacks(Source src) {
-            this.src = src;
+    public void releaseHub(String tag) {
+        if (tag == null) return;
+        synchronized (replayLock) {
+            hubTags.remove(tag);
         }
+        call(s -> s.releaseHub(tag));
+    }
 
-        @Override
-        public void onStarted(File file) {
-            starting = false;
-            setRecordingActiveFlag(true);
-            setRecordingService(true);
-            // Elle kayit on temizlik yapmaz: yer ilk tick'i beklemeden hemen acilir.
-            if (src == Source.MANUAL_USB || src == Source.AUTO_USB) enforceUsbSpace();
-            updateAutoStatus();
-            for (Listener l : listeners) l.onStarted(src, file);
-            notifyState();
-        }
+    public int getCameraState(int cam) {
+        int[] a = camStates;
+        return cam >= 0 && cam < a.length ? a[cam] : CameraHub.STATE_CONNECTING;
+    }
 
-        @Override
-        public void onStopped(File file, long elapsedMs) {
-            if (!recorder.isBusy()) {
-                source = Source.NONE;
-                setRecordingActiveFlag(false);
-            }
-            setRecordingService(false);
-            updateAutoStatus();
-            for (Listener l : listeners) l.onStopped(src, file, elapsedMs);
-            refreshStorageAsync();
-            notifyState();
-            // Mod degisimi gibi durdurmalarda otomatik kayit 10 sn beklemeden surer.
-            if (src == Source.AUTO_INTERNAL || src == Source.AUTO_USB) tick();
-        }
-
-        @Override
-        public void onError(String message) {
-            starting = false;
-            if (!recorder.isBusy()) {
-                source = Source.NONE;
-                setRecordingActiveFlag(false);
-            }
-            setRecordingService(false);
-            if (src == Source.AUTO_INTERNAL || src == Source.AUTO_USB) {
-                setFailure(AutoStatus.ERROR, message);
-            }
-            for (Listener l : listeners) l.onError(src, message);
-            refreshStorageAsync();
-            notifyState();
-        }
+    /** Park fotografi cek; cb ana thread'de cagrilir. */
+    public void captureParkPhoto(String tripId, ParkPhotoCallback cb) {
+        final int id = requestIds.incrementAndGet();
+        if (cb != null) parkCbs.put(id, cb);
+        call(s -> s.captureParkPhoto(id, tripId));
     }
 }

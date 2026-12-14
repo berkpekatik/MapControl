@@ -54,7 +54,10 @@ enum class CarColor(val key: String, @StringRes val label: Int, val swatch: Int)
     GOLGE_GRI("golge_gri", R.string.car_color_golge_gri, 0xFF868788.toInt()),
     KIRMIZI_SIYAH("kirmizi_siyah", R.string.car_color_kirmizi_siyah, 0xFFDB0005.toInt()),
     KUZEY_YESILI("kuzey_yesili", R.string.car_color_kuzey_yesili, 0xFF36564B.toInt()),
-    KUM_GRI("kum_gri", R.string.car_color_kum_gri, 0xFFAAA9A5.toInt());
+    KUM_GRI("kum_gri", R.string.car_color_kum_gri, 0xFFAAA9A5.toInt()),
+    YILDIZ_MORU("yildiz_moru", R.string.car_color_yildiz_moru, 0xFF423056.toInt()),
+    ZUMRUT_YESILI("zumrut_yesili", R.string.car_color_zumrut_yesili, 0xFF1F4E44.toInt()),
+    ARTEMIS_SIYAH("artemis_siyah", R.string.car_color_artemis_siyah, 0xFF111214.toInt());
 
     /** The additional 3D paint has no raster artwork; details and fallback views use graphite. */
     val rasterColor: CarColor get() = when (this) {
@@ -65,6 +68,9 @@ enum class CarColor(val key: String, @StringRes val label: Int, val swatch: Int)
         KIRMIZI_SIYAH -> KIRMIZI
         KUZEY_YESILI -> GRAFIT
         KUM_GRI -> GUMUS
+        ARTEMIS_SIYAH -> SIYAH
+        YILDIZ_MORU -> MAVI
+        ZUMRUT_YESILI -> GRAFIT
         else -> this
     }
 
@@ -89,8 +95,8 @@ object CarColorPrefs {
         val saved = prefs.getString(key(model), null) ?: prefs.getString(KEY, null)
         val threeD = HomeScreenPrefs.model3d(context, model)
         val color = CarPaintPalette.normalize(model, CarColor.fromKey(saved), threeD)
-        // 2D only maps the saved colour for drawing; it must not overwrite a 3D paint choice.
-        if (threeD && prefs.contains(key(model)) && saved != color.key) {
+        // Other models' raster palettes must not overwrite their saved 3D paint choices.
+        if ((threeD || model == CarModel.TIGGO7_PM) && prefs.contains(key(model)) && saved != color.key) {
             prefs.edit().putString(key(model), color.key).apply()
         }
         return color
@@ -437,6 +443,12 @@ data class CarLights(
     val right: Boolean = false,
     /** Dörtlü anahtarı açık: iki taraf birlikte yanıp söner. */
     val hazard: Boolean = false,
+    /** Arka sis lambası (tampon altı ortadaki kırmızı sis; CAN ID doğrulanana dek araçta false, demoda "rear_fog" / "fog"). */
+    val rearFog: Boolean = false,
+    /** Ön sis farları (ID_FRONT_FOG_LIGHT_STS = 22; demoda "front_fog" / "frontfog" / "on_sis"). */
+    val frontFog: Boolean = false,
+    /** Uzun far / selektör (ID_HIGH_BEAM_STS = 23; demoda "high_beam" / "selektor" / "flash"). */
+    val highBeam: Boolean = false,
     /** Start time from the vehicle notification, shared by all light renderers. */
     val turnEpochMs: Long = 0L,
     val leftLampOn: Boolean? = null,
@@ -448,10 +460,20 @@ data class CarLights(
     companion object {
         @JvmField val OFF = CarLights()
 
-        /** Demo listesi (`--es launcher_demo_lights "head,brake,left,right,reverse,hazard"`); bilinmeyen ad yok sayılır. */
+        /** Demo listesi (`--es launcher_demo_lights "head,high_beam,front_fog,brake,left,right,reverse,hazard,rear_fog"`); bilinmeyen ad yok sayılır. */
         fun parse(raw: String?): CarLights {
             val k = raw.orEmpty().split(',').map { it.trim().lowercase(java.util.Locale.ROOT) }.toSet()
-            return CarLights("head" in k, "brake" in k, "reverse" in k, "left" in k, "right" in k, "hazard" in k)
+            return CarLights(
+                head = "head" in k,
+                brake = "brake" in k,
+                reverse = "reverse" in k,
+                left = "left" in k,
+                right = "right" in k,
+                hazard = "hazard" in k,
+                rearFog = "rear_fog" in k || "fog" in k,
+                frontFog = "front_fog" in k || "frontfog" in k || "on_sis" in k,
+                highBeam = "high_beam" in k || "highbeam" in k || "selektor" in k || "flash" in k,
+            )
         }
     }
 }
@@ -480,20 +502,34 @@ internal object CarLightSignals {
     /** ID_BRAKE_PEDAL (80): 1 = basılı, 0 = bırakılmış (araçta doğrulandı 2026-11-06). */
     val BRAKE_ON_VALUE: Int? = 1
 
-    /**
-     * ID_HAZARD_LIGHT (79): 1 = dörtlüler açık (araçta doğrulandı 2026-11-06; o sırada 35 ve 34 de 1 okunur). Selektör / uzun far
-     * için değişen bir sinyal görülmedi, okunmaz.
-     */
+    /** ID_HAZARD_LIGHT (79): 1 = dörtlüler açık (araçta doğrulandı 2026-11-06; o sırada 35 ve 34 de 1 okunur). */
     val HAZARD_ON_VALUE: Int? = 1
 
+    /** ID_HIGH_BEAM_STS (23): 1 = uzun far / selektör açık. */
+    val HIGH_BEAM_ON_VALUE: Int? = 1
+
+    /** ID_FRONT_FOG_LIGHT_STS (22): 1 = ön sis farları açık. */
+    val FRONT_FOG_ON_VALUE: Int? = 1
+
     /** Ham değerlerden ışık durumu (saf). Değeri null olan sinyalin ham okuması yok sayılır. */
-    fun decode(head: Int?, left: Int?, right: Int?, gear: Int?, brake: Int?, hazard: Int?): CarLights = CarLights(
+    fun decode(
+        head: Int?,
+        left: Int?,
+        right: Int?,
+        gear: Int?,
+        brake: Int?,
+        hazard: Int?,
+        highBeam: Int? = null,
+        frontFog: Int? = null,
+    ): CarLights = CarLights(
         head = HEAD_ON_VALUE != null && head == HEAD_ON_VALUE,
         brake = BRAKE_ON_VALUE != null && brake == BRAKE_ON_VALUE,
         reverse = REVERSE_GEAR_VALUE != null && gear == REVERSE_GEAR_VALUE,
         left = TURN_ON_VALUE != null && left == TURN_ON_VALUE,
         right = TURN_ON_VALUE != null && right == TURN_ON_VALUE,
         hazard = HAZARD_ON_VALUE != null && hazard == HAZARD_ON_VALUE,
+        frontFog = FRONT_FOG_ON_VALUE != null && frontFog == FRONT_FOG_ON_VALUE,
+        highBeam = HIGH_BEAM_ON_VALUE != null && highBeam == HIGH_BEAM_ON_VALUE,
     )
 
     /** Yalnızca değeri bilinen sinyalleri okur ([ro]: ReadOnly kimliği → ham değer). */
@@ -504,5 +540,7 @@ internal object CarLightSignals {
         gear = REVERSE_GEAR_VALUE?.let { ro(ReadOnlyID.ID_GEARBOX_STATE) },
         brake = BRAKE_ON_VALUE?.let { ro(ReadOnlyID.ID_BRAKE_PEDAL) },
         hazard = HAZARD_ON_VALUE?.let { ro(ReadOnlyID.ID_HAZARD_LIGHT) },
+        highBeam = HIGH_BEAM_ON_VALUE?.let { ro(ReadOnlyID.ID_HIGH_BEAM_STS) },
+        frontFog = FRONT_FOG_ON_VALUE?.let { ro(ReadOnlyID.ID_FRONT_FOG_LIGHT_STS) },
     )
 }

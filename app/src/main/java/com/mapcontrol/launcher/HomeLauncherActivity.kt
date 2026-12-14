@@ -393,9 +393,9 @@ class HomeLauncherActivity : Activity() {
         // Orta alan yeni jetonlarla baştan kurulur (örtünün altında); düzen ve mod aynı kalır.
         rootLayout?.background = SahneGround()
         val old = sahne
-        val fresh = newSahneScreen()
         if (started) old.onHidden()
         old.release()
+        val fresh = newSahneScreen()
         swapView(old, fresh)
         sahne = fresh
         fresh.setMode(activeMode)

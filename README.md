@@ -25,26 +25,27 @@ Launcher, sürüş hafızası, otomasyon, gösterge ekranı ve daha fazlası, te
 
 | | |
 |---|---|
-| 🏠 **Launcher** | Tam ekran ana sayfa: saat, hava durumu, araç ölçümleri, müzik, kısayollar; Tiggo 8'de döndürülebilir 3D araç (isteğe bağlı 2D), plaka ve arka plan rengi |
+| 🏠 **Launcher** | Tam ekran ana sayfa: saat, hava durumu, araç ölçümleri, müzik, kısayollar; Tiggo 7, Tiggo 7 Pro Max, Tiggo 8 ve Tiggo 8 Pro Max'te platform üzerinde döndürülebilir 3D araç (isteğe bağlı 2D), plaka ve arka plan rengi; 15 Aralık - 2 Ocak arasında isteğe bağlı kar efekti |
 | ❄️ **Alt bar klima tuşları** | Tiggo 7 ve Jaecoo dikey ekran alt barına isteğe bağlı klima/hava akışı tuşları |
 | 🚗 **Sürüş hafızası** | Eco, Normal, Sport, Snow, Mud, Offroad, Sand ve sürücü yardımları araç açılınca otomatik uygulanır |
 | 🙂 **Yüz tanıma** | DMS kamerasıyla sürücüyü tanır, kayıtlı koltuk hafızasını uygular |
 | 🌡️ **Otomasyon** | Dış sıcaklığa göre klima, koltuk ısıtma/havalandırma, direksiyon ısıtması |
 | ☀️ **Cam tavan** | Açma, perde konumu, hızda veya yağmurda otomatik kapanma |
 | 🧭 **Gösterge ekranı** | Navigasyonu cluster'a taşır; Yandex ve Google Maps yol bilgisi kart olarak görünür |
-| 📷 **Kamera 360** | Çevre kameraları ve kayıtlar; sinyal verilince ilgili yan kamera otomatik açılır; USB belleğe elle kayıt (tek tuval veya kamera başına ayrı dosya) |
+| 📷 **Kamera 360** | Çevre kameraları ve kayıtlar; sinyal verilince ilgili yan kamera otomatik açılır; USB belleğe elle kayıt (tek tuval veya kamera başına ayrı dosya); kamera ve kayıt ayrı bir süreçte çalışır, kamera tarafındaki bir çökme uygulamayı düşürmez |
 | 🪟 **Bölünmüş ekran** | İki uygulama yan yana; Jaecoo dikey ekranda alt alta, "Bölmeyi kapat" düğmesiyle |
 | 📲 **Aktar** | Aynı ağdaki telefon/bilgisayardan dosya yükleme ve APK kurma (QR ile erişim) |
 | 🗂️ **Dosyalar** | USB ve dahili depolamada gezinme; APK yükleme, silme, İndirilenler'e kopyalama |
 | 🔊 **Karşılama ve ses** | Açılış sesi/ekranı, ekolayzer |
 | 🖼️ **Duvar kağıtları** | Hesaptaki görseller ve üyelerin paylaştığı herkese açık duvar kağıtları (beğeni ile sıralama) |
-| 📦 **Uygulamalar, Wi-Fi ve Bluetooth** | Uygulama yönetimi, test edilmemiş uygulamalar için uyarılı public liste ve uygulama izinlerini araç ekranından açıp kapatma, ağ tarama ve bağlanma, araç çalışınca son telefona otomatik bağlanma |
+| 📦 **Uygulamalar, Wi-Fi ve Bluetooth** | Mağaza / Topluluk / Kurulu sekmeli, ekran genişliğine göre kart ızgarası; güncellemeler en üstte, test edilmemiş uygulamalar için uyarılı topluluk listesi ve uygulama izinlerini araç ekranından açıp kapatma, ağ tarama ve bağlanma, araç çalışınca son telefona otomatik bağlanma |
 | 🔙 **Yüzen menü** | Başka uygulama öndeyken sürüklenebilir geri tuşu; göstergeye yansıtma ve açık uygulamaları kapatma |
 | 🧩 **Menü kurulumu** | İlk açılışta hangi özelliklerin menüde görüneceğini seçtiren kurulum sihirbazı *(beta)* |
 | 📱 **Telefon eşleme** | Yolculuk ve araç verisini telefon uygulamasına aktarır *(şu an yalnızca test kullanıcılarına açık)* |
 | 🛠️ **Ana ekran ikon onarımı** | Jaecoo launcher'ında çoğalan MapControl ikonlarını tek tuşla temizler |
 | 🧰 **Servis modu** | Servise giderken sonradan yüklenen uygulamaları silmeden gizler; `mapcontrol-unlock.txt` şifre dosyalı USB bellek takılınca geri getirir |
 | 🗣️ **iFlytek döngü düzeltmesi** | Wi-Fi açıkken sürekli çöküp yeniden başlayan iFlytek asistanını yerel DNS korumasıyla durdurur *(isteğe bağlı, varsayılan kapalı)* |
+| ℹ️ **Hakkında** | Sürüm, son güncelleme ve güncellik durumu, yüklü sürümün yenilikleri (tüm sürüm notları ayrı pencerede), uygulama izinleri ve GitHub'daki katkıda bulunanlar |
 | 🐞 **Log Kaydını Geliştiriciye Gönder** | Donma, Bluetooth kopması ya da ekran resetlenmesinde, onaydan sonra sistem kayıtlarını maskeleyip eşleşmiş hesaba gönderir |
 
 ---
@@ -53,7 +54,7 @@ Launcher, sürüş hafızası, otomasyon, gösterge ekranı ve daha fazlası, te
 
 Desay SV **CarInfo / VDBus** üzerinden güç modu (OFF → STANDBY → ON), cluster ekranı ve sürüş modu yönetilir.
 
-- **Araç açılırken:** cluster/navigasyon paneli açılır, karşılama sesi çalar, kayıtlı sürüş modu ve güvenlik ayarları (ISS, LDW, LDP, FCW, AEB, hız sınırı) uygulanır.
+- **Araç açılırken:** hedef uygulama seçiliyse cluster/navigasyon paneli açılır (seçili değilse boş kadran açılmasın diye açılmaz), karşılama sesi çalar, kayıtlı sürüş modu ve güvenlik ayarları (ISS, LDW, LDP, FCW, AEB, hız sınırı) uygulanır.
 - **Araç kapanırken:** ayara göre navigasyon kapatılır, isteğe bağlı konum buluta kaydedilir.
 
 <details>

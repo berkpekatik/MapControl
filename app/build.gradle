@@ -32,6 +32,7 @@ android {
 
     buildFeatures {
         buildConfig true
+        aidl true
     }
 
     lintOptions {
@@ -44,13 +45,14 @@ android {
         applicationId "com.mapcontrol"
         minSdk 29
         targetSdk 28
-        versionCode 31
-        versionName "1.5.5"
+        versionCode 39
+        versionName "1.5.6"
         buildConfigField 'String', 'GIT_SHA', groovy.json.JsonOutput.toJson(gitSha())
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
         buildConfigField 'String', 'GLITCHTIP_DSN', groovy.json.JsonOutput.toJson(readSetting('GLITCHTIP_DSN') ?: '')
         ndk {
-            abiFilters 'arm64-v8a'
+            // Explicit opt-in for the x86_64 emulator; production keeps the vehicle ABI.
+            abiFilters(readSetting('MAPCONTROL_ABI') ?: 'arm64-v8a')
         }
         externalNativeBuild {
             cmake {
@@ -98,6 +100,11 @@ android {
 
     kotlinOptions {
         jvmTarget = '1.8'
+    }
+
+    androidResources {
+        // 3D araç modeli olduğu gibi okunur (zaten sıkıştırılmış ikili)
+        noCompress 'glb'
     }
 
     packaging {

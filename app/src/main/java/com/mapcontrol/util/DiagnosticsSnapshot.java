@@ -211,7 +211,8 @@ final class DiagnosticsSnapshot {
             s.line("kamera/DVR: olusturulmadi");
         } else {
             s.line("kamera/DVR: destek=" + dvr.isCameraSupported() + " kontak=" + dvr.isIgnitionOn()
-                    + " oto ic=" + dvr.isAutoInternalEnabled() + " oto usb=" + dvr.isAutoUsbEnabled());
+                    + " oto ic=" + dvr.isAutoInternalEnabled() + " oto usb=" + dvr.isAutoUsbEnabled()
+                    + " cam_baglanti=" + dvr.isConnected());
         }
     }
 

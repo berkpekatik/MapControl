@@ -23,6 +23,11 @@ public final class MapControlApplication extends Application {
     public void onCreate() {
         super.onCreate();
         GlitchTip.start(this);
+        if (ProcessRole.current(this) == ProcessRole.CAM) {
+            // Kamera sureci: yalniz GlitchTip ve :cam'e ozel cokme isleyicisi; baska hicbir sey baslamaz.
+            startCamProcess();
+            return;
+        }
         com.mapcontrol.util.DiagJournal.init(this);
         if (com.mapcontrol.admin.ServiceMode.isActive(this)) {
             // Servis modu: süreç yalnızca USB / adb çözme alıcısı için uyandı; hiçbir özellik başlamaz.
@@ -78,7 +83,7 @@ public final class MapControlApplication extends Application {
         });
     }
 
-    /** Yakalanmamış hata açık kamera klibini bozmasın: süreç ölmeden kayıt süre sınırıyla kapatılır. */
+    /** Ana surec: cokme ozetini gunluge yazar (kayit kapatma artik :cam'de). */
     private void finishRecordingOnCrash() {
         final Thread.UncaughtExceptionHandler previous = Thread.getDefaultUncaughtExceptionHandler();
         Thread.setDefaultUncaughtExceptionHandler((thread, error) -> {
@@ -86,8 +91,20 @@ public final class MapControlApplication extends Application {
                 com.mapcontrol.util.DiagJournal.eventNow("cokme", crashSummary(thread, error));
             } catch (Throwable ignored) {
             }
+            if (previous != null) {
+                previous.uncaughtException(thread, error);
+            } else {
+                throw new RuntimeException(error);
+            }
+        });
+    }
+
+    /** :cam sureci baslangici: cokmede acik klibi sure sinirli kapatir, sonra onceki isleyiciye devreder. */
+    private void startCamProcess() {
+        final Thread.UncaughtExceptionHandler previous = Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler((thread, error) -> {
             try {
-                com.mapcontrol.dvr.DvrController.finishRecordingForCrash(CRASH_RECORDING_TIMEOUT_MS);
+                com.mapcontrol.dvr.DvrCore.finishRecordingForCrash(CRASH_RECORDING_TIMEOUT_MS);
             } catch (Throwable ignored) {
             }
             if (previous != null) {

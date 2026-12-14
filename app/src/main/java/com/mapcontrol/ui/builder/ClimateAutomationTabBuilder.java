@@ -259,6 +259,146 @@ public class ClimateAutomationTabBuilder implements ClimateAutomationEngine.List
                     : context.getString(R.string.climate_auto_log_off));
         });
 
+        // Short-stop re-arm cooldown adjustable control inside master card
+        View cooldownDivider = new View(context);
+        cooldownDivider.setBackgroundColor(UiStyles.color(context, R.color.automationCardStroke));
+        LinearLayout.LayoutParams divLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(1, density));
+        divLp.topMargin = dp(12, density);
+        divLp.bottomMargin = dp(12, density);
+        masterCard.addView(cooldownDivider, divLp);
+
+        LinearLayout cooldownHeaderRow = new LinearLayout(context);
+        cooldownHeaderRow.setOrientation(LinearLayout.HORIZONTAL);
+        cooldownHeaderRow.setGravity(Gravity.CENTER_VERTICAL);
+        masterCard.addView(cooldownHeaderRow, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        TextView cooldownTitle = new TextView(context);
+        cooldownTitle.setText(R.string.climate_auto_rearm_cooldown_title);
+        UiStyles.setTextSize(cooldownTitle, R.dimen.text_size_small);
+        UiStyles.setFontStyle(cooldownTitle, Typeface.BOLD);
+        cooldownTitle.setTextColor(UiStyles.color(context, R.color.automationText));
+        LinearLayout.LayoutParams cooldownTitleLp = new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        cooldownTitleLp.rightMargin = dp(12, density);
+        cooldownHeaderRow.addView(cooldownTitle, cooldownTitleLp);
+
+        LinearLayout cooldownStepper = new LinearLayout(context);
+        cooldownStepper.setOrientation(LinearLayout.HORIZONTAL);
+        cooldownStepper.setGravity(Gravity.CENTER_VERTICAL);
+        cooldownHeaderRow.addView(cooldownStepper, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        TextView cooldownDesc = new TextView(context);
+        UiStyles.setTextSize(cooldownDesc, R.dimen.text_size_small);
+        cooldownDesc.setTextColor(UiStyles.color(context, R.color.textSecondaryCool));
+        LinearLayout.LayoutParams cooldownDescLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        cooldownDescLp.topMargin = dp(6, density);
+        masterCard.addView(cooldownDesc, cooldownDescLp);
+
+        final int chipAccent = UiStyles.color(context, R.color.oemAccent);
+        final int stepBtnSize = dp(40, density);
+        TextView cooldownMinus = new TextView(context);
+        cooldownMinus.setText("−");
+        UiStyles.setTextSize(cooldownMinus, R.dimen.text_size_medium);
+        UiStyles.setFontStyle(cooldownMinus, Typeface.BOLD);
+        cooldownMinus.setGravity(Gravity.CENTER);
+        cooldownMinus.setTextColor(UiStyles.color(context, R.color.automationText));
+        GradientDrawable minusBg = new GradientDrawable();
+        minusBg.setColor(UiStyles.color(context, R.color.surfaceCardInner));
+        minusBg.setCornerRadius(dp(10, density));
+        minusBg.setStroke(dp(1, density), UiStyles.color(context, R.color.automationCardStroke));
+        cooldownMinus.setBackground(minusBg);
+        cooldownStepper.addView(cooldownMinus, new LinearLayout.LayoutParams(stepBtnSize, stepBtnSize));
+
+        TextView cooldownValueBadge = new TextView(context);
+        UiStyles.setTextSize(cooldownValueBadge, R.dimen.text_size_small);
+        UiStyles.setFontStyle(cooldownValueBadge, Typeface.BOLD);
+        cooldownValueBadge.setGravity(Gravity.CENTER);
+        cooldownValueBadge.setSingleLine(true);
+        cooldownValueBadge.setMinWidth(dp(78, density));
+        cooldownValueBadge.setPadding(dp(10, density), dp(8, density), dp(10, density), dp(8, density));
+        LinearLayout.LayoutParams valueBadgeLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, stepBtnSize);
+        valueBadgeLp.leftMargin = dp(6, density);
+        valueBadgeLp.rightMargin = dp(6, density);
+        cooldownStepper.addView(cooldownValueBadge, valueBadgeLp);
+
+        TextView cooldownPlus = new TextView(context);
+        cooldownPlus.setText("+");
+        UiStyles.setTextSize(cooldownPlus, R.dimen.text_size_medium);
+        UiStyles.setFontStyle(cooldownPlus, Typeface.BOLD);
+        cooldownPlus.setGravity(Gravity.CENTER);
+        cooldownPlus.setTextColor(UiStyles.color(context, R.color.automationText));
+        GradientDrawable plusBg = new GradientDrawable();
+        plusBg.setColor(UiStyles.color(context, R.color.surfaceCardInner));
+        plusBg.setCornerRadius(dp(10, density));
+        plusBg.setStroke(dp(1, density), UiStyles.color(context, R.color.automationCardStroke));
+        cooldownPlus.setBackground(plusBg);
+        cooldownStepper.addView(cooldownPlus, new LinearLayout.LayoutParams(stepBtnSize, stepBtnSize));
+
+        final int[] cooldownValue = {ClimateAutomationStore.getRearmCooldownMinutes(prefs)};
+        final SeekBar[] cooldownSeekRef = new SeekBar[1];
+        final Runnable refreshCooldownUi = () -> {
+            int minutes = cooldownValue[0];
+            cooldownDesc.setText(minutes <= 0
+                    ? context.getString(R.string.climate_auto_rearm_cooldown_desc_off)
+                    : context.getString(R.string.climate_auto_rearm_cooldown_desc_min, minutes));
+            cooldownValueBadge.setText(minutes <= 0
+                    ? context.getString(R.string.climate_auto_rearm_cooldown_chip_off)
+                    : context.getString(R.string.climate_auto_rearm_cooldown_chip_min, minutes));
+            GradientDrawable badgeBg = new GradientDrawable();
+            badgeBg.setCornerRadius(dp(10, density));
+            if (minutes > 0) {
+                badgeBg.setColor((chipAccent & 0x00FFFFFF) | 0x24000000);
+                badgeBg.setStroke(dp(1, density), chipAccent);
+                cooldownValueBadge.setTextColor(chipAccent);
+            } else {
+                badgeBg.setColor(android.graphics.Color.TRANSPARENT);
+                badgeBg.setStroke(dp(1, density), UiStyles.color(context, R.color.automationCardStroke));
+                cooldownValueBadge.setTextColor(UiStyles.color(context, R.color.automationTextMuted));
+            }
+            cooldownValueBadge.setBackground(badgeBg);
+            cooldownMinus.setAlpha(minutes > 0 ? 1f : 0.4f);
+            cooldownPlus.setAlpha(minutes < ClimateAutomationStore.REARM_COOLDOWN_MAX_MINUTES ? 1f : 0.4f);
+        };
+        final ProgressConsumer commitCooldown = minutes -> {
+            int clamped = Math.max(0, Math.min(ClimateAutomationStore.REARM_COOLDOWN_MAX_MINUTES, minutes));
+            cooldownValue[0] = clamped;
+            if (cooldownSeekRef[0] != null && cooldownSeekRef[0].getProgress() != clamped) {
+                cooldownSeekRef[0].setProgress(clamped);
+            }
+            ClimateAutomationStore.setRearmCooldownMinutes(prefs, clamped);
+            refreshCooldownUi.run();
+            engine.notifyRearmCooldownChanged();
+            callback.log(context.getString(R.string.climate_auto_rearm_cooldown_title) + ": "
+                    + (clamped <= 0
+                    ? context.getString(R.string.climate_auto_rearm_cooldown_chip_off)
+                    : context.getString(R.string.climate_auto_rearm_cooldown_chip_min, clamped)));
+        };
+
+        cooldownMinus.setOnClickListener(v -> {
+            if (cooldownValue[0] > 0) {
+                commitCooldown.accept(cooldownValue[0] - 1);
+            }
+        });
+        cooldownPlus.setOnClickListener(v -> {
+            if (cooldownValue[0] < ClimateAutomationStore.REARM_COOLDOWN_MAX_MINUTES) {
+                commitCooldown.accept(cooldownValue[0] + 1);
+            }
+        });
+
+        cooldownSeekRef[0] = buildSeekBar(0, ClimateAutomationStore.REARM_COOLDOWN_MAX_MINUTES, cooldownValue[0],
+                progress -> {
+                    cooldownValue[0] = progress;
+                    refreshCooldownUi.run();
+                },
+                commitCooldown);
+        masterCard.addView(cooldownSeekRef[0]);
+        refreshCooldownUi.run();
+
         root.addView(buildDualSeatCard(
                 R.string.climate_auto_driver_section,
                 ClimateAutomationStore.DRIVER_HEAT, R.string.climate_auto_driver_heat, R.drawable.ic_climate_seat_heat,
@@ -468,6 +608,10 @@ public class ClimateAutomationTabBuilder implements ClimateAutomationEngine.List
                     break;
                 case COMPLETED_TIMEOUT:
                     text = context.getString(R.string.climate_auto_rule_status_completed);
+                    color = UiStyles.color(context, R.color.oemAccent);
+                    break;
+                case COOLDOWN_SKIPPED:
+                    text = context.getString(R.string.climate_auto_rule_status_cooldown);
                     color = UiStyles.color(context, R.color.oemAccent);
                     break;
                 case WAITING_TEMP:
@@ -907,12 +1051,28 @@ public class ClimateAutomationTabBuilder implements ClimateAutomationEngine.List
         final TextView shownLevelLabel = levelLabel;
         final SeekBar shownLevelSeek = levelSeek;
 
+        final boolean[] revertingSwitch = {false};
         ruleSwitch.setOnCheckedChangeListener((button, enabled) -> {
+            if (revertingSwitch[0]) {
+                return;
+            }
             if (enabled) {
                 // Açılmak istenen kural mevcut açık eşiyle çakışıyor mu?
-                if (ClimateAutomationStore.willConflict(id, rule, prefs)) {
+                ClimateAutomationStore.Rule testRule = new ClimateAutomationStore.Rule();
+                testRule.enabled = true;
+                testRule.startDelayMinutes = rule.startDelayMinutes;
+                testRule.delayMinutes = rule.delayMinutes;
+                testRule.compare = rule.compare;
+                testRule.tempC = rule.tempC;
+                testRule.level = rule.level;
+                if (ClimateAutomationStore.willConflict(id, testRule, prefs)) {
                     // Diğer kural zaten açık ve dereceler çakışıyor: Bu kural açılamaz!
-                    ruleSwitch.setChecked(false);
+                    revertingSwitch[0] = true;
+                    try {
+                        ruleSwitch.setChecked(false);
+                    } finally {
+                        revertingSwitch[0] = false;
+                    }
                     showConflictRejectedWarning(id);
                     return;
                 }

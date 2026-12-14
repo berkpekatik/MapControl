@@ -84,6 +84,7 @@ import com.mapcontrol.ui.builder.ClimateAutomationTabBuilder;
 import com.mapcontrol.ui.builder.SunroofAutomationTabBuilder;
 import com.mapcontrol.ui.builder.DmsFaceRecognitionTabBuilder;
 import com.mapcontrol.ui.builder.EqualizerTabBuilder;
+import com.mapcontrol.ui.builder.AboutTabBuilder;
 import com.mapcontrol.ui.builder.FileBrowserTabBuilder;
 import com.mapcontrol.ui.builder.FileUploadTabBuilder;
 import com.mapcontrol.ui.builder.LogTabBuilder;
@@ -133,6 +134,7 @@ public class MainActivity extends AppCompatActivity {
     public static final int TAB_SUNROOF_AUTOMATION = 16;
     public static final int TAB_WALLPAPER_THEMES = SideRailBuilder.TAB_WALLPAPER_THEMES;
     public static final int TAB_FILE_BROWSER = SideRailBuilder.TAB_FILE_BROWSER;
+    public static final int TAB_ABOUT = SideRailBuilder.TAB_ABOUT;
     private ScrollView climateAutomationScrollView;
     private ScrollView faceRecognitionScrollView;
     private ScrollView sunroofAutomationScrollView;
@@ -142,6 +144,7 @@ public class MainActivity extends AppCompatActivity {
     private SunroofAutomationTabBuilder sunroofAutomationTabBuilder;
     private WallpaperThemesTabBuilder wallpaperThemesTabBuilder;
     private FileBrowserTabBuilder fileBrowserTabBuilder;
+    private AboutTabBuilder aboutTabBuilder;
     private boolean faceRecognitionStatusBroadcastRegistered;
     private final BroadcastReceiver faceRecognitionStatusReceiver = new BroadcastReceiver() {
         @Override
@@ -228,7 +231,7 @@ public class MainActivity extends AppCompatActivity {
     private FrameLayout mainRootContainer;
     /** Gece/gündüz uiMode — Activity recreate etmeden soft tema yenilemek için. */
     private int lastNightModeUiBits = -1;
-    private final boolean[] tabNeedsUiModeRebuild = new boolean[TAB_FILE_BROWSER + 1];
+    private final boolean[] tabNeedsUiModeRebuild = new boolean[TAB_ABOUT + 1];
     /** Son uygulanan yön; configChanges orientation activity'yi yeniden kurmaz. */
     private int lastOrientation = -1;
     /** Son yerleşimin genişliği; {@link #mountShell} içerik genişliğini piksel olarak sabitler. */
@@ -878,36 +881,7 @@ public class MainActivity extends AppCompatActivity {
 
         welcomeSoundTabBuilder = new WelcomeSoundTabBuilder(this, prefs, welcomeAudioPicker);
         equalizerTabBuilder = new EqualizerTabBuilder(this);
-        camera360TabBuilder = new Camera360TabBuilder(this, () -> {
-            try {
-                if (vehicleMetricsRepository == null) return 0;
-                int g = vehicleMetricsRepository.getCombined(
-                        com.desaysv.ivi.extra.project.carinfo.ReadOnlyID.ID_SPEED_GAUGE_DISPLAY);
-                if (com.mapcontrol.vehicle.VehicleMetricsSnapshot.isValid(g)) {
-                    return Math.max(g, 0);
-                }
-                int c = vehicleMetricsRepository.getCombined(
-                        com.desaysv.ivi.extra.project.carinfo.ReadOnlyID.ID_CAR_SPEED);
-                return com.mapcontrol.vehicle.VehicleMetricsSnapshot.isValid(c) ? Math.max(c, 0) : 0;
-            } catch (Throwable t) {
-                return 0;
-            }
-        }, () -> {
-            try {
-                if (vehicleMetricsRepository == null) return "";
-                int g = vehicleMetricsRepository.getCombined(
-                        com.desaysv.ivi.extra.project.carinfo.ReadOnlyID.ID_GEARBOX_STATE);
-                if (!com.mapcontrol.vehicle.VehicleMetricsSnapshot.isValid(g) || g <= 0) return "";
-                switch (g) {
-                    case 1: return "P";
-                    case 2: return "R";
-                    case 3: return "N";
-                    default: return "D" + (g - 3);
-                }
-            } catch (Throwable t) {
-                return "";
-            }
-        });
+        camera360TabBuilder = new Camera360TabBuilder(this);
         camera360TabContent = camera360TabBuilder.getTabContent();
         camera360TabBuilder.setWideListener(this::setContentWide);
         camera360TabBuilder.setFullscreenListener(this::setContentFullscreen);
@@ -961,7 +935,7 @@ public class MainActivity extends AppCompatActivity {
                         ScrollView.LayoutParams.MATCH_PARENT,
                         ScrollView.LayoutParams.WRAP_CONTENT));
 
-        vehicleMetricsRepository = new VehicleMetricsRepository(getApplicationContext());
+        vehicleMetricsRepository = VehicleMetricsRepository.getInstance(getApplicationContext());
         headerStatusMonitor = new HeaderStatusMonitor(this, topBarBuilder,
                 () -> webServerManager != null && webServerManager.isRunning());
         if (activityStarted) headerStatusMonitor.start();
@@ -1042,6 +1016,28 @@ public class MainActivity extends AppCompatActivity {
                     public void onHeaderPositionChanged(boolean isBottom) {
                     }
                 });
+        aboutTabBuilder = new AboutTabBuilder(this, new AboutTabBuilder.Callback() {
+            @Override
+            public void log(String msg) {
+                MainActivity.this.log(msg);
+            }
+
+            @Override
+            public String getCarToken() {
+                return prefs.getString("carToken", null);
+            }
+
+            @Override
+            public void openAppsTab() {
+                // Yan menüdeki Uygulamalar ile aynı kapı: uyarı kabul edilmediyse önce o sorulur.
+                if (getSharedPreferences("MapControlPrefs", MODE_PRIVATE)
+                        .getBoolean("appManagementDisclaimerAccepted", false)) {
+                    crossfadeContent(() -> switchTab(5));
+                } else {
+                    showAppManagementDisclaimer();
+                }
+            }
+        });
         settingsScrollView = settingsTabBuilder.getScrollView();
         settingsTabContent = settingsTabBuilder.getSettingsTabContent();
 
@@ -1382,6 +1378,9 @@ public class MainActivity extends AppCompatActivity {
         } else if (tabIndex == TAB_WALLPAPER_THEMES) {
             rebuildWallpaperThemesTab();
             addTabChild(parent, wallpaperThemesScrollView, matchParent);
+        } else if (tabIndex == TAB_ABOUT && aboutTabBuilder != null) {
+            addTabChild(parent, aboutTabBuilder.getScrollView(), matchParent);
+            aboutTabBuilder.onTabVisible();
         } else if (tabIndex == TAB_FILE_BROWSER && fileBrowserTabBuilder != null) {
             addTabChild(parent, fileBrowserTabBuilder.getView(), matchParent);
             fileBrowserTabBuilder.onTabVisible();
@@ -1419,6 +1418,7 @@ public class MainActivity extends AppCompatActivity {
             case TAB_HOME_SCREEN: return R.string.side_rail_home_screen;
             case TAB_WALLPAPER_THEMES: return R.string.side_rail_wallpaper_themes;
             case TAB_FILE_BROWSER: return R.string.side_rail_file_browser;
+            case TAB_ABOUT: return R.string.side_rail_about;
             default: return R.string.topbar_vehicle_home;
         }
     }
@@ -2011,6 +2011,11 @@ public class MainActivity extends AppCompatActivity {
     /** Belirtilen sekmeyi yeni tema renkleriyle izole ve anında yeniden kurar (lazy theme loading). */
     private void rebuildTabForUiMode(int tabIndex) {
         switch (tabIndex) {
+            case TAB_ABOUT:
+                if (aboutTabBuilder != null) {
+                    aboutTabBuilder.build();
+                }
+                break;
             case TAB_FILE_BROWSER:
                 if (fileBrowserTabBuilder != null) {
                     fileBrowserTabBuilder.build();
@@ -2449,9 +2454,7 @@ public class MainActivity extends AppCompatActivity {
         if (vehicleInfoTabBuilder != null) {
             vehicleInfoTabBuilder.release();
         }
-        if (vehicleMetricsRepository != null) {
-            vehicleMetricsRepository.release();
-        }
+        // Ortak VehicleMetricsRepository singleton'ı launcher/TripRecorder ile paylaşılır; release() çağrılmaz.
         if (systemTts != null) {
             systemTts.stop();
             systemTts.shutdown();

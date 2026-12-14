@@ -1079,7 +1079,8 @@ public final class VehicleActionExecutor {
             if (dvr.isAutoInternalEnabled() || dvr.isAutoUsbEnabled()) {
                 dvr.resumeAuto();
             } else {
-                dvr.setAutoInternalEnabled(true);
+                // Senkron :cam cagrisi: ana thread'de olmasin; sonuc kullanilmiyor.
+                new Thread(() -> dvr.setAutoInternalEnabled(true), "dvr-auto-int").start();
             }
             return "Araç kamerası kaydı başlatılıyor.";
         }

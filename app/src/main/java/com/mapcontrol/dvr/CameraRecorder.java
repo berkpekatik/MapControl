@@ -23,9 +23,9 @@ import java.util.Locale;
  * Cozunurluk secilebilir (1280x800 / 960x600 / 640x400); bitrate piksel
  * sayisiyla orantili olceklenir, ayri kayitta toplam boyut x4 olur.
  *
- * Birincil yol: {@link CameraGlEngine} mozaigi/yaziyi dogrudan encoder giris
- * yuzeyine cizer (CPU donusumu yok). Yuzey yolu kurulamazsa CPU yoluna duser:
- * hub'in kare kopyalari native olarak I420'ye cevrilip codec giris buffer'ina yazilir.
+ * CPU yolu (varsayilan): hub'in kare kopyalari native olarak I420'ye cevrilip codec giris
+ * goruntusune yazilir. GPU yolu: {@link CameraGlEngine} mozaigi/yaziyi dogrudan encoder giris
+ * yuzeyine cizer (CPU donusumu yok). Secilen yol kurulamazsa digerine gecilir.
  * Kareler {@link CameraHub} uzerinden gelir; kayit kendi grab thread'ini acmaz.
  */
 public class CameraRecorder {
@@ -33,7 +33,9 @@ public class CameraRecorder {
     private static final String HUB_TAG = "recorder";
     public static final int WIDTH = 1280;
     public static final int HEIGHT = 800;
-    public static final int FPS = 25;
+    /** Kayit kare hizi secenekleri; 15 islemciyi daha az yorar, 25 kameranin kendi hizi. */
+    public static final int[] FPS_OPTIONS = {15, 25};
+    public static final int DEFAULT_FPS = 15;
     public static final int BITRATE = 8_000_000; // 1280x800 tek akis: ~60 MB/dk
 
     /** Kayit cozunurluk secenekleri {genislik, yukseklik}. */
@@ -64,6 +66,28 @@ public class CameraRecorder {
         this.overlayProvider = provider;
     }
 
+    /** Balik gozu duzeltmesi (0 ham); kayit basinda okunur, yalnizca GPU yolunda uygulanir. */
+    private volatile float recordDewarp;
+
+    public void setRecordDewarp(float dewarp) {
+        this.recordDewarp = dewarp;
+    }
+
+    private volatile int fps = DEFAULT_FPS;
+
+    /** Kayit basinda okunur; suren kayit degismez. */
+    public void setFps(int fps) {
+        this.fps = validFps(fps);
+    }
+
+    /** Listede olmayan deger varsayilana doner. */
+    static int validFps(int fps) {
+        for (int o : FPS_OPTIONS) {
+            if (o == fps) return fps;
+        }
+        return DEFAULT_FPS;
+    }
+
     public interface Listener {
         void onStarted(File file);
         void onStopped(File file, long elapsedMs);
@@ -79,6 +103,7 @@ public class CameraRecorder {
     // Aktif kayit yapilandirmasi (start'ta sabitlenir, kayit boyunca degismez)
     private int recWidth = WIDTH;
     private int recHeight = HEIGHT;
+    private int recFps = DEFAULT_FPS;
     private boolean separateMode;
     /** Ayri kayitta kaydedilen kameralar (kamera sirasi 0=On,1=Sag,2=Sol,3=Arka); her biri bir dosya. */
     private int[] recCams = ALL_CAMS;
@@ -219,6 +244,7 @@ public class CameraRecorder {
         }
         recWidth = width;
         recHeight = height;
+        recFps = fps;
         separateMode = separate;
         recCams = separate ? cams.clone() : ALL_CAMS;
         forceCpu = cpuOnly;
@@ -324,33 +350,32 @@ public class CameraRecorder {
         boolean glPath = false;
         try {
             List<File> files = getOutFiles();
-            try {
-                if (forceCpu) {
-                    throw new IllegalStateException("CPU yolu secili (Gelismis ayarlar)");
+            // Secilen yol kurulamazsa digeri denenir; ikisi de olmazsa kayit hatayla biter.
+            if (forceCpu) {
+                try {
+                    openCpuSinks(sinks, files);
+                } catch (Exception e) {
+                    Log.w(TAG, "CPU kayit yolu kurulamadi, GL yoluna geciliyor", e);
+                    releaseSinks(sinks);
+                    sinks.clear();
+                    glPath = openGlSinks(sinks, files);
+                    if (!glPath) throw e;
                 }
-                for (File f : files) {
-                    sinks.add(createSink(f, true));
+            } else {
+                try {
+                    glPath = openGlSinks(sinks, files);
+                } catch (Exception e) {
+                    Log.w(TAG, "yuzey encoder kurulamadi", e);
                 }
-                Surface[] surfaces = new Surface[sinks.size()];
-                for (int i = 0; i < surfaces.length; i++) {
-                    surfaces[i] = sinks.get(i).inputSurface;
-                }
-                glPath = engine.startRecording(new CameraGlEngine.RecordConfig(surfaces,
-                        recWidth, recHeight, separateMode, recCams, CAM_SUFFIX, overlayProvider));
-            } catch (Exception e) {
-                if (forceCpu) Log.i(TAG, e.getMessage());
-                else Log.w(TAG, "yuzey encoder kurulamadi", e);
-            }
-            if (!glPath) {
-                Log.w(TAG, "GL kayit yolu yok, CPU yoluna geciliyor");
-                releaseSinks(sinks);
-                sinks.clear();
-                for (File f : files) {
-                    sinks.add(createSink(f, false));
+                if (!glPath) {
+                    Log.w(TAG, "GL kayit yolu yok, CPU yoluna geciliyor");
+                    releaseSinks(sinks);
+                    sinks.clear();
+                    openCpuSinks(sinks, files);
                 }
             }
             Log.i(TAG, "kayit basladi (" + (glPath ? "GL yuzey" : "CPU") + ", "
-                    + recWidth + "x" + recHeight + (separateMode ? ", ayri " + java.util.Arrays.toString(recCams) : ", mozaik") + ")");
+                    + recWidth + "x" + recHeight + "@" + recFps + (separateMode ? ", ayri " + java.util.Arrays.toString(recCams) : ", mozaik") + ")");
             if (listener != null) {
                 mainHandler.post(() -> listener.onStarted(outFile));
             }
@@ -373,14 +398,33 @@ public class CameraRecorder {
         }
     }
 
+    private void openCpuSinks(List<Sink> sinks, List<File> files) throws Exception {
+        for (File f : files) {
+            sinks.add(createSink(f, false));
+        }
+    }
+
+    private boolean openGlSinks(List<Sink> sinks, List<File> files) throws Exception {
+        for (File f : files) {
+            sinks.add(createSink(f, true));
+        }
+        Surface[] surfaces = new Surface[sinks.size()];
+        for (int i = 0; i < surfaces.length; i++) {
+            surfaces[i] = sinks.get(i).inputSurface;
+        }
+        return engine.startRecording(new CameraGlEngine.RecordConfig(surfaces,
+                recWidth, recHeight, separateMode, recCams, CAM_SUFFIX, overlayProvider,
+                recordDewarp, recFps));
+    }
+
     private Sink createSink(File file, boolean surfaceInput) throws Exception {
         Sink sink = new Sink();
         MediaFormat format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, recWidth, recHeight);
         format.setInteger(MediaFormat.KEY_COLOR_FORMAT, surfaceInput
                 ? MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface
-                : MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Planar);
+                : MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible); // gercek duzen getInputImage'dan okunur
         format.setInteger(MediaFormat.KEY_BIT_RATE, bitrateFor(recWidth, recHeight));
-        format.setInteger(MediaFormat.KEY_FRAME_RATE, FPS);
+        format.setInteger(MediaFormat.KEY_FRAME_RATE, recFps);
         format.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2);
         try {
             sink.codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC);
@@ -579,7 +623,6 @@ public class CameraRecorder {
         final int[] copyModes = new int[CameraHub.CAM_COUNT];
         updateCopyDemand(copyModes);
         MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
-        final int frameBytes = recWidth * recHeight * 3 / 2;
         final int[] inIdx = new int[sinks.size()];
         final ByteBuffer[] targets = new ByteBuffer[sinks.size()];
         String[] lines = null;
@@ -607,11 +650,7 @@ public class CameraRecorder {
                     inIdx[i] = sink.codec.dequeueInputBuffer(10_000);
                     targets[i] = null;
                     if (inIdx[i] >= 0) {
-                        ByteBuffer in = sink.codec.getInputBuffer(inIdx[i]);
-                        if (in != null) {
-                            in.clear();
-                            targets[i] = in.isDirect() && in.capacity() >= frameBytes ? in : sink.frame;
-                        }
+                        targets[i] = sink.frame;
                     }
                 }
                 updateCopyDemand(copyModes);
@@ -628,26 +667,21 @@ public class CameraRecorder {
                                 recWidth, recHeight, line1, line2);
                     }
                 });
-                long ptsUs = frameIndex * 1_000_000L / FPS;
+                long ptsUs = frameIndex * 1_000_000L / recFps;
                 for (int i = 0; i < sinks.size(); i++) {
                     if (inIdx[i] < 0) continue;
                     Sink sink = sinks.get(i);
+                    // Once buffer (boyut), sonra image: sonraki cagri oncekini gecersiz kilar.
                     ByteBuffer in = sink.codec.getInputBuffer(inIdx[i]);
-                    int size = 0;
-                    if (in != null && targets[i] != null) {
-                        if (targets[i] == sink.frame) {
-                            in.clear();
-                            ByteBuffer src = sink.frame.duplicate();
-                            src.position(0);
-                            src.limit(Math.min(in.capacity(), frameBytes));
-                            in.put(src);
-                        }
-                        size = Math.min(in.capacity(), frameBytes);
+                    int size = in != null ? in.capacity() : 0;
+                    android.media.Image image = sink.codec.getInputImage(inIdx[i]);
+                    if (image == null || !HabNative.copyI420ToImage(sink.frame, recWidth, recHeight, image)) {
+                        throw new IllegalStateException("Kodlayici giris duzeni desteklenmiyor");
                     }
                     sink.codec.queueInputBuffer(inIdx[i], 0, size, ptsUs, 0);
                 }
                 frameIndex++;
-                nextFrameUs += 1_000_000L / FPS;
+                nextFrameUs += 1_000_000L / recFps;
                 if (nextFrameUs < nowUs - 1_000_000L) {
                     nextFrameUs = nowUs; // cok geri kaldik, tempo sifirla
                 }
@@ -661,7 +695,7 @@ public class CameraRecorder {
         if (frameIndex == 0) {
             return; // hic kare yok, EOS cikisi beklenmez
         }
-        long ptsUs = frameIndex * 1_000_000L / FPS;
+        long ptsUs = frameIndex * 1_000_000L / recFps;
         long deadline = SystemClock.uptimeMillis() + EOS_TIMEOUT_MS;
         while (SystemClock.uptimeMillis() < deadline) {
             boolean allQueued = true;
@@ -674,7 +708,8 @@ public class CameraRecorder {
                 } else {
                     allQueued = false;
                 }
-                drainSink(sink, info, 2_000);
+                // EOS cikisi burada da gelebilir; kaydedilmezse drainUntilEos bosuna zaman asimini bekler.
+                if (drainSink(sink, info, 2_000)) sink.eosDone = true;
             }
             if (allQueued) break;
         }

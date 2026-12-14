@@ -9,6 +9,7 @@ import com.desaysv.ivi.extra.project.carinfo.NewEnergyID;
 import com.desaysv.ivi.extra.project.carinfo.ReadOnlyID;
 import com.desaysv.ivi.extra.project.carinfo.proxy.CarInfoProxy;
 import com.desaysv.ivi.extra.project.carinfo.proxy.Constants;
+import com.desaysv.ivi.extra.project.carinfo.proxy.IServiceConnectListener;
 import com.desaysv.ivi.vdb.IVDBusNotify;
 import com.desaysv.ivi.vdb.client.VDBus;
 import com.desaysv.ivi.vdb.event.VDEvent;
@@ -99,6 +100,17 @@ public final class VehicleMetricsRepository {
             NewEnergyID.ID_DRIVE_MODE,
     };
 
+    /** Yalnızca açık (1) görünürken periyodik doğrulanan kapı/bagaj ID'leri (kapalıyken 0 yük). */
+    static final int[] BODY_OPEN_VERIFY_IDS = {
+            ReadOnlyID.ID_DRIVE_DOOR_STATE,
+            ReadOnlyID.ID_PASSENGER_DOOR_STATE,
+            ReadOnlyID.ID_LFFT_BEHIND_DOOR_STATE,
+            ReadOnlyID.ID_RIGHT_BEHIND_DOOR_STATE,
+            ReadOnlyID.ID_TRUNK_STATE,
+    };
+
+    private static final long OPEN_BODY_VERIFY_MS = 3_000L;
+
     private final Context appContext;
     private final Consumer<String> eventLogger;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -107,8 +119,52 @@ public final class VehicleMetricsRepository {
     private final VehicleMetricsCache cache = new VehicleMetricsCache();
 
     private volatile boolean callbacksRegistered;
+    private volatile boolean connectListenerRegistered;
     private volatile boolean started;
     private volatile boolean monitoring;
+
+    /**
+     * DesaySV VDConnector, servis bağlıyken yapılan subscribeCustomizedEvent çağrılarını mLocalCallbackList'e
+     * kaydetmediği için servis kopup yeniden bağlandığında abonelikler düşer; burada yeniden abone olunur.
+     */
+    private final IServiceConnectListener serviceConnectListener = state -> {
+        if (state == 0) {
+            callbacksRegistered = false;
+        } else if (state == 1 && started) {
+            callbacksRegistered = false;
+            ioExecutor.execute(() -> {
+                if (!started) {
+                    return;
+                }
+                try {
+                    registerCallbacksIfNeeded();
+                    loadSnapshotFromBus();
+                } catch (Throwable ignored) {
+                }
+                notifyListeners();
+                scheduleOpenBodyVerifyIfNeeded();
+            });
+        }
+    };
+
+    private final Runnable openBodyVerifyTask = new Runnable() {
+        @Override
+        public void run() {
+            if (!started || !cache.hasOpenBodyPart()) {
+                return;
+            }
+            ioExecutor.execute(() -> {
+                if (!started) {
+                    return;
+                }
+                boolean changed = verifyOpenBodyPartsFromBus();
+                if (changed) {
+                    notifyListeners();
+                }
+                scheduleOpenBodyVerifyIfNeeded();
+            });
+        }
+    };
 
     private final IVDBusNotify.Stub carInfoNotifyStub = new IVDBusNotify.Stub() {
         @Override
@@ -155,6 +211,9 @@ public final class VehicleMetricsRepository {
                     mainHandler.post(() -> eventLogger.accept(message));
                 }
                 notifyListeners();
+                if (module == MODULE_READONLY && isBodyOpenVerifyId(itemId)) {
+                    scheduleOpenBodyVerifyIfNeeded();
+                }
             }
         }
     };
@@ -223,8 +282,19 @@ public final class VehicleMetricsRepository {
             return;
         }
         ioExecutor.execute(() -> {
-            loadSnapshotFromBus();
+            if (!started) {
+                return;
+            }
+            try {
+                if (!isCarInfoConnected()) {
+                    ensureCarInfoReady();
+                }
+                registerCallbacksIfNeeded();
+                loadSnapshotFromBus();
+            } catch (Throwable ignored) {
+            }
             notifyListeners();
+            scheduleOpenBodyVerifyIfNeeded();
         });
     }
 
@@ -258,17 +328,21 @@ public final class VehicleMetricsRepository {
         ioExecutor.execute(() -> {
             try {
                 ensureCarInfoReady();
+                registerConnectListenerIfNeeded();
                 registerCallbacksIfNeeded();
                 loadSnapshotFromBus();
             } catch (Throwable ignored) {
                 cache.clear();
             }
             notifyListeners();
+            scheduleOpenBodyVerifyIfNeeded();
         });
     }
 
     private void stop() {
         started = false;
+        mainHandler.removeCallbacks(openBodyVerifyTask);
+        unregisterConnectListener();
         unregisterCallbacks();
     }
 
@@ -308,6 +382,65 @@ public final class VehicleMetricsRepository {
     private String describeDriveMode(int mode) {
         String label = DriveModeStyle.shortLabel(mode);
         return label != null ? label : "unknown";
+    }
+
+    private void registerConnectListenerIfNeeded() {
+        if (connectListenerRegistered) {
+            return;
+        }
+        try {
+            CarInfoProxy.getInstance().regServiceConnectListener(serviceConnectListener);
+            connectListenerRegistered = true;
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void unregisterConnectListener() {
+        if (!connectListenerRegistered) {
+            return;
+        }
+        try {
+            CarInfoProxy.getInstance().unRegServiceConnectListener(serviceConnectListener);
+        } catch (Throwable ignored) {
+        }
+        connectListenerRegistered = false;
+    }
+
+    static boolean isBodyOpenVerifyId(int itemId) {
+        for (int id : BODY_OPEN_VERIFY_IDS) {
+            if (id == itemId) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void scheduleOpenBodyVerifyIfNeeded() {
+        mainHandler.removeCallbacks(openBodyVerifyTask);
+        if (started && cache.hasOpenBodyPart()) {
+            mainHandler.postDelayed(openBodyVerifyTask, OPEN_BODY_VERIFY_MS);
+        }
+    }
+
+    /** Açık görünen kapı/bagaj kapanış sinyali VDBus'ta düşerse 3 sn içinde otobüsten doğrular. */
+    private boolean verifyOpenBodyPartsFromBus() {
+        if (!isCarInfoConnected()) {
+            callbacksRegistered = false;
+            return false;
+        }
+        registerCallbacksIfNeeded();
+        boolean changed = false;
+        CarInfoProxy proxy = CarInfoProxy.getInstance();
+        for (int id : BODY_OPEN_VERIFY_IDS) {
+            try {
+                int[] values = proxy.getItemValues(MODULE_READONLY, id);
+                if (values != null && values.length > 0 && cache.update(MODULE_READONLY, id, values)) {
+                    changed = true;
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return changed;
     }
 
     private void registerCallbacksIfNeeded() {

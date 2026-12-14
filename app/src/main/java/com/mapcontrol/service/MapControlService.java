@@ -81,6 +81,21 @@ public class MapControlService extends Service {
     private static final String EXTRA_LOG_MESSAGE = "log_message";
     private ScheduledExecutorService scheduler;
     private Handler handler;
+    /** Kayit sirasinda hiz/vites :cam'e 500 ms'de bir itilir (kayit disinda yalniz yeniden planlar). */
+    private final Runnable overlayPushTick = new Runnable() {
+        @Override
+        public void run() {
+            try {
+                com.mapcontrol.dvr.DvrController dvr = com.mapcontrol.dvr.DvrController.get(MapControlService.this);
+                if (dvr.isRecording()) {
+                    dvr.setVehicleOverlay(com.mapcontrol.dvr.VehicleOverlaySource.speedKmh(),
+                            com.mapcontrol.dvr.VehicleOverlaySource.gear());
+                }
+            } catch (Throwable ignored) {
+            }
+            if (handler != null) handler.postDelayed(this, 500);
+        }
+    };
     /** Yansıtma paneli / yüzen kontroller / power modu ile aynı cluster VDBus ve taşıma mantığı ({@link ClusterDisplayManager}). */
     private ClusterDisplayManager clusterDisplayHelper;
     private int lastPowerMode = -1;
@@ -146,6 +161,8 @@ public class MapControlService extends Service {
 
         // Power mode kontrolünü başlat
         com.mapcontrol.dvr.DvrController.get(this).start();
+        handler.removeCallbacks(overlayPushTick);
+        handler.postDelayed(overlayPushTick, 500);
         com.mapcontrol.trip.TripRecorder.get(this).start();
         startGpsLink();
         // Telefon sunucusu (7462): kontak, ağ ve bekçi izlemesi burada başlar; sunucu activity kapansa da ayakta kalır.
@@ -331,6 +348,7 @@ public class MapControlService extends Service {
 
     @Override
     public void onDestroy() {
+        if (handler != null) handler.removeCallbacks(overlayPushTick);
         com.mapcontrol.util.DiagJournal.event("hizmet", "MapControlService onDestroy");
         com.mapcontrol.nav.HudNavigationManager.get(this).stop();
         if (gesturePrefListener != null) {
@@ -448,8 +466,7 @@ public class MapControlService extends Service {
                             // Motor çalışınca - ayara göre kontrol et
                             if (powerModeSetting == 2) {
                                 log("✅ Araç power aldı! PowerMode: " + currentPowerMode);
-                                openClusterDisplay();
-                                openedByPowerSetting = true;
+                                openedByPowerSetting = openClusterOnPowerIfTargetSelected();
                             } else {
                                 log("⚠️ Araç power aldı ama ayar farklı, açılmıyor. PowerMode: " + currentPowerMode);
                             }
@@ -493,8 +510,7 @@ public class MapControlService extends Service {
                             // Araç hazır durumdayken - ayara göre kontrol et
                             if (powerModeSetting == 1) {
                                 log("✅ Araç hazır durumda! PowerMode: " + currentPowerMode);
-                                openClusterDisplay();
-                                openedByPowerSetting = true;
+                                openedByPowerSetting = openClusterOnPowerIfTargetSelected();
                             } else {
                                 log("⚠️ Araç hazır durumda ama ayar farklı, açılmıyor. PowerMode: " + currentPowerMode);
                             }
@@ -1225,6 +1241,19 @@ public class MapControlService extends Service {
         } catch (Exception ignored) {
         }
         return -1;
+    }
+
+    /**
+     * Güç ayarıyla otomatik açılış. Hedef uygulama seçilmemişse (ilk kurulum) açmaz:
+     * aksi halde cluster navigasyon alanı açılır ama içine uygulama gelmez, kadran boş/karanlık kalır.
+     */
+    private boolean openClusterOnPowerIfTargetSelected() {
+        if (getTargetPackage() == null) {
+            log("⚠️ Hedef uygulama seçilmemiş, cluster otomatik açılmıyor");
+            return false;
+        }
+        openClusterDisplay();
+        return true;
     }
 
     private void openClusterDisplay() {

@@ -69,6 +69,7 @@ public final class CameraHub {
     private static final CameraHub INSTANCE = new CameraHub();
 
     public static CameraHub get() {
+        com.mapcontrol.ProcessRole.requireCam("CameraHub", true);
         return INSTANCE;
     }
 

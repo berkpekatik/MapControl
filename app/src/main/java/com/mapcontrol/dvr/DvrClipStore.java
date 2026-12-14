@@ -57,6 +57,17 @@ public final class DvrClipStore {
             this.id = id;
         }
 
+        /** :cam surecinden gelen klip verisinden istemci tarafinda yeniden kurar. */
+        public static Clip rebuild(String base, long timeMs, long id, long bytes, File[] cams, File mosaic) {
+            Clip c = new Clip(base, timeMs, id);
+            c.bytes = bytes;
+            c.mosaic = mosaic;
+            if (cams != null) {
+                System.arraycopy(cams, 0, c.camFiles, 0, Math.min(cams.length, c.camFiles.length));
+            }
+            return c;
+        }
+
         public List<File> files() {
             List<File> out = new ArrayList<>();
             if (mosaic != null) out.add(mosaic);
@@ -269,6 +280,20 @@ public final class DvrClipStore {
         }
         if (deleted > 0) Log.i(TAG, deleted + " eski klip alan icin silindi, bos=" + free);
         return free;
+    }
+
+    /**
+     * Araligli silme: bos alan lowBytes'in altina dustugunde, highBytes'a ulasana kadar en eski
+     * klipleri siler (tek seferde birkac klip). lowBytes'in ustundeyse hicbir sey yapmaz.
+     * @return islem sonrasi bos alan
+     */
+    public static long freeRange(File dir, long lowBytes, long highBytes, Set<String> excludeBases,
+                                 boolean idOnly) {
+        long free = freeBytes(dir);
+        if (free < 0 || free >= lowBytes) {
+            return free;
+        }
+        return freeUpTo(dir, Math.max(lowBytes, highBytes), excludeBases, idOnly);
     }
 
     /**

@@ -41,7 +41,10 @@ import com.mapcontrol.util.DiagJournal
  */
 internal class TurnCameraOverlay(private val app: Context, private val demo: Boolean = false) {
 
-    private val engine = CameraGlEngine.get()
+    /** Kamera :cam sürecinde; ana süreç yalnızca cepheyle konuşur (demo'da hiç dokunulmaz). */
+    private val dvr by lazy(LazyThreadSafetyMode.NONE) { DvrController.get(app) }
+    /** Son yardımcı çıkış belirteci; [DvrController.clearAuxOutput] bununla çağrılır. */
+    private var auxToken = 0
     private var wm: WindowManager? = null
     private var params: WindowManager.LayoutParams? = null
     private var root: FrameLayout? = null
@@ -82,7 +85,7 @@ internal class TurnCameraOverlay(private val app: Context, private val demo: Boo
             val s = side
             val surf = surface
             if (!demo && s != null && surf != null) {
-                engine.setAuxOutput(surf, BUF_W, BUF_H, s.cam, TurnCamera.dewarp(app))
+                auxToken = dvr.setAuxOutput(surf, BUF_W, BUF_H, s.cam, TurnCamera.dewarp(app))
             }
         }
         if (root == null && !build()) return false
@@ -155,7 +158,7 @@ internal class TurnCameraOverlay(private val app: Context, private val demo: Boo
             reveal()
             return
         }
-        surface?.let { engine.setAuxOutput(it, BUF_W, BUF_H, s.cam, TurnCamera.dewarp(app)) }
+        surface?.let { auxToken = dvr.setAuxOutput(it, BUF_W, BUF_H, s.cam, TurnCamera.dewarp(app)) }
         revealPending = true
         main.removeCallbacks(revealFallback)
         main.postDelayed(revealFallback, REVEAL_FALLBACK_MS)
@@ -421,7 +424,7 @@ internal class TurnCameraOverlay(private val app: Context, private val demo: Boo
         // EGL ana thread'de beklenmez. Yüzey ve pencere, motor bıraktıktan sonra kalkar.
         closing = true
         val gen = ++closeGen
-        engine.clearAuxOutput {
+        dvr.clearAuxOutput(auxToken) {
             if (gen != closeGen || !closing) return@clearAuxOutput
             closing = false
             detachWindow()
@@ -453,7 +456,7 @@ internal class TurnCameraOverlay(private val app: Context, private val demo: Boo
             st.setDefaultBufferSize(BUF_W, BUF_H)
             val s = Surface(st)
             surface = s
-            side?.let { engine.setAuxOutput(s, BUF_W, BUF_H, it.cam, TurnCamera.dewarp(app)) }
+            side?.let { auxToken = dvr.setAuxOutput(s, BUF_W, BUF_H, it.cam, TurnCamera.dewarp(app)) }
         }
 
         override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, width: Int, height: Int) {
@@ -468,7 +471,7 @@ internal class TurnCameraOverlay(private val app: Context, private val demo: Boo
             surface = null
             val gen = ++closeGen
             closing = true
-            engine.clearAuxOutput {
+            dvr.clearAuxOutput(auxToken) {
                 owned?.release()
                 // false döndük: texture'ı framework değil biz bırakırız.
                 runCatching { st.release() }

@@ -19,7 +19,6 @@ import android.widget.Button;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
-import android.widget.HorizontalScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -88,7 +87,15 @@ public class AppsTabBuilder {
      * ({@code /api/public/apks}). İkisi de hesapsızdır (telefon eşleşmesi gerekmez) ve yanıt biçimi aynıdır.
      */
     private boolean publicListMode = false;
-    private Button btnPublicToggle;
+
+    private static final int VIEW_STORE = 0;
+    private static final int VIEW_COMMUNITY = 1;
+    private static final int VIEW_INSTALLED = 2;
+    private static final int[] VIEW_LABELS = {
+            R.string.apps_tab_store, R.string.apps_tab_community, R.string.apps_tab_installed};
+    private static final int[] VIEW_ICONS = {
+            R.drawable.ic_mdi_package_variant, R.drawable.ic_mdi_web, R.drawable.ic_mdi_cellphone};
+    private final Button[] viewTabs = new Button[3];
     /** Açık "İndirilen Dosyalar" diyaloğu; yenilemeden önce kapatılır (üst üste binmeyi önler). */
     private AlertDialog downloadedFilesDialog;
 
@@ -224,12 +231,9 @@ public class AppsTabBuilder {
         card.setPadding(inner, inner, inner, inner);
         UiStyles.setGlassCardBackground(card);
 
-        HorizontalScrollView actions = new HorizontalScrollView(context);
-        actions.setHorizontalScrollBarEnabled(false);
-        actions.addView(buildPageActions(context));
-        LinearLayout.LayoutParams actionsParams = new LinearLayout.LayoutParams(-1, -2);
-        actionsParams.bottomMargin = UiStyles.dimenPx(context, R.dimen.spacing_small);
-        card.addView(actions, actionsParams);
+        LinearLayout.LayoutParams headerParams = new LinearLayout.LayoutParams(-1, -2);
+        headerParams.bottomMargin = UiStyles.dimenPx(context, R.dimen.spacing_medium);
+        card.addView(buildPageHeader(context), headerParams);
 
         ScrollView appsListScrollView = new ScrollView(context);
         appsListScrollView.setBackgroundColor(UiStyles.color(context, R.color.transparent));
@@ -259,120 +263,158 @@ public class AppsTabBuilder {
         return tabContent;
     }
 
-    private LinearLayout buildPageActions(Context ctx) {
-        LinearLayout container = new LinearLayout(ctx);
-        container.setOrientation(LinearLayout.HORIZONTAL);
-        container.setGravity(android.view.Gravity.CENTER_VERTICAL);
+    /** Solda Mağaza / Topluluk / Kurulu sekmeleri, sağda yenile, indirilenler ve silme işleri. */
+    private LinearLayout buildPageHeader(Context ctx) {
+        float d = ctx.getResources().getDisplayMetrics().density;
+        LinearLayout header = new LinearLayout(ctx);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(android.view.Gravity.CENTER_VERTICAL);
 
-        Button btnRefreshApps = new Button(ctx);
-        UiStyles.setTextSize(btnRefreshApps, R.dimen.text_size_large);
-        btnRefreshApps.setTextColor(UiStyles.color(ctx, R.color.textPrimary));
-        btnRefreshApps.setBackgroundColor(UiStyles.color(ctx, R.color.transparent));
-        btnRefreshApps.setPadding(12, 12, 12, 12);
-        UiStyles.setButtonIconOnlyTinted(btnRefreshApps, R.drawable.ic_mdi_refresh,
-                UiStyles.color(ctx, R.color.textPrimary), ctx.getString(R.string.apps_cd_refresh_list));
-        LinearLayout.LayoutParams refreshParams = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT);
-        refreshParams.setMargins(0, 0, 4, 0);
-        container.addView(btnRefreshApps, refreshParams);
-        btnRefreshApps.setOnClickListener(v -> {
+        LinearLayout track = new LinearLayout(ctx);
+        track.setOrientation(LinearLayout.HORIZONTAL);
+        int trackPad = Math.round(4 * d);
+        track.setPadding(trackPad, trackPad, trackPad, trackPad);
+        UiStyles.applySolidRoundedBackgroundDp(track, UiStyles.color(ctx, R.color.segmentTrackFill), 14f);
+        for (int i = 0; i < VIEW_LABELS.length; i++) {
+            final int view = i;
+            Button tab = new Button(ctx);
+            tab.setAllCaps(false);
+            tab.setText(VIEW_LABELS[i]);
+            UiStyles.setTextSize(tab, R.dimen.text_size_normal);
+            tab.setMinWidth(0);
+            tab.setMinimumWidth(0);
+            tab.setMinHeight(Math.round(48 * d));
+            tab.setMinimumHeight(Math.round(48 * d));
+            tab.setStateListAnimator(null);
+            tab.setPadding(Math.round(18 * d), 0, Math.round(18 * d), 0);
+            tab.setOnClickListener(v -> selectView(view));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            if (i > 0) lp.setMarginStart(trackPad);
+            track.addView(tab, lp);
+            viewTabs[i] = tab;
+        }
+        header.addView(track, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        updateViewTabs();
+
+        header.addView(new android.view.View(ctx), new LinearLayout.LayoutParams(0, 1, 1f));
+
+        Button btnRefresh = headerIconButton(ctx, R.drawable.ic_mdi_refresh, R.string.apps_cd_refresh_list);
+        btnRefresh.setOnClickListener(v -> {
             if (isLocalMode) {
                 loadLocalApps();
             } else {
                 loadAppsFromServer();
             }
         });
+        header.addView(btnRefresh);
 
-        Button btnDownloadedFiles = new Button(ctx);
-        UiStyles.setTextSize(btnDownloadedFiles, R.dimen.text_size_large);
-        btnDownloadedFiles.setTextColor(UiStyles.color(ctx, R.color.textPrimary));
-        btnDownloadedFiles.setBackgroundColor(UiStyles.color(ctx, R.color.transparent));
-        btnDownloadedFiles.setPadding(12, 12, 12, 12);
-        UiStyles.setButtonIconOnlyTinted(btnDownloadedFiles, R.drawable.ic_mdi_folder,
-                UiStyles.color(ctx, R.color.textPrimary), ctx.getString(R.string.apps_cd_downloads));
-        LinearLayout.LayoutParams filesParams = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT);
-        filesParams.setMargins(0, 0, 4, 0);
-        container.addView(btnDownloadedFiles, filesParams);
-        btnDownloadedFiles.setOnClickListener(v -> showDownloadedFiles());
-
-        Button btnModeToggle = new Button(ctx);
-        updateModeToggleButton(btnModeToggle);
-        UiStyles.setTextSize(btnModeToggle, R.dimen.text_size_normal);
-        btnModeToggle.setTextColor(UiStyles.color(ctx, R.color.textPrimary));
-        btnModeToggle.setBackgroundColor(UiStyles.color(ctx, R.color.transparent));
-        btnModeToggle.setPadding(12, 12, 12, 12);
-        btnModeToggle.setOnClickListener(v -> {
-            isLocalMode = !isLocalMode;
-            updateModeToggleButton(btnModeToggle);
-            updatePublicToggleButton();
-            if (isLocalMode) {
-                cancelServerAutoRetry();
-                loadLocalApps();
-            } else {
-                loadAppsFromServer();
-            }
-        });
-        LinearLayout.LayoutParams toggleParams = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT);
-        toggleParams.setMargins(0, 0, 4, 0);
-        container.addView(btnModeToggle, toggleParams);
-
-        btnPublicToggle = new Button(ctx);
-        UiStyles.setTextSize(btnPublicToggle, R.dimen.text_size_normal);
-        btnPublicToggle.setAllCaps(false);
-        btnPublicToggle.setTextColor(UiStyles.color(ctx, R.color.textPrimary));
-        btnPublicToggle.setBackgroundColor(UiStyles.color(ctx, R.color.transparent));
-        btnPublicToggle.setPadding(12, 12, 12, 12);
-        btnPublicToggle.setOnClickListener(v -> {
-            publicListMode = !publicListMode;
-            lastServerList = null;
-            lastServerGroups = null;
-            updatePublicToggleButton();
-            loadAppsFromServer();
-        });
-        container.addView(btnPublicToggle, pageActionParams());
-        updatePublicToggleButton();
-
+        // İndirilenler ve silme işleri her zaman görünür (menüde gizli kalmasın). Geniş ekranda aynı satırda,
+        // dar ekranda (dikey) altta ikinci satırda sağa yaslı.
+        LinearLayout actions = new LinearLayout(ctx);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        actions.setGravity(android.view.Gravity.CENTER_VERTICAL | android.view.Gravity.END);
+        int primary = UiStyles.color(ctx, R.color.textPrimary);
         int destructive = UiStyles.color(ctx, R.color.textDestructive);
-        int iconGap = UiStyles.dimenPx(ctx, R.dimen.spacing_small);
+        actions.addView(pageActionButton(ctx, R.string.apps_cd_downloads, R.drawable.ic_mdi_folder, primary,
+                v -> showDownloadedFiles()));
+        actions.addView(pageActionButton(ctx, R.string.apps_delete_ops, R.drawable.ic_mdi_delete, destructive,
+                v -> performReset()));
+        actions.addView(pageActionButton(ctx, R.string.apps_delete_self, R.drawable.ic_mdi_delete, destructive,
+                v -> confirmDeleteSelf()));
 
-        Button btnDeleteOps = new Button(ctx);
-        stylePageAction(btnDeleteOps, destructive);
-        btnDeleteOps.setText(R.string.apps_delete_ops);
-        UiStyles.setButtonStartIconTinted(btnDeleteOps, R.drawable.ic_mdi_delete, destructive, iconGap);
-        btnDeleteOps.setOnClickListener(v -> performReset());
-        container.addView(btnDeleteOps, pageActionParams());
-
-        Button btnDeleteSelf = new Button(ctx);
-        stylePageAction(btnDeleteSelf, destructive);
-        btnDeleteSelf.setText(R.string.apps_delete_self);
-        UiStyles.setButtonStartIconTinted(btnDeleteSelf, R.drawable.ic_mdi_delete, destructive, iconGap);
-        btnDeleteSelf.setOnClickListener(v -> confirmDeleteSelf());
-        container.addView(btnDeleteSelf, pageActionParams());
-
-        return container;
+        float contentDp = estimatedContentWidthPx() / d;
+        if (contentDp >= SINGLE_ROW_HEADER_DP) {
+            header.addView(actions);
+            return header;
+        }
+        LinearLayout column = new LinearLayout(ctx);
+        column.setOrientation(LinearLayout.VERTICAL);
+        column.addView(header, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout.LayoutParams actionsLp = new LinearLayout.LayoutParams(-1, -2);
+        actionsLp.topMargin = Math.round(4 * d);
+        column.addView(actions, actionsLp);
+        return column;
     }
 
-    private static LinearLayout.LayoutParams pageActionParams() {
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT);
-        params.setMargins(0, 0, 4, 0);
-        return params;
+    /** Sekmeler + yenile + üç işlem düğmesi bu genişliğe (dp) sığıyorsa tek satır. */
+    private static final float SINGLE_ROW_HEADER_DP = 1150f;
+
+    private static Button pageActionButton(Context ctx, int label, int icon, int color,
+                                           android.view.View.OnClickListener onClick) {
+        Button b = new Button(ctx);
+        b.setAllCaps(false);
+        b.setText(label);
+        UiStyles.setTextSize(b, R.dimen.text_size_normal);
+        b.setTextColor(color);
+        b.setBackgroundColor(UiStyles.color(ctx, R.color.transparent));
+        b.setPadding(16, 12, 16, 12);
+        b.setMinWidth(0);
+        b.setMinimumWidth(0);
+        UiStyles.setButtonStartIconTinted(b, icon, color, UiStyles.dimenPx(ctx, R.dimen.spacing_small));
+        b.setOnClickListener(onClick);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.setMarginStart(4);
+        b.setLayoutParams(lp);
+        return b;
     }
 
-    private static void stylePageAction(Button button, int color) {
-        button.setAllCaps(false);
-        UiStyles.setTextSize(button, R.dimen.text_size_normal);
-        button.setTextColor(color);
-        button.setBackgroundColor(UiStyles.color(button.getContext(), R.color.transparent));
-        button.setPadding(12, 12, 12, 12);
-        button.setMinWidth(0);
-        button.setMinimumWidth(0);
+    private static Button headerIconButton(Context ctx, int iconRes, int contentDescription) {
+        Button b = new Button(ctx);
+        int fg = UiStyles.color(ctx, R.color.textPrimary);
+        b.setTextColor(fg);
+        b.setBackgroundColor(UiStyles.color(ctx, R.color.transparent));
+        b.setPadding(12, 12, 12, 12);
+        UiStyles.setTextSize(b, R.dimen.text_size_large);
+        UiStyles.setButtonIconOnlyTinted(b, iconRes, fg, ctx.getString(contentDescription));
+        return b;
+    }
+
+    private int currentView() {
+        if (isLocalMode) return VIEW_INSTALLED;
+        return publicListMode ? VIEW_COMMUNITY : VIEW_STORE;
+    }
+
+    private void selectView(int view) {
+        if (view == currentView()) return;
+        isLocalMode = view == VIEW_INSTALLED;
+        if (!isLocalMode) {
+            boolean wantPublic = view == VIEW_COMMUNITY;
+            if (wantPublic != publicListMode) {
+                publicListMode = wantPublic;
+                // Önbellekteki liste diğer kaynaktan; yeniden çizimde gösterilmesin.
+                lastServerList = null;
+                lastServerGroups = null;
+            }
+        }
+        updateViewTabs();
+        if (isLocalMode) {
+            cancelServerAutoRetry();
+            loadLocalApps();
+        } else {
+            loadAppsFromServer();
+        }
+    }
+
+    private void updateViewTabs() {
+        int selected = currentView();
+        int gap = UiStyles.dimenPx(context, R.dimen.spacing_small);
+        for (int i = 0; i < viewTabs.length; i++) {
+            Button tab = viewTabs[i];
+            if (tab == null) continue;
+            boolean on = i == selected;
+            if (on) {
+                UiStyles.applySolidRoundedBackgroundDp(tab, UiStyles.color(context, R.color.segmentThumbFill), 10f);
+            } else {
+                tab.setBackgroundColor(UiStyles.color(context, R.color.transparent));
+            }
+            int fg = UiStyles.color(context, on ? R.color.textPrimary : R.color.textMuted);
+            tab.setTextColor(fg);
+            UiStyles.setFontStyle(tab, on ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
+            UiStyles.setButtonStartIconTinted(tab, VIEW_ICONS[i], fg, gap);
+        }
     }
 
     private void confirmDeleteSelf() {
@@ -384,23 +426,209 @@ public class AppsTabBuilder {
                 .show();
     }
 
-    private void updatePublicToggleButton() {
-        if (btnPublicToggle == null) return;
-        btnPublicToggle.setVisibility(isLocalMode ? android.view.View.GONE : android.view.View.VISIBLE);
-        btnPublicToggle.setText(publicListMode ? R.string.apps_list_ours : R.string.apps_list_public);
-        UiStyles.setButtonStartIconTinted(btnPublicToggle,
-                publicListMode ? R.drawable.ic_mdi_package_variant : R.drawable.ic_mdi_web,
-                UiStyles.color(context, R.color.textPrimary),
-                UiStyles.dimenPx(context, R.dimen.spacing_small));
+    // ============================================================
+    //  Kart ızgarası (yatay, dikey ve birleşik ekranlarda aynı kart)
+    // ============================================================
+
+    /** Kart başına en az bu kadar dp: 1920x720'de 3 (adlar kesilmesin), dikey ekranda 2 sütun civarı. */
+    private static final float MIN_CARD_WIDTH_DP = 400f;
+    private static final int MAX_COLUMNS = 4;
+
+    private int gridColumns() {
+        float density = context.getResources().getDisplayMetrics().density;
+        int widthPx = appsListContainer != null ? appsListContainer.getWidth() : 0;
+        if (widthPx <= 0) {
+            widthPx = estimatedContentWidthPx();
+        }
+        int cols = (int) (widthPx / density / MIN_CARD_WIDTH_DP);
+        return Math.max(1, Math.min(MAX_COLUMNS, cols));
     }
 
-    private void updateModeToggleButton(Button btnModeToggle) {
-        if (btnModeToggle == null) return;
-        int icon = isLocalMode ? R.drawable.ic_mdi_cellphone : R.drawable.ic_mdi_web;
-        btnModeToggle.setText(isLocalMode ? R.string.apps_mode_local : R.string.apps_mode_server);
-        UiStyles.setButtonStartIconTinted(btnModeToggle, icon,
-                UiStyles.color(context, R.color.textPrimary),
-                UiStyles.dimenPx(context, R.dimen.spacing_small));
+    /** Henüz ölçülmemişken içerik genişliği: yatayda sol şerit ekranın ~%30'u, dikeyde menü altta (tam genişlik). */
+    private int estimatedContentWidthPx() {
+        android.util.DisplayMetrics dm = context.getResources().getDisplayMetrics();
+        boolean landscape = dm.widthPixels > dm.heightPixels;
+        return Math.round(dm.widthPixels * (landscape ? 0.7f : 0.94f));
+    }
+
+    /** Kartları satırlara dizer; satırdaki kartlar aynı yükseklikte olur. */
+    private final class CardGrid {
+        private final LinearLayout parent;
+        private final int columns;
+        private final int gap;
+        private LinearLayout row;
+        private int count;
+
+        CardGrid(LinearLayout parent) {
+            this.parent = parent;
+            this.columns = gridColumns();
+            this.gap = UiStyles.dimenPx(context, R.dimen.oem_card_margin);
+        }
+
+        void add(android.view.View card) {
+            if (row == null || count % columns == 0) {
+                row = new LinearLayout(context);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                rowLp.bottomMargin = gap;
+                parent.addView(row, rowLp);
+            }
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f);
+            if (count % columns != 0) lp.setMarginStart(gap);
+            row.addView(card, lp);
+            count++;
+        }
+
+        /** Son satırı boş hücrelerle doldurur ki kartlar genişlemesin. */
+        void finish() {
+            while (row != null && count % columns != 0) {
+                // MATCH_PARENT şart: satırda sabit boylu bir çocuk olursa LinearLayout MATCH_PARENT kartların
+                // boyunu saymaz ve eksik son satır 1 piksele çöker.
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f);
+                lp.setMarginStart(gap);
+                row.addView(new android.view.View(context), lp);
+                count++;
+            }
+        }
+    }
+
+    /** Kartın ana düğmesinin yanındaki görünür ikincil işlem (İzinler, Kaldır, Aç). */
+    private static final class CardAction {
+        final int label;
+        final int icon;
+        final boolean destructive;
+        final Runnable run;
+
+        CardAction(int label, int icon, boolean destructive, Runnable run) {
+            this.label = label;
+            this.icon = icon;
+            this.destructive = destructive;
+            this.run = run;
+        }
+    }
+
+    private static final class AppCard {
+        LinearLayout root;
+        TextView status;
+        Button action;
+    }
+
+    /**
+     * Ortak kart: üstte ikon + ad + durum, altta açıklama/uyarı, en altta ana düğme ve yanında görünür ikincil
+     * işlemler (menüde gizlenmez). Durum yazısı ve ana düğme çağıran tarafından doldurulur.
+     */
+    private AppCard newAppCard(android.graphics.drawable.Drawable icon, String name,
+                               String description, String warning, List<CardAction> extras) {
+        float d = context.getResources().getDisplayMetrics().density;
+        AppCard c = new AppCard();
+        LinearLayout card = new LinearLayout(context);
+        card.setOrientation(LinearLayout.VERTICAL);
+        int pad = Math.round(16 * d);
+        card.setPadding(pad, pad, pad, pad);
+        UiStyles.applySolidRoundedBackgroundDp(card, UiStyles.color(context, R.color.surfaceCardInner), 16f);
+        card.setElevation(2f);
+
+        LinearLayout top = new LinearLayout(context);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(android.view.Gravity.CENTER_VERTICAL);
+
+        ImageView iconView = new ImageView(context);
+        if (icon != null) {
+            iconView.setImageDrawable(icon);
+        } else {
+            iconView.setImageResource(android.R.drawable.sym_def_app_icon);
+        }
+        iconView.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        int iconPx = Math.round(44 * d);
+        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(iconPx, iconPx);
+        iconLp.setMarginEnd(Math.round(12 * d));
+        top.addView(iconView, iconLp);
+
+        LinearLayout info = new LinearLayout(context);
+        info.setOrientation(LinearLayout.VERTICAL);
+        TextView nameText = new TextView(context);
+        nameText.setText(name);
+        nameText.setMaxLines(1);
+        nameText.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        nameText.setTextColor(UiStyles.color(context, R.color.textPrimary));
+        UiStyles.setTextSize(nameText, R.dimen.text_size_medium);
+        UiStyles.setFontStyle(nameText, android.graphics.Typeface.BOLD);
+        info.addView(nameText);
+        c.status = new TextView(context);
+        c.status.setMaxLines(1);
+        c.status.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        UiStyles.setTextSize(c.status, R.dimen.text_size_small);
+        LinearLayout.LayoutParams statusLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        statusLp.topMargin = Math.round(2 * d);
+        info.addView(c.status, statusLp);
+        top.addView(info, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        card.addView(top);
+
+        if (description != null && !description.isEmpty() && !"null".equals(description)) {
+            TextView descText = new TextView(context);
+            descText.setText(description);
+            descText.setMaxLines(2);
+            descText.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            descText.setTextColor(UiStyles.color(context, R.color.textMuted));
+            UiStyles.setTextSize(descText, R.dimen.text_size_small);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            lp.topMargin = Math.round(10 * d);
+            card.addView(descText, lp);
+        }
+        if (warning != null) {
+            TextView warnText = new TextView(context);
+            warnText.setText(warning);
+            warnText.setTextColor(UiStyles.color(context, R.color.statusWarning));
+            UiStyles.setTextSize(warnText, R.dimen.text_size_small);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            lp.topMargin = Math.round(4 * d);
+            card.addView(warnText, lp);
+        }
+
+        // Satırdaki kartlar eşit boyda; düğmeler aynı hizada en altta dursun.
+        card.addView(new android.view.View(context), new LinearLayout.LayoutParams(1, 0, 1f));
+
+        c.action = new Button(context);
+        UiStyles.setTextSize(c.action, R.dimen.text_size_normal);
+        UiStyles.setFontStyle(c.action, android.graphics.Typeface.BOLD);
+        c.action.setMinHeight(Math.round(48 * d));
+        c.action.setMinimumHeight(Math.round(48 * d));
+        LinearLayout bottom = new LinearLayout(context);
+        bottom.setOrientation(LinearLayout.HORIZONTAL);
+        bottom.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        bottom.addView(c.action, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        if (extras != null) {
+            for (CardAction extra : extras) {
+                int color = UiStyles.color(context, extra.destructive ? R.color.textDestructive : R.color.textPrimary);
+                Button b = pageActionButton(context, extra.label, extra.icon, color, v -> extra.run.run());
+                ((LinearLayout.LayoutParams) b.getLayoutParams()).setMarginStart(Math.round(8 * d));
+                bottom.addView(b);
+            }
+        }
+        LinearLayout.LayoutParams bottomLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        bottomLp.topMargin = Math.round(14 * d);
+        card.addView(bottom, bottomLp);
+
+        c.root = card;
+        return c;
+    }
+
+    private void addSectionTitle(LinearLayout parent, CharSequence text) {
+        TextView title = new TextView(context);
+        title.setText(text);
+        title.setTextColor(UiStyles.color(context, R.color.textPrimary));
+        UiStyles.setTextSize(title, R.dimen.text_size_normal);
+        UiStyles.setFontStyle(title, android.graphics.Typeface.BOLD);
+        int v = UiStyles.dimenPx(context, R.dimen.spacing_small);
+        title.setPadding(Math.round(4 * context.getResources().getDisplayMetrics().density), v, 0, v);
+        parent.addView(title, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
     }
 
     // ============================================================
@@ -473,6 +701,7 @@ public class AppsTabBuilder {
         try {
             PackageManager pm = context.getPackageManager();
 
+            CardGrid grid = new CardGrid(appsListContainer);
             for (PackageInfo pkgInfo : packages) {
                 String packageName = pkgInfo.packageName;
                 String currentVersion = pkgInfo.versionName != null ? pkgInfo.versionName : "0";
@@ -484,83 +713,28 @@ public class AppsTabBuilder {
                     if (label != null) displayName = label.toString();
                 } catch (Exception ignored) {
                 }
+                android.graphics.drawable.Drawable icon = null;
+                try {
+                    icon = pm.getApplicationIcon(packageName);
+                } catch (Exception ignored) {
+                }
 
                 final String finalPackageName = packageName;
                 final String finalDisplayName = displayName;
-                final String finalCurrentVersion = currentVersion;
 
-                LinearLayout appCard = new LinearLayout(context);
-                appCard.setOrientation(LinearLayout.HORIZONTAL);
-                appCard.setPadding(20, 20, 20, 20);
-                appCard.setGravity(android.view.Gravity.CENTER_VERTICAL);
-                appCard.setClickable(true);
-                appCard.setFocusable(true);
+                List<CardAction> extras = new ArrayList<>();
+                extras.add(new CardAction(R.string.apps_menu_permissions, R.drawable.ic_mdi_shield_car, false,
+                        () -> showPermissionsDialog(finalPackageName, finalDisplayName)));
+                extras.add(new CardAction(R.string.apps_menu_remove, R.drawable.ic_mdi_delete, true,
+                        () -> uninstallApp(finalPackageName, finalDisplayName)));
 
-                UiStyles.applySolidRoundedBackgroundDp(appCard,
-                        UiStyles.color(context, R.color.surfaceCardInner), 16f);
+                AppCard c = newAppCard(icon, finalDisplayName, null, null, extras);
+                c.status.setText(context.getString(R.string.apps_status_installed, plainVersion(currentVersion)));
+                c.status.setTextColor(UiStyles.color(context, R.color.textSecondaryCool));
 
-                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP) {
-                    appCard.setElevation(2f);
-                }
-
-                LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT);
-                cardParams.setMargins(0, 0, 0, UiStyles.dimenPx(context, R.dimen.oem_card_margin));
-                appCard.setMinimumHeight((int) (120 * context.getResources().getDisplayMetrics().density));
-
-                android.widget.ImageView appIcon = new android.widget.ImageView(context);
-                try {
-                    android.graphics.drawable.Drawable icon = pm.getApplicationIcon(finalPackageName);
-                    appIcon.setImageDrawable(icon);
-                } catch (Exception e) {
-                    appIcon.setImageResource(android.R.drawable.sym_def_app_icon);
-                }
-                appIcon.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
-                LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(
-                        (int) (44 * context.getResources().getDisplayMetrics().density),
-                        (int) (44 * context.getResources().getDisplayMetrics().density));
-                iconParams.setMargins(0, 0, 16, 0);
-                appCard.addView(appIcon, iconParams);
-
-                LinearLayout infoContainer = new LinearLayout(context);
-                infoContainer.setOrientation(LinearLayout.VERTICAL);
-                infoContainer.setGravity(android.view.Gravity.CENTER_VERTICAL);
-
-                TextView nameText = new TextView(context);
-                nameText.setText(finalDisplayName);
-                nameText.setTextColor(UiStyles.color(context, R.color.textPrimary));
-                UiStyles.setTextSize(nameText, R.dimen.text_size_medium);
-                UiStyles.setFontStyle(nameText, android.graphics.Typeface.NORMAL);
-                infoContainer.addView(nameText);
-
-                TextView statusText = new TextView(context);
-                statusText.setText(context.getString(R.string.apps_status_installed, finalCurrentVersion));
-                statusText.setTextColor(UiStyles.color(context, R.color.textSecondaryCool));
-                UiStyles.setTextSize(statusText, R.dimen.text_size_small);
-                LinearLayout.LayoutParams statusParams = new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.WRAP_CONTENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT);
-                statusParams.setMargins(0, 4, 0, 0);
-                infoContainer.addView(statusText, statusParams);
-
-                LinearLayout.LayoutParams infoParams = new LinearLayout.LayoutParams(
-                        0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-                appCard.addView(infoContainer, infoParams);
-
-                LinearLayout rightContainer = new LinearLayout(context);
-                rightContainer.setOrientation(LinearLayout.HORIZONTAL);
-                rightContainer.setGravity(android.view.Gravity.CENTER_VERTICAL);
-
-                Button actionButton = new Button(context);
-                actionButton.setText(R.string.apps_action_open);
-                UiStyles.setTextSize(actionButton, R.dimen.text_size_small);
-                UiStyles.setFontStyle(actionButton, android.graphics.Typeface.BOLD);
-                actionButton.setPadding(24, 12, 24, 12);
-
-                UiStyles.styleOemButton(actionButton, UiStyles.color(context, R.color.buttonCta));
-                actionButton.setTextColor(UiStyles.color(context, R.color.textPrimary));
-                actionButton.setOnClickListener(v -> {
+                c.action.setText(R.string.apps_action_open);
+                UiStyles.styleOemButton(c.action, UiStyles.color(context, R.color.buttonCta));
+                c.action.setOnClickListener(v -> {
                     try {
                         Intent launchIntent = pm.getLaunchIntentForPackage(finalPackageName);
                         if (launchIntent != null && activity != null) {
@@ -574,39 +748,9 @@ public class AppsTabBuilder {
                         Toast.makeText(context, context.getString(R.string.common_error_prefix, e.getMessage()), Toast.LENGTH_SHORT).show();
                     }
                 });
-                rightContainer.addView(actionButton);
-
-                Button permButton = new Button(context);
-                permButton.setText(R.string.apps_action_permissions);
-                UiStyles.setTextSize(permButton, R.dimen.text_size_small);
-                UiStyles.setFontStyle(permButton, android.graphics.Typeface.BOLD);
-                permButton.setTextColor(UiStyles.color(context, R.color.textPrimary));
-                permButton.setBackgroundColor(UiStyles.color(context, R.color.transparent));
-                permButton.setPadding(18, 12, 18, 12);
-                permButton.setOnClickListener(v -> showPermissionsDialog(finalPackageName, finalDisplayName));
-                LinearLayout.LayoutParams permParams = new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.WRAP_CONTENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT);
-                permParams.setMargins(UiStyles.dimenPx(context, R.dimen.spacing_small), 0, 0, 0);
-                rightContainer.addView(permButton, permParams);
-
-                Button removeButton = new Button(context);
-                removeButton.setText(R.string.apps_action_remove);
-                UiStyles.setTextSize(removeButton, R.dimen.text_size_small);
-                UiStyles.setFontStyle(removeButton, android.graphics.Typeface.BOLD);
-                removeButton.setTextColor(UiStyles.color(context, R.color.textDestructive));
-                removeButton.setBackgroundColor(UiStyles.color(context, R.color.transparent));
-                removeButton.setPadding(18, 12, 18, 12);
-                removeButton.setOnClickListener(v -> uninstallApp(finalPackageName, finalDisplayName));
-                LinearLayout.LayoutParams removeParams = new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.WRAP_CONTENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT);
-                removeParams.setMargins(UiStyles.dimenPx(context, R.dimen.spacing_medium), 0, 0, 0);
-                rightContainer.addView(removeButton, removeParams);
-
-                appCard.addView(rightContainer);
-                appsListContainer.addView(appCard, cardParams);
+                grid.add(c.root);
             }
+            grid.finish();
 
             if (packages.isEmpty()) {
                 float d = context.getResources().getDisplayMetrics().density;
@@ -840,18 +984,46 @@ public class AppsTabBuilder {
                 addPublicListNotice();
             }
 
+            // Güncellemesi olanlar en üstte; aşağıda tekrar gösterilmez (satır kaydı paket başına tek).
+            Set<String> updatable = new HashSet<>();
+            for (int i = 0; i < listArray.length(); i++) {
+                JSONObject appObj = listArray.getJSONObject(i);
+                if (hasUpdate(appObj, pm)) {
+                    updatable.add(appObj.getString("packageName"));
+                }
+            }
+            if (!updatable.isEmpty()) {
+                addSectionTitle(appsListContainer, context.getString(R.string.apps_section_updates, updatable.size()));
+                CardGrid updates = new CardGrid(appsListContainer);
+                for (int i = 0; i < listArray.length(); i++) {
+                    JSONObject appObj = listArray.getJSONObject(i);
+                    if (updatable.contains(appObj.getString("packageName"))) {
+                        updates.add(buildServerAppCard(appObj, pm));
+                    }
+                }
+                updates.finish();
+                if (updatable.size() < listArray.length()) {
+                    addSectionTitle(appsListContainer, context.getString(R.string.apps_section_all));
+                }
+            }
+
+            CardGrid grid = new CardGrid(appsListContainer);
             Set<String> renderedGroups = new HashSet<>();
             for (int i = 0; i < listArray.length(); i++) {
                 JSONObject appObj = listArray.getJSONObject(i);
                 String groupId = appObj.optString("group", "").trim();
                 if (!groupId.isEmpty()) {
                     if (renderedGroups.add(groupId)) {
-                        addGroupSection(groupId, listArray, pm);
+                        grid.finish();
+                        addGroupSection(groupId, listArray, pm, updatable);
+                        grid = new CardGrid(appsListContainer);
                     }
                     continue;
                 }
-                addServerAppCard(appObj, pm, appsListContainer);
+                if (updatable.contains(appObj.getString("packageName"))) continue;
+                grid.add(buildServerAppCard(appObj, pm));
             }
+            grid.finish();
 
             if (listArray.length() == 0) {
                 float d = context.getResources().getDisplayMetrics().density;
@@ -883,7 +1055,34 @@ public class AppsTabBuilder {
         }
     }
 
-    private void addGroupSection(String groupId, JSONArray listArray, PackageManager pm) throws JSONException {
+    /** Metin zaten "v%s" diye yazar; "v0.1.0" gibi sürüm adları "vv0.1.0" olmasın. */
+    private static String plainVersion(String version) {
+        if (version == null) return "?";
+        return version.startsWith("v") || version.startsWith("V") ? version.substring(1) : version;
+    }
+
+    /** Kurulu ve sunucudaki sürümden farklı. */
+    private static boolean hasUpdate(JSONObject appObj, PackageManager pm) {
+        try {
+            PackageInfo info = pm.getPackageInfo(appObj.getString("packageName"), 0);
+            return !appObj.getString("version").equals(info.versionName);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private void addGroupSection(String groupId, JSONArray listArray, PackageManager pm,
+                                 Set<String> skip) throws JSONException {
+        List<JSONObject> members = new ArrayList<>();
+        for (int i = 0; i < listArray.length(); i++) {
+            JSONObject appObj = listArray.getJSONObject(i);
+            if (groupId.equals(appObj.optString("group", "").trim())
+                    && !skip.contains(appObj.getString("packageName"))) {
+                members.add(appObj);
+            }
+        }
+        if (members.isEmpty()) return;
+
         CatalogGroup group = catalogGroups.get(groupId);
         float density = context.getResources().getDisplayMetrics().density;
         int pad = Math.round(12 * density);
@@ -902,25 +1101,26 @@ public class AppsTabBuilder {
         UiStyles.setFontStyle(title, android.graphics.Typeface.BOLD);
         section.addView(title);
 
+        LinearLayout.LayoutParams afterTitle = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        afterTitle.topMargin = Math.round(4 * density);
+        afterTitle.bottomMargin = Math.round(8 * density);
         if (group != null && !group.warning.trim().isEmpty()) {
             TextView warn = new TextView(context);
             warn.setText(group.warning.trim());
             warn.setTextColor(UiStyles.color(context, R.color.statusWarning));
             UiStyles.setTextSize(warn, R.dimen.text_size_small);
-            LinearLayout.LayoutParams warnParams = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT);
-            warnParams.topMargin = Math.round(4 * density);
-            warnParams.bottomMargin = Math.round(8 * density);
-            section.addView(warn, warnParams);
+            section.addView(warn, afterTitle);
+        } else {
+            section.addView(new android.view.View(context), afterTitle);
         }
 
-        for (int i = 0; i < listArray.length(); i++) {
-            JSONObject appObj = listArray.getJSONObject(i);
-            if (groupId.equals(appObj.optString("group", "").trim())) {
-                addServerAppCard(appObj, pm, section);
-            }
+        CardGrid grid = new CardGrid(section);
+        for (JSONObject appObj : members) {
+            grid.add(buildServerAppCard(appObj, pm));
         }
+        grid.finish();
 
         LinearLayout.LayoutParams sectionParams = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -929,7 +1129,7 @@ public class AppsTabBuilder {
         appsListContainer.addView(section, sectionParams);
     }
 
-    private void addServerAppCard(JSONObject appObj, PackageManager pm, LinearLayout container) throws JSONException {
+    private android.view.View buildServerAppCard(JSONObject appObj, PackageManager pm) throws JSONException {
         String packageName = appObj.getString("packageName");
         String displayName = appObj.getString("displayName");
         String downloadUrl = appObj.getString("downloadUrl");
@@ -937,11 +1137,16 @@ public class AppsTabBuilder {
         String currentVersion = "0";
 
         boolean isInstalled;
+        android.graphics.drawable.Drawable icon = null;
         try {
             PackageInfo info = pm.getPackageInfo(packageName, 0);
             currentVersion = info.versionName;
             callback.log("currentVersion: " + currentVersion + " packageName: " + packageName);
             isInstalled = true;
+            try {
+                icon = pm.getApplicationIcon(packageName);
+            } catch (Exception ignored) {
+            }
         } catch (PackageManager.NameNotFoundException e) {
             isInstalled = false;
         }
@@ -959,116 +1164,37 @@ public class AppsTabBuilder {
         boolean trackProgress = progress != null;
         File readyFile = trackProgress ? null : readyCachedApk(packageName);
 
-        LinearLayout appCard = new LinearLayout(context);
-        appCard.setOrientation(LinearLayout.HORIZONTAL);
-        appCard.setPadding(20, 20, 20, 20);
-        appCard.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        appCard.setClickable(true);
-        appCard.setFocusable(true);
-
-        UiStyles.applySolidRoundedBackgroundDp(appCard,
-                UiStyles.color(context, R.color.surfaceCardInner), 16f);
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP) {
-            appCard.setElevation(2f);
-        }
-
-        LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT);
-        cardParams.setMargins(0, 0, 0, UiStyles.dimenPx(context, R.dimen.oem_card_margin));
-        appCard.setMinimumHeight((int) (120 * context.getResources().getDisplayMetrics().density));
-
-        android.widget.ImageView appIcon = new android.widget.ImageView(context);
-        try {
-            if (isInstalled) {
-                android.graphics.drawable.Drawable icon = pm.getApplicationIcon(packageName);
-                appIcon.setImageDrawable(icon);
-            } else {
-                appIcon.setImageResource(android.R.drawable.sym_def_app_icon);
-            }
-        } catch (Exception e) {
-            appIcon.setImageResource(android.R.drawable.sym_def_app_icon);
-        }
-        appIcon.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
-        LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(
-                (int) (44 * context.getResources().getDisplayMetrics().density),
-                (int) (44 * context.getResources().getDisplayMetrics().density));
-        iconParams.setMargins(0, 0, 16, 0);
-        appCard.addView(appIcon, iconParams);
-
-        LinearLayout infoContainer = new LinearLayout(context);
-        infoContainer.setOrientation(LinearLayout.VERTICAL);
-        infoContainer.setGravity(android.view.Gravity.CENTER_VERTICAL);
-
-        final boolean hasUpdate = isInstalled && !currentVersion.equals(version);
+        final boolean hasUpdate = isInstalled && !version.equals(currentVersion);
         final boolean isLocked = packageName.equals("com.mapcontrol");
-        final boolean finalIsInstalled = isInstalled;
 
-        TextView nameText = new TextView(context);
-        nameText.setText(displayName);
-        nameText.setTextColor(UiStyles.color(context, R.color.textPrimary));
-        UiStyles.setTextSize(nameText, R.dimen.text_size_medium);
-        UiStyles.setFontStyle(nameText, android.graphics.Typeface.NORMAL);
-        infoContainer.addView(nameText);
+        List<CardAction> extras = new ArrayList<>();
+        if (isInstalled && !isLocked) {
+            if (hasUpdate) {
+                extras.add(new CardAction(R.string.apps_menu_open, R.drawable.ic_mdi_open_in_new, false,
+                        () -> launchApp(packageName)));
+            }
+            extras.add(new CardAction(R.string.apps_menu_remove, R.drawable.ic_mdi_delete, true,
+                    () -> uninstallApp(packageName, displayName)));
+        }
 
-        TextView statusText = new TextView(context);
+        AppCard c = newAppCard(icon, displayName, appObj.optString("description", "").trim(),
+                missingCompanionLabel(appObj), extras);
+        TextView statusText = c.status;
+        Button actionButton = c.action;
+
         if (!trackProgress && readyFile != null) {
             statusText.setText(context.getString(R.string.apps_status_local_ready, formatFileSize(readyFile.length())));
             statusText.setTextColor(UiStyles.color(context, R.color.statusSuccess));
+        } else if (hasUpdate) {
+            statusText.setText(context.getString(R.string.apps_status_update, plainVersion(currentVersion), plainVersion(version)));
+            statusText.setTextColor(UiStyles.color(context, R.color.statusInfo));
         } else if (isInstalled) {
-            statusText.setText(context.getString(R.string.apps_status_installed, currentVersion));
+            statusText.setText(context.getString(R.string.apps_status_installed, plainVersion(currentVersion)));
             statusText.setTextColor(UiStyles.color(context, R.color.textSecondaryCool));
         } else {
             statusText.setText(R.string.apps_status_not_installed);
             statusText.setTextColor(UiStyles.color(context, R.color.textMuted));
         }
-        UiStyles.setTextSize(statusText, R.dimen.text_size_small);
-        LinearLayout.LayoutParams statusParams = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT);
-        statusParams.setMargins(0, 4, 0, 0);
-        infoContainer.addView(statusText, statusParams);
-
-        String description = appObj.optString("description", "").trim();
-        if (!description.isEmpty() && !"null".equals(description)) {
-            TextView descText = new TextView(context);
-            descText.setText(description);
-            descText.setMaxLines(2);
-            descText.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            descText.setTextColor(UiStyles.color(context, R.color.textMuted));
-            UiStyles.setTextSize(descText, R.dimen.text_size_small);
-            LinearLayout.LayoutParams descParams = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT);
-            descParams.setMargins(0, 2, 0, 0);
-            infoContainer.addView(descText, descParams);
-        }
-
-        String companionNote = missingCompanionLabel(appObj);
-        if (companionNote != null) {
-            TextView companionText = new TextView(context);
-            companionText.setText(companionNote);
-            companionText.setTextColor(UiStyles.color(context, R.color.statusWarning));
-            UiStyles.setTextSize(companionText, R.dimen.text_size_small);
-            LinearLayout.LayoutParams companionParams = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT);
-            companionParams.setMargins(0, 2, 0, 0);
-            infoContainer.addView(companionText, companionParams);
-        }
-
-        LinearLayout.LayoutParams infoParams = new LinearLayout.LayoutParams(
-                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        appCard.addView(infoContainer, infoParams);
-
-        LinearLayout rightContainer = new LinearLayout(context);
-        rightContainer.setOrientation(LinearLayout.HORIZONTAL);
-        rightContainer.setGravity(android.view.Gravity.CENTER_VERTICAL);
-
-        Button actionButton = new Button(context);
-        UiStyles.setTextSize(actionButton, R.dimen.text_size_small);
-        UiStyles.setFontStyle(actionButton, android.graphics.Typeface.BOLD);
-        actionButton.setPadding(24, 12, 24, 12);
 
         if (trackProgress) {
             actionButton.setEnabled(false);
@@ -1110,27 +1236,7 @@ public class AppsTabBuilder {
         if (trackProgress) {
             refreshRow(packageName);
         }
-
-        rightContainer.addView(actionButton);
-
-        if (finalIsInstalled && !isLocked) {
-            Button removeButton = new Button(context);
-            removeButton.setText(R.string.apps_action_remove);
-            UiStyles.setTextSize(removeButton, R.dimen.text_size_small);
-            UiStyles.setFontStyle(removeButton, android.graphics.Typeface.BOLD);
-            removeButton.setTextColor(UiStyles.color(context, R.color.textDestructive));
-            removeButton.setBackgroundColor(UiStyles.color(context, R.color.transparent));
-            removeButton.setPadding(18, 12, 18, 12);
-            removeButton.setOnClickListener(v -> uninstallApp(packageName, displayName));
-            LinearLayout.LayoutParams removeParams = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT);
-            removeParams.setMargins(UiStyles.dimenPx(context, R.dimen.spacing_medium), 0, 0, 0);
-            rightContainer.addView(removeButton, removeParams);
-        }
-
-        appCard.addView(rightContainer);
-        container.addView(appCard, cardParams);
+        return c.root;
     }
 
     /**
@@ -1237,16 +1343,43 @@ public class AppsTabBuilder {
                 .show();
     }
 
-    /** Public liste açıkken listenin en üstündeki kalıcı uyarı. */
+    /** Topluluk listesi açıkken en üstte kısa uyarı; tam metin "Ayrıntılar"da (kurulumda da ayrıca sorulur). */
     private void addPublicListNotice() {
         float density = context.getResources().getDisplayMetrics().density;
         int pad = Math.round(12 * density);
-        TextView notice = new TextView(context);
-        notice.setText(R.string.apps_public_notice);
-        notice.setTextColor(UiStyles.color(context, R.color.statusWarning));
-        UiStyles.setTextSize(notice, R.dimen.text_size_small);
-        notice.setPadding(pad, pad, pad, pad);
+        LinearLayout notice = new LinearLayout(context);
+        notice.setOrientation(LinearLayout.HORIZONTAL);
+        notice.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        notice.setPadding(pad, Math.round(4 * density), Math.round(4 * density), Math.round(4 * density));
         UiStyles.applySolidRoundedBackgroundDp(notice, UiStyles.color(context, R.color.surfaceCardElevated), 16f);
+
+        AppCompatImageView icon = new AppCompatImageView(context);
+        icon.setImageResource(R.drawable.ic_mdi_alert);
+        icon.setImageTintList(ColorStateList.valueOf(UiStyles.color(context, R.color.statusWarning)));
+        int iconPx = Math.round(22 * density);
+        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(iconPx, iconPx);
+        iconLp.setMarginEnd(Math.round(10 * density));
+        notice.addView(icon, iconLp);
+
+        TextView text = new TextView(context);
+        text.setText(R.string.apps_public_notice_short);
+        text.setTextColor(UiStyles.color(context, R.color.statusWarning));
+        UiStyles.setTextSize(text, R.dimen.text_size_small);
+        notice.addView(text, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        Button details = new Button(context);
+        details.setAllCaps(false);
+        details.setText(R.string.apps_public_notice_details);
+        UiStyles.setTextSize(details, R.dimen.text_size_small);
+        details.setTextColor(UiStyles.color(context, R.color.textPrimary));
+        details.setBackgroundColor(UiStyles.color(context, R.color.transparent));
+        details.setOnClickListener(v -> new AlertDialog.Builder(context)
+                .setTitle(R.string.apps_tab_community)
+                .setMessage(R.string.apps_public_notice)
+                .setPositiveButton(R.string.apps_perm_close, null)
+                .show());
+        notice.addView(details);
+
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         lp.setMargins(0, 0, 0, UiStyles.dimenPx(context, R.dimen.oem_card_margin));

@@ -21,10 +21,13 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import com.mapcontrol.trip.AppBackupEnv;
 import com.mapcontrol.trip.AutomationBackup;
+import com.mapcontrol.trip.ClimateStatusJson;
 import com.mapcontrol.trip.PhoneAccess;
 import com.mapcontrol.trip.PhoneApiJson;
 import com.mapcontrol.trip.PhonePrefs;
 import com.mapcontrol.trip.TripRecorder;
+import com.mapcontrol.vehicle.ClimateAutomationEngine;
+import com.mapcontrol.vehicle.ClimateAutomationStore;
 import com.mapcontrol.vehicle.SunroofAutomationEngine;
 
 import org.json.JSONArray;
@@ -406,6 +409,8 @@ public class WebServerManager {
                     handleNavPlacesGet(output, requestHeader);
                 } else if ("PUT".equals(method) && "/nav/places".equals(path)) {
                     handleNavPlacesPut(input, output, requestHeader);
+                } else if ("GET".equals(method) && "/climate/status".equals(path)) {
+                    handleClimateStatus(output, requestHeader);
                 } else if ("GET".equals(method) && "/automation".equals(path)) {
                     handleAutomationGet(output, requestHeader);
                 } else if ("PUT".equals(method) && "/automation".equals(path)) {
@@ -1137,6 +1142,19 @@ public class WebServerManager {
      * Yanıta belge dışı bir bilgi eklenir: {@code pristine} (araçta yedeğe girecek hiçbir ayar yazılı değil).
      * Telefon bunu belgeden ayırır; hesaba gitmez.
      */
+    /** {@code GET /climate/status}: konfor otomasyonunun canlı durumu ({@link ClimateStatusJson}). */
+    private void handleClimateStatus(OutputStream output, String requestHeader) {
+        if (!requirePairedPhone(output, requestHeader)) {
+            return;
+        }
+        try {
+            ClimateAutomationEngine.Status status = ClimateAutomationEngine.getInstance(context).currentStatus();
+            sendJson200(output, ClimateStatusJson.toJson(status).toString());
+        } catch (Exception e) {
+            sendErrorResponse(output, 500, "climate_status: " + e.getMessage());
+        }
+    }
+
     private void handleAutomationGet(OutputStream output, String requestHeader) {
         if (!requirePairedPhone(output, requestHeader)) {
             return;
@@ -1177,11 +1195,13 @@ public class WebServerManager {
             android.content.SharedPreferences sunroof =
                     context.getSharedPreferences(SunroofAutomationEngine.PREFS_NAME, Context.MODE_PRIVATE);
             AppBackupEnv env = new AppBackupEnv(context);
+            JSONObject climateBefore = AutomationBackup.export(main, sunroof).optJSONObject("climate");
             AutomationBackup.Result result = AutomationBackup.apply(doc, main, sunroof, env);
             if (!result.ok()) {
                 sendErrorResponse(output, 422, "automation_invalid: " + android.text.TextUtils.join(",", result.errors));
                 return;
             }
+            notifyClimateEngine(climateBefore, AutomationBackup.export(main, sunroof).optJSONObject("climate"));
             // Klima derece ölçeği bellekte tutulur; geri yüklenen tercih hemen geçerli olsun.
             com.mapcontrol.launcher.HomeScreenPrefs.applyClimateScale(context);
             if (listener != null) listener.onLog("Telefondan ayarlar geri yüklendi");
@@ -1193,6 +1213,37 @@ public class WebServerManager {
             sendErrorResponse(output, 400, "automation: " + e.getMessage());
         } catch (Exception e) {
             sendErrorResponse(output, 400, "automation: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Telefondan yazılan klima ayarlarını çalışan motora bildirir (araç ekranındaki düğmelerle aynı yollar):
+     * ana anahtar açılınca/kapanınca tüm kurallar, yoksa yalnız değişen kurallar yeniden değerlendirilir.
+     */
+    private void notifyClimateEngine(JSONObject before, JSONObject after) {
+        java.util.List<String> changed = AutomationBackup.climateChanges(before, after);
+        if (changed.isEmpty()) {
+            return;
+        }
+        ClimateAutomationEngine engine = ClimateAutomationEngine.getInstance(context);
+        if (changed.contains("enabled")) {
+            if (after.optBoolean("enabled", false)) {
+                engine.notifyRulesChanged();
+            } else {
+                engine.disableAllRules();
+            }
+            return;
+        }
+        if (changed.contains("rearmCooldownMinutes")) {
+            engine.notifyRearmCooldownChanged();
+        }
+        if (changed.contains("windshieldHeatOnly") && !changed.contains(ClimateAutomationStore.WINDSHIELD)) {
+            engine.notifyRuleChanged(ClimateAutomationStore.WINDSHIELD);
+        }
+        for (String id : ClimateAutomationStore.ALL_IDS) {
+            if (changed.contains(id)) {
+                engine.notifyRuleChanged(id);
+            }
         }
     }
 

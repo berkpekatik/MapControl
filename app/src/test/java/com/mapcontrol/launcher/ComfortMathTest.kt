@@ -24,10 +24,11 @@ class ComfortMathTest {
     }
 
     @Test fun sunshadeAndDefrostAreGone() {
-        // Perde ve buğu widget'ları kaldırıldı: tür yok, beyaz listede yazmaları yok.
+        // Perde ve buğu widget'ları kaldırıldı: tür yok, buğu yazması yok. Perde yazması yalnız 3D araç balonunda (1 aç, 2 kapat).
         assertNull(WidgetType.fromKey("sunshade"))
         assertNull(WidgetType.fromKey("defrost"))
-        assertNull(WidgetWritePolicy.find(327696, 124, 1))
+        assertEquals("SunShade", WidgetWritePolicy.find(327696, 124, 1)?.widget)
+        assertNull(WidgetWritePolicy.find(327696, 124, 3))
         assertNull(WidgetWritePolicy.find(VDH, 24, 1))
         assertNull(WidgetWritePolicy.find(VDH, 80, 1))
     }

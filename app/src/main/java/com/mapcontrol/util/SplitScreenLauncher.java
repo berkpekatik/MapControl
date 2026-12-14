@@ -402,10 +402,18 @@ public final class SplitScreenLauncher {
         return new Intent(Intent.ACTION_MAIN).setComponent(cn);
     }
 
-    /** Paketi askıya alıp geri açarak çalışan süreci düşürür. */
+    /**
+     * Paketi askıya alıp geri açarak çalışan süreci düşürür. Paket gösterge (ya da başka ikincil) ekranda açıksa düşürülmez:
+     * süreç ölümü oradaki pencereyi de kapatır (Google Maps gösterge yansıtması). O zaman var olan görev
+     * {@link #placeExistingTask} ile yarıya taşınır.
+     */
     private static boolean recycleProcess(Context context, String slot) {
         String packageName = SplitSlot.packageOf(slot);
         if (packageName.equals(context.getPackageName()) || !isDeviceOwner(context)) {
+            return false;
+        }
+        if (keepForSecondaryDisplay(packageName)) {
+            Log.i(TAG, "recycle skipped: " + packageName + " is on a secondary display");
             return false;
         }
         try {
@@ -418,6 +426,34 @@ public final class SplitScreenLauncher {
         } catch (Exception e) {
             Log.w(TAG, "recycle failed for " + packageName, e);
             return false;
+        }
+    }
+
+    /**
+     * [pkg] ikincil ekranda açık mı. Döküm okunamazsa (DUMP izni yok) Google Maps için evet sayılır: gösterge yansıtmasını
+     * kapatma riski, pencerenin geç oturmasından kötüdür.
+     */
+    private static boolean keepForSecondaryDisplay(String pkg) {
+        try {
+            Process p = new ProcessBuilder(SplitTaskFinder.activitiesDumpArgs()).redirectErrorStream(true).start();
+            String out;
+            try (java.io.InputStream in = p.getInputStream()) {
+                java.io.ByteArrayOutputStream buf = new java.io.ByteArrayOutputStream();
+                byte[] b = new byte[8192];
+                int n;
+                while ((n = in.read(b)) > 0) {
+                    buf.write(b, 0, n);
+                }
+                out = buf.toString("UTF-8");
+            }
+            p.waitFor();
+            if (out.contains("Permission Denial")) {
+                return AppLaunchHelper.GOOGLE_MAPS_PACKAGE.equals(pkg);
+            }
+            return SplitTaskFinder.onSecondaryDisplay(out, pkg);
+        } catch (Exception e) {
+            Log.w(TAG, "activities dump unreadable for " + pkg + ": " + e.getClass().getSimpleName());
+            return AppLaunchHelper.GOOGLE_MAPS_PACKAGE.equals(pkg);
         }
     }
 

@@ -53,6 +53,7 @@ public class SideRailBuilder {
     private static final int TAB_HOME_SCREEN = 17;
     public static final int TAB_WALLPAPER_THEMES = 18;
     public static final int TAB_FILE_BROWSER = 19;
+    public static final int TAB_ABOUT = 20;
 
     private final Context context;
     private final SharedPreferences prefs;
@@ -63,6 +64,7 @@ public class SideRailBuilder {
     private LinearLayout menuFileUpload;
     private LinearLayout menuFileBrowser;
     private LinearLayout menuSettings;
+    private LinearLayout menuAbout;
     private LinearLayout menuProjection;
     private LinearLayout menuDriveMode;
     private LinearLayout menuTest;
@@ -145,6 +147,7 @@ public class SideRailBuilder {
         menuSplitScreen = createRailMenuItemView(R.drawable.ic_mdi_view_split,
                 t(R.string.side_rail_split_screen));
         menuSettings = createRailMenuItemView(R.drawable.ic_mdi_cog, t(R.string.side_rail_settings));
+        menuAbout = createRailMenuItemView(R.drawable.ic_mdi_information_outline, t(R.string.side_rail_about));
         menuHomeScreen = createRailMenuItemView(R.drawable.ic_mdi_view_grid, t(R.string.side_rail_home_screen));
         menuWallpaperThemes = createRailMenuItemView(R.drawable.ic_mdi_wallpaper, t(R.string.side_rail_wallpaper_themes));
 
@@ -165,6 +168,7 @@ public class SideRailBuilder {
         menuContainer.addView(menuProjection);
         menuContainer.addView(menuVehicleInfo);
         menuContainer.addView(menuSettings);
+        menuContainer.addView(menuAbout);
         menuContainer.addView(menuHomeScreen);
         menuContainer.addView(menuWallpaperThemes);
 
@@ -230,6 +234,7 @@ public class SideRailBuilder {
         menuSplitScreen = createPortraitRailItem(R.drawable.ic_mdi_view_split,
                 t(R.string.side_rail_split_screen));
         menuSettings = createPortraitRailItem(R.drawable.ic_mdi_cog, t(R.string.side_rail_settings));
+        menuAbout = createPortraitRailItem(R.drawable.ic_mdi_information_outline, t(R.string.side_rail_about));
         menuHomeScreen = createPortraitRailItem(R.drawable.ic_mdi_view_grid, t(R.string.side_rail_home_screen));
         menuWallpaperThemes = createPortraitRailItem(R.drawable.ic_mdi_wallpaper, t(R.string.side_rail_wallpaper_themes));
 
@@ -250,6 +255,7 @@ public class SideRailBuilder {
         menuContainer.addView(menuProjection);
         menuContainer.addView(menuVehicleInfo);
         menuContainer.addView(menuSettings);
+        menuContainer.addView(menuAbout);
         menuContainer.addView(menuHomeScreen);
         menuContainer.addView(menuWallpaperThemes);
 
@@ -368,6 +374,10 @@ public class SideRailBuilder {
             callback.onTabSelected(TAB_WALLPAPER_THEMES, t(R.string.side_rail_wallpaper_themes));
             updateMenuSelection(menuWallpaperThemes);
         });
+        menuAbout.setOnClickListener(v -> {
+            callback.onTabSelected(TAB_ABOUT, t(R.string.side_rail_about));
+            updateMenuSelection(menuAbout);
+        });
         menuFileBrowser.setOnClickListener(v -> {
             callback.onTabSelected(TAB_FILE_BROWSER, t(R.string.side_rail_file_browser));
             updateMenuSelection(menuFileBrowser);
@@ -405,6 +415,7 @@ public class SideRailBuilder {
         showRow(menuProjection, MenuTabs.PROJECTION, cards);
         showRow(menuVehicleInfo, MenuTabs.VEHICLE_INFO, cards);
         showRow(menuSettings, MenuTabs.SETTINGS, cards);
+        showRow(menuAbout, MenuTabs.ABOUT, cards);
         showRow(menuHomeScreen, MenuTabs.HOME_SCREEN, cards);
         // Tiggo 7 (1920×720) ana ekranı özel duvar kağıdını desteklemez: menü o çözünürlükte, seçimden bağımsız gizli.
         showRow(menuWallpaperThemes, MenuTabs.WALLPAPER, cards);
@@ -704,6 +715,9 @@ public class SideRailBuilder {
             case TAB_FILE_BROWSER:
                 updateMenuSelection(menuFileBrowser);
                 break;
+            case TAB_ABOUT:
+                updateMenuSelection(menuAbout);
+                break;
             default:
                 break;
         }
@@ -846,7 +860,7 @@ public class SideRailBuilder {
     private LinearLayout[] menuRows() {
         return new LinearLayout[]{
                 menuWifi, menuFileUpload, menuProjection, menuVehicleInfo,
-                menuSettings, menuApps, menuDriveMode, menuTest, menuWelcomeSound, menuEqualizer, menuClimateAutomation, menuSunroofAutomation, menuFaceRecognition, menuCamera360, menuSplitScreen, menuHomeScreen, menuWallpaperThemes, menuFileBrowser
+                menuSettings, menuApps, menuDriveMode, menuTest, menuWelcomeSound, menuEqualizer, menuClimateAutomation, menuSunroofAutomation, menuFaceRecognition, menuCamera360, menuSplitScreen, menuHomeScreen, menuWallpaperThemes, menuFileBrowser, menuAbout
         };
     }
 
