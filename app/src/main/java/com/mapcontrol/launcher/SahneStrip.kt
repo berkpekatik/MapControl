@@ -133,6 +133,8 @@ data class StripState(
     val active: Boolean? = null,
     /** Değerin yanında küçük simge (ör. arka hoparlör kapalıyken ay); 0 = yok. */
     @DrawableRes val badge: Int = 0,
+    /** [badge] rengi; null = başlık ikonlarının rengi. */
+    val badgeTint: Int? = null,
     /** Panel biçiminde değerin altında küçük çubuk geçmişi (ör. son tüketim ölçümleri, eskiden yeniye); boşsa çizilmez. */
     val history: List<Float> = emptyList(),
 )
@@ -298,7 +300,7 @@ internal class StripItemView(
         valueRow.visibility = if (s.value.isEmpty()) View.GONE else View.VISIBLE
         if (s.badge != 0) {
             badge.setImageResource(s.badge)
-            badge.imageTintList = ColorStateList.valueOf(Sahne.HEADER_ICON)
+            badge.imageTintList = ColorStateList.valueOf(s.badgeTint ?: Sahne.HEADER_ICON)
             badge.visibility = View.VISIBLE
         } else badge.visibility = View.GONE
         bindPips(s)
