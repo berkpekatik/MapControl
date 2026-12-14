@@ -22,6 +22,9 @@ public final class AppLaunchHelper {
      */
     static final String GOOGLE_MAPS_CLUSTER_ACTIVITY =
             "com.google.android.apps.gmm.car.embedded.auxiliarymap.EmbeddedClusterActivity";
+    public static final String YANDEX_MAPS_PACKAGE = "ru.yandex.yandexmaps";
+    /** Yandex Haritalar gösterge ekranı; yalnız patch'li sürümde vardır. */
+    static final String YANDEX_MAPS_CLUSTER_ACTIVITY = "com.mapcontrol.cluster.ClusterActivity";
 
     private AppLaunchHelper() {}
 
@@ -48,6 +51,30 @@ public final class AppLaunchHelper {
         return 2;
     }
 
+    /** Paketin gösterge için ayrı etkinliğinin sınıf adı; böyle bir etkinliği bilinmiyorsa null. */
+    static String clusterActivityFor(String packageName) {
+        if (GOOGLE_MAPS_PACKAGE.equals(packageName)) {
+            return GOOGLE_MAPS_CLUSTER_ACTIVITY;
+        }
+        if (YANDEX_MAPS_PACKAGE.equals(packageName)) {
+            return YANDEX_MAPS_CLUSTER_ACTIVITY;
+        }
+        return null;
+    }
+
+    /**
+     * Paket göstergeyi ayrı bir etkinlikle mi gösterir (ana ekrandaki uygulama yerinde kalır, taşınmamalı).
+     * Google Haritalar için her zaman evet; Yandex Haritalar için yalnız kurulu sürüm etkinliği içeriyorsa.
+     */
+    public static boolean hasOwnClusterScreen(Context context, String packageName) {
+        if (GOOGLE_MAPS_PACKAGE.equals(packageName)) {
+            return true;
+        }
+        String activity = clusterActivityFor(packageName);
+        return activity != null && context.getPackageManager()
+                .resolveActivity(new Intent().setComponent(new ComponentName(packageName, activity)), 0) != null;
+    }
+
     /**
      * Relaunch app on default display. Skips {@code com.mapcontrol}.
      */
@@ -70,25 +97,26 @@ public final class AppLaunchHelper {
 
     /**
      * Launch package on a specific display. Uses {@link Intent#FLAG_ACTIVITY_NEW_TASK} OR'd with {@code additionalFlags}.
-     * Google Maps on a non-default display tries {@code EmbeddedClusterActivity} first, then the normal launcher.
+     * On a non-default display, a package with its own cluster activity (see {@link #clusterActivityFor}) is started
+     * through it first, then through the normal launcher.
      */
     public static void launchAppOnDisplay(Context context, String packageName, int displayId, int additionalFlags) {
         Intent intent = buildLaunchIntent(context, packageName, displayId);
         if (intent == null) {
             return;
         }
-        boolean embedded = isGoogleMapsClusterIntent(intent);
+        boolean embedded = isClusterScreenIntent(intent);
         try {
             startOnDisplay(context, intent, displayId, additionalFlags);
             if (embedded) {
-                Log.i(TAG, "Google Maps EmbeddedClusterActivity started on display " + displayId);
+                Log.i(TAG, packageName + " cluster activity started on display " + displayId);
             }
         } catch (ActivityNotFoundException | SecurityException e) {
             if (!embedded) {
                 Log.w(TAG, "launchAppOnDisplay failed for " + packageName, e);
                 return;
             }
-            Log.w(TAG, "EmbeddedClusterActivity failed, falling back to launcher", e);
+            Log.w(TAG, packageName + " cluster activity failed, falling back to launcher", e);
             Intent fallback = context.getPackageManager().getLaunchIntentForPackage(packageName);
             if (fallback == null) {
                 return;
@@ -96,31 +124,32 @@ public final class AppLaunchHelper {
             try {
                 startOnDisplay(context, fallback, displayId, additionalFlags);
             } catch (ActivityNotFoundException | SecurityException e2) {
-                Log.w(TAG, "Google Maps launcher fallback failed", e2);
+                Log.w(TAG, packageName + " launcher fallback failed", e2);
             }
         }
     }
 
     /**
-     * Cluster display + Google Maps: embedded cluster activity when the installed Maps build exports it.
+     * Cluster display + Google or Yandex Maps: the cluster activity when the installed build exports it.
      * Default display and every other package stay on the normal launcher intent.
      */
     private static Intent buildLaunchIntent(Context context, String packageName, int displayId) {
         PackageManager pm = context.getPackageManager();
-        if (GOOGLE_MAPS_PACKAGE.equals(packageName) && displayId != Display.DEFAULT_DISPLAY) {
+        String activity = clusterActivityFor(packageName);
+        if (activity != null && displayId != Display.DEFAULT_DISPLAY) {
             Intent embedded = new Intent();
-            embedded.setComponent(new ComponentName(GOOGLE_MAPS_PACKAGE, GOOGLE_MAPS_CLUSTER_ACTIVITY));
+            embedded.setComponent(new ComponentName(packageName, activity));
             if (pm.resolveActivity(embedded, 0) != null) {
                 return embedded;
             }
-            Log.w(TAG, "Google Maps EmbeddedClusterActivity not resolvable, using launcher");
+            Log.w(TAG, packageName + " cluster activity not resolvable, using launcher");
         }
         return pm.getLaunchIntentForPackage(packageName);
     }
 
-    private static boolean isGoogleMapsClusterIntent(Intent intent) {
+    private static boolean isClusterScreenIntent(Intent intent) {
         ComponentName component = intent.getComponent();
-        return component != null && GOOGLE_MAPS_CLUSTER_ACTIVITY.equals(component.getClassName());
+        return component != null && component.getClassName().equals(clusterActivityFor(component.getPackageName()));
     }
 
     private static void startOnDisplay(Context context, Intent intent, int displayId, int additionalFlags) {

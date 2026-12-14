@@ -138,7 +138,8 @@ public final class SplitTaskFinder {
             return -1;
         }
         // Gösterge ekranındaki harita görevi aynı pakettedir; seçilirse bölme / tam ekran onu orta ekrana taşır.
-        if (component.endsWith("/" + AppLaunchHelper.GOOGLE_MAPS_CLUSTER_ACTIVITY)) {
+        if (component.endsWith("/" + AppLaunchHelper.GOOGLE_MAPS_CLUSTER_ACTIVITY)
+                || component.endsWith("/" + AppLaunchHelper.YANDEX_MAPS_CLUSTER_ACTIVITY)) {
             return -1;
         }
         try {

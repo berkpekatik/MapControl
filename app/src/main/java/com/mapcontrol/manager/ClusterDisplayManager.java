@@ -81,7 +81,9 @@ public class ClusterDisplayManager {
             return;
         }
         try {
-            if (!shouldEvictFromCluster(appOnDisplay2, callback.getTargetPackage())) {
+            String target = callback.getTargetPackage();
+            boolean targetHasClusterScreen = target != null && AppLaunchHelper.hasOwnClusterScreen(context, target.trim());
+            if (!shouldEvictFromCluster(appOnDisplay2, target, targetHasClusterScreen)) {
                 if (appOnDisplay2 != null && !appOnDisplay2.isEmpty()) {
                     callback.log("Display 2'deki uygulama yerinde bırakıldı: " + appOnDisplay2);
                 }
@@ -219,9 +221,9 @@ public class ClusterDisplayManager {
             callback.log("Navigasyon paneli kapatıldı");
 
             String targetPackage = callback.getTargetPackage();
-            if (targetPackage != null && AppLaunchHelper.GOOGLE_MAPS_PACKAGE.equals(targetPackage.trim())) {
-                // Google Maps araçta özel yansıtma paketiyle gösterilir; ana ekrana taşıma gerekmez.
-                callback.log("Google Maps hedefi: yalnızca VDBus kapatıldı, ana ekrana taşıma atlandı");
+            if (targetPackage != null && AppLaunchHelper.hasOwnClusterScreen(context, targetPackage.trim())) {
+                // Haritanın göstergede ayrı etkinliği var; ana ekrana taşıma gerekmez.
+                callback.log("Gösterge etkinliği olan hedef: yalnızca VDBus kapatıldı, ana ekrana taşıma atlandı");
             } else if (targetPackage != null && !targetPackage.trim().isEmpty()) {
                 try {
                     if (targetPackage.equals("com.mapcontrol")) {
@@ -249,16 +251,17 @@ public class ClusterDisplayManager {
     }
 
     /**
-     * Cluster açılırken display 2'deki uygulama ana ekrana taşınıp HOME'a mı gönderilir. Bizimse ya da yoksa hayır. Hedef Google
-     * Haritalar ve cluster'da zaten o varsa da hayır: kapatma onu bilerek cluster'da bırakır ({@link #closeClusterDisplay}) ve açılış
-     * {@code EmbeddedClusterActivity}'yi yeniden öne alır. Taşımak ana ekranda Haritalar'ı açıp HOME ile kullanıcıyı ana ekrandan atıyordu.
+     * Cluster açılırken display 2'deki uygulama ana ekrana taşınıp HOME'a mı gönderilir. Bizimse ya da yoksa hayır. Hedefin ayrı
+     * gösterge etkinliği varsa ve cluster'da zaten o paket görünüyorsa da hayır: kapatma onu bilerek cluster'da bırakır
+     * ({@link #closeClusterDisplay}) ve açılış gösterge etkinliğini yeniden öne alır. Taşımak ana ekranda haritayı açıp HOME ile
+     * kullanıcıyı ana ekrandan atıyordu.
      */
-    static boolean shouldEvictFromCluster(String appOnDisplay2, String targetPackage) {
+    static boolean shouldEvictFromCluster(String appOnDisplay2, String targetPackage, boolean targetHasClusterScreen) {
         if (appOnDisplay2 == null || appOnDisplay2.isEmpty() || "com.mapcontrol".equals(appOnDisplay2)) {
             return false;
         }
         String target = targetPackage != null ? targetPackage.trim() : "";
-        return !(AppLaunchHelper.GOOGLE_MAPS_PACKAGE.equals(target) && target.equals(appOnDisplay2));
+        return !(targetHasClusterScreen && target.equals(appOnDisplay2));
     }
 
     /**

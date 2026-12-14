@@ -41,6 +41,14 @@ public class SplitTaskFinderTest {
     }
 
     @Test
+    public void skipsYandexClusterSurfaceTask() {
+        String cluster = "I wm_resume_activity: [0,2,1866," + YX + "/" + AppLaunchHelper.YANDEX_MAPS_CLUSTER_ACTIVITY + "]\n";
+        String log = "I wm_new_intent: [0,1,1881," + YX + "/.app.MapActivity,a,b,c,0]\n" + cluster;
+        assertEquals(1881, SplitTaskFinder.lastTaskId(log, YX));
+        assertEquals(-1, SplitTaskFinder.lastTaskId(cluster, YX));
+    }
+
+    @Test
     public void malformedAndEmpty() {
         assertEquals(-1, SplitTaskFinder.lastTaskId(null, YX));
         assertEquals(-1, SplitTaskFinder.lastTaskId("", YX));
