@@ -133,6 +133,7 @@ internal class SeatTile(
 
     /** Direksiyon ısıtma açıkken değerin sağında turuncu direksiyon (yalnız sürücü koltuğu). */
     private val steerIcon = ImageView(activity).apply {
+        scaleType = ImageView.ScaleType.FIT_CENTER
         setImageDrawable(SteerWheelDrawable().also { it.state = SteerWheelDrawable.State.ON })
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         visibility = View.GONE
@@ -186,9 +187,11 @@ internal class SeatTile(
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_VERTICAL
                 addView(title, LinearLayout.LayoutParams(MATCH, WRAP))
-                addView(buildValueRow(VALUE_H_DP, STEER_ICON_DP), LinearLayout.LayoutParams(MATCH, activity.dp(VALUE_H_DP)))
+                addView(buildValueRow(VALUE_H_DP), LinearLayout.LayoutParams(MATCH, activity.dp(VALUE_H_DP)))
                 addView(pips, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = activity.dp(6) })
             }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = activity.dp(10) })
+            // Direksiyon: koltuk görseliyle aynı boyda, yazıların sağında.
+            root.addView(steerIcon, LinearLayout.LayoutParams(activity.dp(SMALL_ART_DP), activity.dp(SMALL_ART_DP)).apply { marginStart = activity.dp(8) })
             return
         }
         // Büyük: üstte başlık; altında solda büyük koltuk görseli, değer ve dilimler, sağda satır içi seçici (etiket üstte, 1·2·3 altında).
@@ -203,19 +206,23 @@ internal class SeatTile(
             gravity = Gravity.BOTTOM
             addView(LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(artBox, LinearLayout.LayoutParams(MATCH, 0, 1f).apply { bottomMargin = activity.dp(8) })
-                addView(buildValueRow(BIG_VALUE_H_DP, BIG_STEER_ICON_DP), LinearLayout.LayoutParams(MATCH, activity.dp(BIG_VALUE_H_DP)))
+                // Koltuk görseli ve sağında aynı yükseklikte direksiyon (açıkken).
+                addView(LinearLayout(activity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    addView(artBox, LinearLayout.LayoutParams(0, MATCH, 1f))
+                    addView(steerIcon, LinearLayout.LayoutParams(activity.dp(BIG_STEER_ICON_W_DP), MATCH).apply { marginStart = activity.dp(8) })
+                }, LinearLayout.LayoutParams(MATCH, 0, 1f).apply { bottomMargin = activity.dp(8) })
+                addView(buildValueRow(BIG_VALUE_H_DP), LinearLayout.LayoutParams(MATCH, activity.dp(BIG_VALUE_H_DP)))
                 addView(pips, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = activity.dp(8); bottomMargin = activity.dp(4) })
             }, LinearLayout.LayoutParams(0, MATCH, 1f))
             addView(c.view, LinearLayout.LayoutParams(activity.dp(BIG_CHOOSER_W_DP), WRAP).apply { marginStart = activity.dp(16) })
         }, LinearLayout.LayoutParams(MATCH, 0, 1f).apply { topMargin = activity.dp(6) })
     }
 
-    /** Değer metni (kalan genişlik) ve sağında direksiyon ikonu. */
-    private fun buildValueRow(heightDp: Int, iconDp: Int): LinearLayout = valueRow.apply {
+    /** Değer metni (tüm genişlik). Direksiyon ikonu koltuk görselinin yanındadır ([arrange]). */
+    private fun buildValueRow(heightDp: Int): LinearLayout = valueRow.apply {
         removeAllViews()
         addView(value, LinearLayout.LayoutParams(0, activity.dp(heightDp), 1f))
-        addView(steerIcon, LinearLayout.LayoutParams(activity.dp(iconDp), activity.dp(iconDp)).apply { marginStart = activity.dp(8) })
     }
 
     override fun onVisible() {
@@ -294,7 +301,8 @@ internal class SeatTile(
         stripNow = StripState(activity.getString(titleRes), text, R.drawable.ic_mdi_car_seat_heater, tone,
             level = if (s.mode == SeatMode.OFF) 0 else s.level,
             badge = if (steerOn) R.drawable.ic_mdi_steering else 0,
-            badgeTint = if (steerOn) Sahne.AMBER else null)
+            badgeTint = if (steerOn) Sahne.AMBER else null,
+            badgeLarge = true)
         onStripChanged?.invoke()
     }
 
@@ -621,8 +629,8 @@ internal class SeatTile(
         const val BIG_VALUE_SP = 36f
         const val BIG_TITLE_SP = 20f
         const val PIP_W_DP = 22
-        const val STEER_ICON_DP = 26
-        const val BIG_STEER_ICON_DP = 36
+        /** Büyük biçimde koltuk görselinin yanındaki direksiyonun genişliği (yükseklik görselle aynı). */
+        const val BIG_STEER_ICON_W_DP = 96
         const val PIP_H_DP = 6
         /** Seçici: 20 + etiket 120 + 3 × (8 + 96) + 20. */
         const val CHOOSER_W_DP = 472
