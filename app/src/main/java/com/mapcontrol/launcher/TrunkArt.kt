@@ -23,19 +23,27 @@ internal object TrunkArt {
     private val CROP_RIGHT: Float get() = CarModel.active.geometry.trunkCrop[2]
     private val CROP_BOTTOM: Float get() = CarModel.active.geometry.trunkCrop[3]
 
-    fun key(context: Context, open: Boolean): String = "trunk_" + CarModel.active.prefix.removePrefix("car_") + CarColorPrefs.get(context, CarModel.active).rasterColor.key + if (open) "_open" else ""
+    fun key(context: Context, open: Boolean): String {
+        val model = CarModel.active
+        val color = CarColorPrefs.get(context, model)
+        val colorKey = if (model == CarModel.OMODA5) OmodaPaint.option(color).variant else color.rasterColor.key
+        return "trunk_" + model.prefix.removePrefix("car_") + colorKey + if (open) "_open" else ""
+    }
 
     fun drawable(context: Context, open: Boolean): Drawable? {
         val k = key(context, open)
-        val bmp = cache.getOrPut(k) { compose(context, CarColorPrefs.get(context, CarModel.active).rasterColor, open) } ?: return null
+        val model = CarModel.active
+        val color = CarColorPrefs.get(context, model)
+        val bmp = cache.getOrPut(k) { compose(context, model, color, open) } ?: return null
         return BitmapDrawable(context.resources, bmp)
     }
 
-    private fun compose(context: Context, color: CarColor, open: Boolean): Bitmap? = try {
+    private fun compose(context: Context, model: CarModel, color: CarColor, open: Boolean): Bitmap? = try {
         val res = context.resources
         val pkg = res.getResourcePackageName(R.drawable.car_grafit_base)
+        val colorKey = if (model == CarModel.OMODA5) OmodaPaint.option(color).variant else color.rasterColor.key
         fun load(name: String): Bitmap? {
-            val id = res.getIdentifier("${CarModel.active.prefix}${color.rasterColor.key}_$name", "drawable", pkg)
+            val id = res.getIdentifier("${model.prefix}${colorKey}_$name", "drawable", pkg)
             return if (id == 0) null else BitmapFactory.decodeResource(res, id, BitmapFactory.Options().apply { inScaled = false })
         }
         val base = load("base")
@@ -46,11 +54,15 @@ internal object TrunkArt {
             val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
             c.translate(-CROP_TOP, CROP_RIGHT)
             c.rotate(-90f)
-            c.drawBitmap(base, 0f, 0f, p)
-            if (open) {
-                val spec = CarAnimSpec.part(CarPart.TRUNK)
-                load("gap_" + CarPart.TRUNK.asset)?.let { c.drawBitmap(it, spec.gap.x, spec.gap.y, p) }
-                load("overlay_" + CarPart.TRUNK.asset)?.let { c.drawBitmap(it, spec.overlay.x, spec.overlay.y, p) }
+            if (model == CarModel.OMODA5 && open) {
+                OmodaRasterArt(context, colorKey, ::load).drawOpenPart(c, base, CarPart.TRUNK)
+            } else {
+                c.drawBitmap(base, 0f, 0f, p)
+                if (open) {
+                    val spec = CarAnimSpec.part(CarPart.TRUNK)
+                    load("gap_" + CarPart.TRUNK.asset)?.let { c.drawBitmap(it, spec.gap.x, spec.gap.y, p) }
+                    load("overlay_" + CarPart.TRUNK.asset)?.let { c.drawBitmap(it, spec.overlay.x, spec.overlay.y, p) }
+                }
             }
             out
         }

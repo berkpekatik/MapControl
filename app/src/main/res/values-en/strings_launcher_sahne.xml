@@ -103,4 +103,9 @@
     <string name="car_color_tiggo7_pm_chery_red">Chery Red</string>
     <string name="car_color_tiggo7_pm_white_black">White – Black</string>
     <string name="car_color_tiggo7_pm_red_black">Red – Black</string>
+    <string name="car_color_omoda_gray">Grey</string>
+    <string name="car_color_omoda_green">Green</string>
+    <string name="car_color_omoda_silver_black">Silver / Black</string>
+    <string name="car_color_omoda_white_black">White / Black</string>
+    <string name="launcher_brake_preview">Brake lights</string>
 </resources>

@@ -103,4 +103,9 @@
     <string name="car_color_tiggo7_pm_chery_red">Chery Kırmızı</string>
     <string name="car_color_tiggo7_pm_white_black">Beyaz – Siyah</string>
     <string name="car_color_tiggo7_pm_red_black">Kırmızı – Siyah</string>
+    <string name="car_color_omoda_gray">Gri</string>
+    <string name="car_color_omoda_green">Yeşil</string>
+    <string name="car_color_omoda_silver_black">Gümüş Siyah</string>
+    <string name="car_color_omoda_white_black">Beyaz Siyah</string>
+    <string name="launcher_brake_preview">Fren lambaları</string>
 </resources>

@@ -1,0 +1,117 @@
+3D Model Attribution — Chery Omoda 5
+
+Project: MapControl
+Asset: omoda_5.glb
+Model Development and Integration: Eray Burak ÇAKIR
+
+1. Development and Integration
+
+The final Chery Omoda 5 asset was developed, restored, rigged, and integrated for MapControl by Eray Burak ÇAKIR under the project owner's reference-based design direction.
+
+Development contributions include geometry restoration and cleanup, mesh hierarchy and pivot authoring, articulated doors, windows, hood, tailgate, and tilt-only sunroof mechanisms, front grille and exterior trim detailing, optical segmentation and sequential lighting calibration, PBR material and procedural texture authoring, privacy glazing, 8-colour material variants, 2D top-down WebP sprite generation, and real-time Filament optimization.
+
+This asset incorporates third-party geometry alongside custom-developed components. Original third-party authorship and applicable licensing requirements are acknowledged below.
+
+2. Third-Party Source Assets
+
+2023 Omoda 5
+
+Original author: tonielpro520
+Source platform: Sketchfab
+Source URL: https://sketchfab.com/3d-models/2023-omoda-5-fe82ded8d5c9491884058755e40c1dc5
+Creator Profile: https://sketchfab.com/tonielpro520
+License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+License URL: https://creativecommons.org/licenses/by/4.0/
+Modifications: Yes
+
+Original exterior, cabin, glazing, lighting housing, wheel, and closure shell geometry was restored and adapted for real-time interactive rendering in MapControl. Original authorship of the base vehicle geometry remains credited to tonielpro520.
+
+Chery Tiggo 7 Pro 2026 (Showroom Platform & Light Pool)
+
+Original author: vinishows-1753d1
+Source platform: Sketchfab
+Source URL: https://sketchfab.com/3d-models/chery-tiggo-7-pro-2026-5257c2750cc84f8b97beeaaf7d5d43ca
+License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+License URL: https://creativecommons.org/licenses/by/4.0/
+Modifications: Yes
+
+The shared showroom platform, contact shadow, and soft headlamp/fog-beam falloff texture were adapted from the MapControl Tiggo 7 Pro Max asset (see tiggo7_pro_max_model_attribution.txt). Original authorship of the source geometry remains credited to vinishows-1753d1.
+
+Engine Compartment Visualization Dressings
+
+Selected engine-bay visualization meshes from MapControl's Tiggo 8 3D asset (tiggo8_3d.glb) were scaled and fitted to the Omoda 5 engine envelope beneath the articulated hood. These under-hood components are visual representations, not manufacturer CAD data.
+
+3. MapControl-Specific Development and Modifications
+
+Exterior, Front Grille, and Paint Configurations
+
+Reconstructs and normalizes the source geometry to metre-scale Y-up (+X nose) showroom coordinates with floor alignment.
+
+Configures the frameless front diamond matrix grille lattice to follow the active body paint via KHR_materials_variants across all eight colour options, paired with deep satin/gloss black recessed honeycomb backing and bright chrome diamond studs.
+
+Restores the front bumper tow-hook cover to body colour and refines lower bumper plastic, intake surrounds, piano-black trim, and wheel inner barrels.
+
+Removes the original central front and rear OMODA lettering, retains the lower-left OMODA 5 rear badge, and authors custom extruded chrome CHERY lettering fitted to the rear light bar curvature.
+
+Adds flush-mounted, user-editable front and rear license plates with a dedicated rear plate bracket.
+
+Implements eight selectable exterior paint variants via KHR_materials_variants: Silver, Silver/Black Roof, White, White/Black Roof, Technology Grey, Black, Red, and Northern Green, with accurate two-tone roof, pillar, and trim boundaries.
+
+Glazing and Privacy Tinting
+
+Separates windshield, front side glass, fixed quarter glass, rear side glass, rear tailgate glass, and compact sunroof glass into independent alpha-sorted surfaces.
+
+Applies darker smoked factory-style privacy tinting to the rear door windows, fixed rear side windows, and rear tailgate glass while keeping the windshield and front side windows clear.
+
+Lighting and Sequential Indicators
+
+Uses the original protruding wide-angle upper optical assemblies (124 triangles per side) for both white daytime running lights and amber switchback front turn signals, keeping the central chrome strip non-emissive.
+
+Connects side-mirror turn indicators to the synchronized left, right, and hazard signal timing.
+
+Implements independent low-beam, high-beam (including flash-to-pass), front fog lamp, and ground light-pool meshes.
+
+Segments the rear light bar and lamp chambers into independent position, brake, third spoiler brake, reverse, rear fog, license-plate illumination, and six-zone inner-to-outer sequential amber turn signals. Inner rear lighting sections remain attached to the animated tailgate while outer quarter sections stay stationary.
+
+Articulated Closures, Mechanisms, and Compartments
+
+Audits and rebuilds all four door hierarchies so exterior panels, interior door cards, grab handles, armrests, control switches, trim, seals, and front side mirrors rotate cleanly around their physical hinge axes (~62°).
+
+Implements 32-frame pre-clipped power window geometry for all four doors, descending along the tumblehome guide inside each door cavity without protruding through exterior or interior panels, with runtime culling of hidden frames and fully lowered glass.
+
+Configures the compact single-panel sunroof as tilt-only (~5.2° rear edge lift around a fixed front hinge pivot), disabling unsupported sliding modes in application controls.
+
+Separates and rigs the hood (~55° opening) with a curved acoustic under-hood felt liner and adapted engine compartment that is culled from the Filament scene when closed.
+
+Separates and rigs the rear tailgate (~77° opening) with synchronized telescopic support struts (body and rod), rear windshield, rear wiper, inner rear optics, CHERY lettering, OMODA 5 badge, license plate, and a fitted cargo floor, side trim, loading sill, and opening seal.
+
+2D Top-Down Artwork and Launcher Integration
+
+Generates eight-colour lossless transparent WebP 2D top-down sprite sheets covering all four doors, hood, and tailgate (excluding window motion) with matching dark-tinted rear glass and body-coloured front grille.
+
+Integrates colour-matched 2D rear closed and open tailgate artwork into the MapControl launcher bottom strip (TrunkArt).
+
+Materials, Procedural Textures, and Optimization
+
+Authors custom PBR materials for body clearcoat paint, exterior plastics, chrome, glass, and cabin surfaces, plus procedural tangent-space normal maps for tire tread, sidewalls, perforated leather seats, dashboard grain, and carpet, and custom twin-display cockpit graphics.
+
+Deduplicates identical textures and accessors, consolidates static cargo surfaces, prunes unused objects, applies scene-wide Draco mesh compression (quantizePosition 17), and preserves all named runtime control materials with 0 glTF-Validator errors and 0 warnings.
+
+4. Licensing and Attribution Notice
+
+The incorporated third-party source geometry remains subject to the Creative Commons Attribution 4.0 International (CC BY 4.0) license.
+
+Original source asset creators:
+- tonielpro520 — 2023 Omoda 5
+- vinishows-1753d1 — Chery Tiggo 7 Pro 2026 (shared showroom platform)
+
+Both source assets have been modified and adapted for integration into MapControl.
+
+Custom modeling, restoration, hierarchy rigging, material authoring, lighting integration, 2D WebP generation, and optimization contributions are credited to Eray Burak ÇAKIR.
+
+No claim of original authorship is made over third-party source geometry. Nothing in this attribution notice restricts the rights granted under the applicable Creative Commons licenses.
+
+Full license text:
+https://creativecommons.org/licenses/by/4.0/legalcode
+
+This project is an independent vehicle visualization and integration effort. No affiliation with or endorsement by Chery Automobile, Omoda, or the original source asset creators is implied.

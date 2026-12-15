@@ -144,9 +144,10 @@ class CarAnimSpecTest {
         for (c in CarColor.values()) assertEquals(c, CarColor.fromKey(c.key))
         assertEquals(CarColor.GRAFIT, CarColor.fromKey(null))
         assertEquals(CarColor.GRAFIT, CarColor.fromKey("pembe"))
-        assertEquals(listOf("grafit", "siyah", "beyaz", "gumus", "kirmizi", "mavi", "bambu", "beyaz_siyah", "teknoloji_gri", "golge_gri", "kirmizi_siyah", "kuzey_yesili", "kum_gri", "yildiz_moru", "zumrut_yesili", "artemis_siyah"), CarColor.values().map { it.key })
+        assertEquals(listOf("grafit", "siyah", "beyaz", "gumus", "kirmizi", "mavi", "bambu", "beyaz_siyah", "teknoloji_gri", "golge_gri", "kirmizi_siyah", "kuzey_yesili", "kum_gri", "yildiz_moru", "zumrut_yesili", "artemis_siyah", "gumus_siyah"), CarColor.values().map { it.key })
         assertEquals(CarColor.GRAFIT, CarColor.BAMBU.rasterColor)
         assertEquals(CarColor.BEYAZ, CarColor.BEYAZ_SIYAH.rasterColor)
+        assertEquals(CarColor.GUMUS, CarColor.GUMUS_SIYAH.rasterColor)
         assertEquals(CarColor.GUMUS, CarColor.TEKNOLOJI_GRI.rasterColor)
         assertEquals(CarColor.GRAFIT, CarColor.GOLGE_GRI.rasterColor)
         assertEquals(CarColor.KIRMIZI, CarColor.KIRMIZI_SIYAH.rasterColor)
@@ -160,6 +161,12 @@ class CarAnimSpecTest {
     @Test fun everyColourShipsEveryLayer() {
         val dir = listOf(File("src/main/res/drawable-nodpi"), File("app/src/main/res/drawable-nodpi")).first { it.isDirectory }
         for (m in CarModel.values()) {
+            if (m == CarModel.OMODA5) {
+                for (option in OmodaPaint.options.values) {
+                    assertTrue(option.variant, File(dir, "${m.prefix}${option.variant}_base.webp").isFile)
+                }
+                continue
+            }
             for (c in CarColor.values()) {
                 assertTrue("${m.key} ${c.key}", File(dir, "${m.prefix}${c.rasterColor.key}_base.webp").isFile)
                 for (p in CarPart.values()) for (layer in listOf("sprite", "gap", "overlay")) {

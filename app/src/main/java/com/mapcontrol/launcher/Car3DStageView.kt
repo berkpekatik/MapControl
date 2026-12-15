@@ -74,6 +74,7 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
     private val modelAssetPath = when (model) {
         CarModel.TIGGO -> "models/tiggo7_2026_prestige.glb"
         CarModel.TIGGO7_PM -> "models/tiggo_7_pro_max.glb"
+        CarModel.OMODA5 -> "models/omoda_5.glb"
         CarModel.TIGGO8_PM -> "models/tiggo_8_pro_max.glb"
         else -> "models/tiggo8_3d.glb"
     }
@@ -157,6 +158,13 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
 
     // Material instances by name (multiple meshes can share the same material name)
     private val paintMats = ArrayList<MaterialInstance>()
+    private val omodaLights = HashMap<String, ArrayList<MaterialInstance>>()
+    private val omodaGuideLeft = ArrayList<MaterialInstance>()
+    private val omodaGuideRight = ArrayList<MaterialInstance>()
+    private val omodaMirrorLeft = ArrayList<MaterialInstance>()
+    private val omodaMirrorRight = ArrayList<MaterialInstance>()
+    private val frontFogPoolMaterials = ArrayList<MaterialInstance>()
+    private val omodaRearSignals = Array(2) { Array(OmodaLighting.REAR_ZONES) { ArrayList<MaterialInstance>() } }
     private val roofPaintMats = ArrayList<MaterialInstance>()
     private val plateMats = ArrayList<MaterialInstance>()
     private var plateTexture: Texture? = null
@@ -539,15 +547,19 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
         // Assign immediately so fallback also releases partially loaded resources.
         asset = loaded
         resLoader.loadResources(loaded)
-        if (model.usesTiggo7Rig || model == CarModel.TIGGO8_PM) {
+        if (model.usesTiggo7Rig || model == CarModel.TIGGO8_PM || model == CarModel.OMODA5) {
             vehicleAnimator = loaded.instance.animator.also { animator ->
-                val clips = if (model.usesTiggo7Rig) mapOf(
-                    "front_left_door_open" to CarPart.DOOR_FL,
-                    "front_right_door_open" to CarPart.DOOR_FR,
-                    "rear_left_door_open" to CarPart.DOOR_RL,
-                    "rear_right_door_open" to CarPart.DOOR_RR,
-                    "trunk_open" to CarPart.TRUNK,
-                ) else mapOf("Trunk|Take 001|BaseLayer" to CarPart.TRUNK)
+                val clips = when {
+                    model == CarModel.OMODA5 -> mapOf("hood_open" to CarPart.HOOD, "trunk_open" to CarPart.TRUNK)
+                    model.usesTiggo7Rig -> mapOf(
+                        "front_left_door_open" to CarPart.DOOR_FL,
+                        "front_right_door_open" to CarPart.DOOR_FR,
+                        "rear_left_door_open" to CarPart.DOOR_RL,
+                        "rear_right_door_open" to CarPart.DOOR_RR,
+                        "trunk_open" to CarPart.TRUNK,
+                    )
+                    else -> mapOf("Trunk|Take 001|BaseLayer" to CarPart.TRUNK)
+                }
                 val followers = ArrayList<Int>()
                 for (i in 0 until animator.animationCount) {
                     clips[animator.getAnimationName(i)]?.let { partAnimations[it] = i }
@@ -599,7 +611,7 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
             }
             return list.toIntArray()
         }
-        val engineBayRoot = loaded.getFirstEntityByName("Tiggo7_EngineBay")
+        val engineBayRoot = loaded.getFirstEntityByName(if (model == CarModel.OMODA5) "Omoda_EngineBay" else "Tiggo7_EngineBay")
         if (engineBayRoot != 0) {
             engineBayEntities = collectSubtreeRenderables(engineBayRoot)
             engineBayVisible = true
@@ -688,8 +700,17 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
                 if (e != 0) {
                     foundFrames = true
                     val inst = tm.getInstance(e)
-                    if (inst != 0) baseMatrices[e] = tm.getTransform(inst, FloatArray(16))
                     setNodeVisible(e, frame == selected)
+                    if (inst != 0) {
+                        val base = tm.getTransform(inst, FloatArray(16))
+                        if (model == CarModel.OMODA5 && frame > 0) {
+                            // Alternate panes are hidden by zero scale for standalone GLB viewing.
+                            // Filament keeps only the selected renderable in the scene.
+                            GlMatrix.setIdentityM(base, 0)
+                            tm.setTransform(inst, base)
+                        }
+                        baseMatrices[e] = base
+                    }
                 }
             }
             hasGlassFrames[i] = foundFrames
@@ -733,6 +754,18 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
                         if (model.usesTiggo7Rig && name == "Mat_Body_Paint.001") roofPaintMats.add(mi)
                         else paintMats.add(mi)
                     }
+                    name == "Mat_Omoda_FrontGuide_L" -> omodaGuideLeft.add(mi)
+                    name == "Mat_Omoda_FrontGuide_R" -> omodaGuideRight.add(mi)
+                    name == "Mat_Omoda_MirrorTurn_L" -> omodaMirrorLeft.add(mi)
+                    name == "Mat_Omoda_MirrorTurn_R" -> omodaMirrorRight.add(mi)
+                    name == "Mat_Pool_FogBeam" && model == CarModel.OMODA5 -> frontFogPoolMaterials.add(mi)
+                    name.startsWith("Mat_Omoda_RearTurn_") -> {
+                        val zone = name.last().digitToInt()
+                        val side = if (name.endsWith("_L_$zone")) 0 else 1
+                        omodaRearSignals[side][zone].add(mi)
+                    }
+                    model == CarModel.OMODA5 && name.startsWith("Mat_Omoda_") && mi.material.hasParameter("emissiveFactor") ->
+                        omodaLights.getOrPut(name.removePrefix("Mat_Omoda_")) { ArrayList() }.add(mi)
                     name == "NumberPlate" -> plateMats.add(mi)
                     name == "Mat_Light_Head" || name == "Mat_Light_Head_Beam" -> headMats.add(mi)
                     name == "Mat_T7PM_HighBeam" -> proMaxHighBeamMats.add(mi)
@@ -1025,6 +1058,9 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
                     val tiltEase = smoothStep01(roofTiltCurrent)
 
                     when (model) {
+                        CarModel.OMODA5 -> {
+                            rotateMatrixZ(tmpMat, -5.2f * tiltEase)
+                        }
                         CarModel.TIGGO, CarModel.TIGGO7_PM -> {
                             val dy = 0.040f * liftEase + 0.052f * slideEase
                             val dz = -0.56f * slideEase
@@ -1176,7 +1212,16 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
     }
 
     private fun applyPaintColor(color: CarColor) {
-        if (destroyed || engine == null || paintMats.isEmpty()) return
+        if (destroyed || engine == null) return
+        if (model == CarModel.OMODA5) {
+            val instance = asset?.instance ?: return
+            val name = OmodaPaint.option(color).variant
+            val variant = instance.materialVariantNames.indexOf(name)
+            if (variant >= 0) instance.applyMaterialVariant(variant)
+            else Log.w(TAG, "Omoda 5 paint variant is missing: $name")
+            return
+        }
+        if (paintMats.isEmpty()) return
         val catalogPaint = model == CarModel.TIGGO7_PM
         fun linear(channel: Int): Float {
             val srgb = channel / 255.0
@@ -1299,6 +1344,11 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
     private fun applyLightsStatic() {
         if (destroyed || engine == null) return
         val lamps = lampState
+        if (model == CarModel.OMODA5) {
+            applyOmodaLights(lamps)
+            updateTurnBlinkEmissive(SystemClock.uptimeMillis(), lamps)
+            return
+        }
         val tiggo7 = model.usesTiggo7Rig
         val tiggo7ProMax = model == CarModel.TIGGO7_PM
         val highBeam = lamps.highBeam
@@ -1404,6 +1454,12 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
         if (flashing && nowMs >= flashUntilMs) {
             flashing = false
         }
+        if (model == CarModel.OMODA5) {
+            val phase = OmodaLighting.phase(nowMs - blinkStartMs)
+            applyOmodaSignal(0, lamps, flashing || (blinking && lights.left), lights.leftLampOn, phase)
+            applyOmodaSignal(1, lamps, flashing || (blinking && lights.right), lights.rightLampOn, phase)
+            return
+        }
         val activeBlink = lamps.allowBlink && (blinking || flashing)
         val phase = if (!activeBlink) 0f else {
             ((nowMs - blinkStartMs) % CarAnimSpec.BLINK_MS).toFloat() / CarAnimSpec.BLINK_MS.toFloat()
@@ -1443,6 +1499,60 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
         // Arka 6 bölgeli kayar (sequential) yatay sinyal şeridi: içten dışa akar (0 -> 5)
         applyRearSignal(rearSeqLeft, leftActive, leftPhase, peakStrength, amberR, amberG, amberB)
         applyRearSignal(rearSeqRight, rightActive, rightPhase, peakStrength, amberR, amberG, amberB)
+    }
+
+    private fun applyOmodaLights(lamps: CarLampPolicy.State) {
+        val light = OmodaLighting
+        val red = if (lamps.brake) light.stop else light.position
+        val redIntensity = light.redIntensity(lamps)
+        for (side in listOf("L", "R")) {
+            setOmodaLight("RedInner_$side", redIntensity, red)
+            setOmodaLight("RedOuter_$side", redIntensity, red)
+            setOmodaLight("PositionInner_$side", if (lamps.tail) 0.85f else 0f, light.position)
+            setOmodaLight("PositionOuter_$side", if (lamps.tail) 0.85f else 0f, light.position)
+            setOmodaLight("LowBeam_$side", if (lamps.headlights) 5.2f else 0f, light.daylight)
+            setOmodaLight("HighBeam_$side", if (lamps.highBeam) 8f else 0f, light.daylight)
+            setOmodaLight("FrontFog_$side", if (lamps.frontFog) 3.1f else 0f, light.frontFog)
+            setOmodaLight("Reverse_$side", if (lamps.reverse) 2.9f else 0f, light.reverse)
+            setOmodaLight("PlateLight_$side", if (lamps.tail) 0.45f else 0f, light.plate)
+        }
+        setOmodaLight("ThirdBrake", if (lamps.brake) 2.65f else 0f, light.stop)
+        setOmodaLight("RearFog", if (lamps.rearFog) 3.1f else 0f, light.fog)
+        val beam = showHeadBeam && (lamps.headlights || lamps.highBeam)
+        val fog = showHeadBeam && lamps.frontFog
+        scene?.let {
+            syncPoolHeadVisibility(it, beam)
+            syncPoolFogVisibility(it, fog)
+        }
+        for (material in poolHeadMats) {
+            material.setParameter("baseColorFactor", 1f, 1f, 1f, if (lamps.highBeam) 0.70f else 0.38f)
+        }
+        setEmissiveAll(poolHeadMats, if (lamps.highBeam) 2f else 0.64f, 0.92f, 0.97f, 1f)
+        setEmissiveAll(frontFogPoolMaterials, 0.55f, 1f, 0.98f, 0.93f)
+    }
+
+    private fun applyOmodaSignal(index: Int, lamps: CarLampPolicy.State, requested: Boolean,
+                                lampOn: Boolean?, phase: Long) {
+        val light = OmodaLighting
+        val signaling = lamps.allowBlink && requested
+        val amberOn = light.amberOn(signaling, if (flashing) null else lampOn, phase)
+        val guide = if (index == 0) omodaGuideLeft else omodaGuideRight
+        val mirror = if (index == 0) omodaMirrorLeft else omodaMirrorRight
+        val white = light.guideWhite(lamps, signaling)
+        setEmissiveAll(guide, if (amberOn) 2.65f else white, if (amberOn) light.guideAmber else light.daylight)
+        setEmissiveAll(mirror, if (amberOn) 2.4f else 0f, light.amber)
+        for (zone in omodaRearSignals[index].indices) {
+            val lit = amberOn && light.rearSegmentOn(zone, phase)
+            setEmissiveAll(omodaRearSignals[index][zone], if (lit) 3.15f else 0f, light.amber)
+        }
+    }
+
+    private fun setOmodaLight(name: String, strength: Float, color: OmodaLighting.Color) {
+        setEmissiveAll(omodaLights[name].orEmpty(), strength, color)
+    }
+
+    private fun setEmissiveAll(list: List<MaterialInstance>, strength: Float, color: OmodaLighting.Color) {
+        setEmissiveAll(list, strength, color.r, color.g, color.b)
     }
 
     private fun applyTiggo7Drl(materials: List<MaterialInstance>, lamps: CarLampPolicy.State) {
@@ -1589,7 +1699,8 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
         }
     }
 
-    fun setRoof(state: RoofState?, animate: Boolean) {
+    fun setRoof(roof: RoofState?, animate: Boolean) {
+        val state = if (model == CarModel.OMODA5) roof?.let { RoofState(shade = null, tilt = it.glassOpen) } else roof
         val effective = state?.let {
             when {
                 it.glass > RoofDecode.OPEN_EPS -> it.copy(shade = maxOf(it.shade ?: 1f, it.glass))
@@ -1882,6 +1993,13 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
         prefs.unregisterOnSharedPreferenceChangeListener(prefListener)
         Choreographer.getInstance().removeFrameCallback(frameCallback)
         paintMats.clear()
+        omodaLights.clear()
+        omodaGuideLeft.clear()
+        omodaGuideRight.clear()
+        omodaMirrorLeft.clear()
+        omodaMirrorRight.clear()
+        frontFogPoolMaterials.clear()
+        for (side in omodaRearSignals) for (zone in side) zone.clear()
         roofPaintMats.clear()
         plateMats.clear()
         headMats.clear()

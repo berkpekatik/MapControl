@@ -24,6 +24,7 @@ internal object CarPaintPalette {
 
     /** Tiggo 7 Pro Max uses one catalogue; its 2D view resolves artwork via CarColor.rasterColor. */
     fun colors(model: CarModel, threeD: Boolean): List<CarColor> = when {
+        model == CarModel.OMODA5 -> OmodaPaint.options.keys.toList()
         model == CarModel.TIGGO7_PM -> tiggo7Pm
         !threeD -> standard
         model == CarModel.TIGGO -> tiggo7
@@ -32,7 +33,9 @@ internal object CarPaintPalette {
         else -> standard
     }
 
-    fun normalize(model: CarModel, color: CarColor, threeD: Boolean = true): CarColor = if (model == CarModel.TIGGO7_PM) {
+    fun normalize(model: CarModel, color: CarColor, threeD: Boolean = true): CarColor = if (model == CarModel.OMODA5) {
+        color.takeIf { it in OmodaPaint.options } ?: OmodaPaint.defaultColor
+    } else if (model == CarModel.TIGGO7_PM) {
         when (color) {
             in tiggo7Pm -> color
             CarColor.GRAFIT, CarColor.GOLGE_GRI, CarColor.GUMUS -> CarColor.TEKNOLOJI_GRI
@@ -45,7 +48,7 @@ internal object CarPaintPalette {
             CarColor.ARTEMIS_SIYAH -> CarColor.SIYAH
             CarColor.GRAFIT, CarColor.BAMBU, CarColor.KUZEY_YESILI, CarColor.ZUMRUT_YESILI -> CarColor.GOLGE_GRI
             CarColor.MAVI, CarColor.YILDIZ_MORU -> CarColor.TEKNOLOJI_GRI
-            CarColor.KUM_GRI -> CarColor.GUMUS
+            CarColor.KUM_GRI, CarColor.GUMUS_SIYAH -> CarColor.GUMUS
             CarColor.KIRMIZI -> CarColor.KIRMIZI_SIYAH
             else -> color
         }
@@ -73,6 +76,7 @@ internal object CarPaintPalette {
             CarColor.GOLGE_GRI -> CarColor.GRAFIT
             CarColor.KIRMIZI_SIYAH -> CarColor.KIRMIZI
             CarColor.BEYAZ_SIYAH -> CarColor.BEYAZ
+            CarColor.GUMUS_SIYAH -> CarColor.GUMUS
             CarColor.BAMBU -> CarColor.GRAFIT
             CarColor.KUZEY_YESILI -> CarColor.GRAFIT
             CarColor.KUM_GRI -> CarColor.GUMUS
@@ -82,11 +86,13 @@ internal object CarPaintPalette {
             else -> color
         }
 
-    fun isTwoTone(color: CarColor): Boolean = color == CarColor.BEYAZ_SIYAH || color == CarColor.KIRMIZI_SIYAH
+    fun isTwoTone(color: CarColor): Boolean = color == CarColor.BEYAZ_SIYAH || color == CarColor.KIRMIZI_SIYAH || color == CarColor.GUMUS_SIYAH
 
     val tiggo7ProMaxRoofColor = 0xFF17181B.toInt()
 
-    fun label(model: CarModel, color: CarColor): Int = if (model == CarModel.TIGGO7_PM) {
+    fun label(model: CarModel, color: CarColor): Int = if (model == CarModel.OMODA5) {
+        OmodaPaint.option(color).label
+    } else if (model == CarModel.TIGGO7_PM) {
         when (color) {
             CarColor.BEYAZ -> R.string.car_color_tiggo7_pm_pearl_white
             CarColor.TEKNOLOJI_GRI -> R.string.car_color_tiggo7_pm_metallic_grey
@@ -118,7 +124,9 @@ internal object CarPaintPalette {
         }
     } else color.label
 
-    fun bodyColor(model: CarModel, color: CarColor): Int = if (model == CarModel.TIGGO7_PM) {
+    fun bodyColor(model: CarModel, color: CarColor): Int = if (model == CarModel.OMODA5) {
+        OmodaPaint.option(color).body
+    } else if (model == CarModel.TIGGO7_PM) {
         when (color) {
             CarColor.KIRMIZI, CarColor.KIRMIZI_SIYAH -> 0xFFB51F32.toInt()
             CarColor.BEYAZ, CarColor.BEYAZ_SIYAH -> 0xFFE8E7E3.toInt()

@@ -127,14 +127,15 @@ enum class CarModel(
     JAECOO7("jaecoo7", "car_j7_", R.drawable.car_j7_roof_shade_closed, R.drawable.car_j7_roof_shade_open, R.drawable.car_j7_roof_open_hole, JAECOO7_GEOMETRY, "car3d/jaecoo7.glb"),
     TIGGO8("tiggo8", "car_t8_", R.drawable.car_t8_roof_shade_closed, R.drawable.car_t8_roof_shade_open, R.drawable.car_t8_roof_open_hole, TIGGO8_GEOMETRY),
     TIGGO8_PM("tiggo8_pm", "car_t8_", R.drawable.car_t8_roof_shade_closed, R.drawable.car_t8_roof_shade_open, R.drawable.car_t8_roof_open_hole, TIGGO8_GEOMETRY),
-    TIGGO7_PM("tiggo7_pm", "car_", R.drawable.car_roof_shade_closed, R.drawable.car_roof_shade_open, R.drawable.car_roof_open_hole, TIGGO_GEOMETRY);
+    TIGGO7_PM("tiggo7_pm", "car_", R.drawable.car_roof_shade_closed, R.drawable.car_roof_shade_open, R.drawable.car_roof_open_hole, TIGGO_GEOMETRY),
+    OMODA5("omoda5", "car_o5_", 0, 0, 0, TIGGO_GEOMETRY);
 
     val usesTiggo7Rig: Boolean get() = this == TIGGO || this == TIGGO7_PM
 
     companion object {
-        /** Elle seçim: 0 = Otomatik, 1 = Tiggo 7, 2 = Jaecoo 7, 3 = Tiggo 8, 4 = Tiggo 8 PM, 5 = Tiggo 7 PM ([HomeScreenPrefs.carModelIndex]). */
+        /** Elle seçim: 0 = Otomatik, 1 = Tiggo 7, 2 = Jaecoo 7, 3 = Tiggo 8, 4 = Tiggo 8 PM, 5 = Tiggo 7 PM, 6 = Omoda 5 ([HomeScreenPrefs.carModelIndex]). */
         const val OVERRIDE_AUTO = 0
-        const val OVERRIDE_MAX = 5
+        const val OVERRIDE_MAX = 6
 
         /** Etkin model. [resolve] hiç çağrılmadıysa (birim testleri) Tiggo 7 ([TIGGO]). */
         @Volatile
@@ -157,6 +158,7 @@ enum class CarModel(
             3 -> TIGGO8
             4 -> TIGGO8_PM
             5 -> TIGGO7_PM
+            6 -> OMODA5
             else -> when (profile) {
                 VehicleProfile.PORTRAIT -> JAECOO7
                 VehicleProfile.TIGGO8 -> TIGGO8
