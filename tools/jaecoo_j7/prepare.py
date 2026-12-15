@@ -46,13 +46,13 @@ MESH_NAMES = [
 # Indices are source-component IDs in this exact GLB. Welded position adjacency
 # reconnects UV seams while retaining source normals, material UVs and triangles.
 LEFT_FRONT = {
-    0:{20,22,23,24,27}, 8:{25,26,29,30,31,32,34,35},
-    9:{238,249,254,257,276,286,289,290,291,292,298,306,313},
+    0:{20,22,23,24,27}, 8:{25,26,29,30,31,32,33,34,35},
+    9:{238,249,254,257,276,286,289,290,291,292,298,304,306,313},
     13:{2}, 14:{25,27}, 19:{162,173,175,176}, 27:{35},
 }
 RIGHT_FRONT = {
-    0:{0,5,7,8}, 8:{0,1,2,3,9,10,11,12},
-    9:{8,9,10,18,26,27,30,32,33,34,37,38,41,46,53},
+    0:{0,5,7,8}, 8:{0,1,2,3,4,9,10,11,12},
+    9:{6,8,9,10,18,26,27,30,32,33,34,37,38,41,46,53},
     13:{0}, 14:{1,5}, 19:{0,4,7,10}, 27:{6},
 }
 LEFT_REAR = {
@@ -225,7 +225,7 @@ class Asset:
 
 
 def placement(asset, mesh, group, mat, vertices):
-    if mesh in (17,30,31,32) or mesh==11 and group>=135:
+    if mesh in (17,30,31,32) or mesh==11 and group>=135 or mesh==2 and group in (15,17):
         return None
     if mesh == 16 and group in WINDOWS:
         side = WINDOWS[group]
@@ -234,6 +234,8 @@ def placement(asset, mesh, group, mat, vertices):
         return "Sliding_Panorama", "Sunroof_Glass", mat
     if mesh == 12:
         return "Fixed_Panorama", "J7", mat
+    if mesh == 2 and group in (1,2,3,4,23,24,25,26):
+        mat = asset.material("Brake_Caliper_Graphite",[.084,.087,.091],.60,.39)
     if mesh == 2 and group in LIGHTS:
         light, parent = LIGHTS[group]
         mi = asset.material("Mat_J7_"+light,copy=mat,lamp=True)
@@ -382,8 +384,45 @@ def finish(asset, positions):
         name = ("front" if tag.startswith("F") else "rear") + ("_left" if tag.endswith("L") else "_right")
         asset.animation(name+"_door_open",[(side,"rotation",[(0,0,0,1),(0,np.sin(angle/2),0,np.cos(angle/2))])])
     trunk_supports(asset)
+    showroom_platform(asset)
     add_beam(asset, False)
     add_beam(asset, True)
+
+
+def showroom_platform(asset):
+    """A fixed satin platform under the closed-body footprint."""
+    offset = .18
+    profile = [
+        (2.55,1.20,.49,-.095),
+        (2.59,1.24,.50,-.061),
+        (2.58,1.23,.50,-.031),
+        (2.55,1.20,.49,-.013),
+    ]
+    vertices = []
+    for length,width,radius,y in profile:
+        for corner in range(4):
+            for i in range(10):
+                angle = (corner+i/9)*np.pi/2
+                x = np.sign(np.cos((corner+.5)*np.pi/2))*(length-radius)+radius*np.cos(angle)
+                z = np.sign(np.sin((corner+.5)*np.pi/2))*(width-radius)+radius*np.sin(angle)
+                vertices.append((offset+x,y,z))
+    ring_size = len(vertices)//len(profile)
+    faces = []
+    for k in range(len(profile)-1):
+        for i in range(ring_size):
+            a = k*ring_size+i
+            b = k*ring_size+(i+1)%ring_size
+            faces.extend(((a,a+ring_size,b),(b,a+ring_size,b+ring_size)))
+    top = (len(profile)-1)*ring_size
+    vertices.append((offset,profile[-1][-1],0))
+    for i in range(ring_size):
+        faces.append((len(vertices)-1,top+(i+1)%ring_size,top+i))
+    xyz = np.asarray(vertices)[np.asarray(faces)]
+    normals = np.cross(xyz[:,1]-xyz[:,0],xyz[:,2]-xyz[:,0])
+    normals /= np.linalg.norm(normals,axis=1,keepdims=True)
+    attrs = {"POSITION":xyz.reshape(-1,3),"NORMAL":normals.repeat(3,axis=0)}
+    material = asset.material("Display_Platform",[.035,.038,.044],.19,.52)
+    asset.mesh("Display_Platform",[asset.primitive(attrs,np.arange(len(xyz)*3).reshape(-1,3),material)],parent="J7")
 
 
 def trunk_supports(asset):

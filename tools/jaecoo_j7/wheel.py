@@ -123,13 +123,16 @@ def build_wheel():
     for j in range(5):
         a = j * 2*pi/5
         w.insert("Wheel_Insert", INSERT, a, -.025, .003)
-        for i in range(1, 13):
-            t = i / 14
-            x0, y0 = (406+(245-406)*t, 421+(591-421)*t)
-            x1, y1 = (441+(391-441)*t, 560+(598-560)*t)
-            p = (x0*.95+x1*.05, y0*.95+y1*.05)
-            q = (x0*.05+x1*.95, y0*.05+y1*.95)
-            w.insert("Wheel_Insert_Ribs", [p,q,(q[0],q[1]+1.4),(p[0],p[1]+1.4)], a, -.0245)
+        # Parallel grooves clipped to the insert perimeter. The lines retain
+        # the same pitch from the inner corner to the outside edge.
+        for y in range(438,589,8):
+            ends = []
+            for (x0,y0),(x1,y1) in zip(INSERT,INSERT[1:]+INSERT[:1]):
+                if min(y0,y1) <= y < max(y0,y1):
+                    ends.append(x0+(x1-x0)*(y-y0)/(y1-y0))
+            if len(ends) == 2 and abs(ends[0]-ends[1]) > 8:
+                p,q = sorted(ends)
+                w.insert("Wheel_Insert_Ribs",[(p+4,y),(q-4,y),(q-4,y+1.6),(p+4,y+1.6)],a,-.0245)
         w.insert("Wheel_Spoke", GRAPHITE, a, -.009, .006)
         w.insert("Wheel_Lip", MACHINED, a, -.006, .003)
         w.insert("Wheel_Lip", INLAY, a, -.0087)
@@ -163,6 +166,6 @@ WHEEL_MATERIALS = {
     "Wheel_Cap": ([.024,.026,.030], .48, .24),
     "Wheel_Lug": ([.115,.121,.128], .77, .26),
     "Wheel_Insert": ([.034,.041,.046], .31, .46),
-    "Wheel_Insert_Ribs": ([.065,.075,.083], .40, .39),
-    "Wheel_Spoke": ([.24,.245,.25], .66, .28),
+    "Wheel_Insert_Ribs": ([.040,.048,.054], .36, .42),
+    "Wheel_Spoke": ([.085,.089,.093], .56, .31),
 }

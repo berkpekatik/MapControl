@@ -46,23 +46,35 @@ def add_beam(asset, fog):
     tag = "Fog" if fog else "Head"
     material = asset.material(f"Mat_Pool_{tag}Beam",[.92,.96,1.0],0,.62,lamp=True)
     asset.materials[material].update(alphaMode="BLEND",doubleSided=True)
-    # Soft trapezoid rendered with a single alpha-gradient material. The
-    # projected footprint never affects vehicle/camera bounds in the app.
-    pos, color, indices = [], [], []
+    # A low-resolution falloff texture attenuates both the emissive RGB
+    # and the opacity, including on the reflective platform.
+    u = np.linspace(0,1,128)
+    v = np.linspace(0,1,32)
+    longitudinal = np.interp(u,[0,.18,.47,1],[0,1,.68,0])
+    lateral = np.sin(v*np.pi)**1.8
+    power = np.outer(lateral,longitudinal)
+    rgba = np.dstack((power*.85,power*.89,power*.94,power*.27))
+    mask = texture(asset,f"{tag}_Beam_Falloff",Image.fromarray((rgba*255).astype(np.uint8)))
+    m = asset.materials[material]
+    m["pbrMetallicRoughness"]["baseColorTexture"] = mask
+    m["emissiveTexture"] = mask
+    pos, uvs, indices = [], [], []
+    profile = [(2.29,.10),(2.65,.17),(3.08,.31),(3.58,.49)] if fog else [
+        (2.30,.10),(2.81,.23),(3.47,.34),(4.28,.60),
+    ]
     for side in (-1,1):
         start = len(pos)
-        for x,width,intensity in ((2.29,.10,0),(2.65,.17,.24),(3.08,.31,.18),(3.58,.49,0)) if fog else (
-                (2.30,.10,0),(2.81,.23,.25),(3.47,.34,.17),(4.54,.63,0)):
+        for x,width in profile:
             center = side * (.61 + .15*(x-2.3))
-            for w,f in ((-1,0),(-.48,1),(.48,1),(1,0)):
-                pos.append((x,-.064 if fog else -.066,center+w*width))
-                color.append((1,1,1,intensity*f))
+            u = (x-profile[0][0])/(profile[-1][0]-profile[0][0])
+            for w,v in ((-1,0),(1,1)):
+                pos.append((x,-.011 if fog else -.010,center+w*width))
+                uvs.append((u,v))
         for row in range(3):
-            for column in range(3):
-                a = start+4*row+column
-                indices.extend([(a,a+1,a+5),(a,a+5,a+4)])
+            a = start+2*row
+            indices.extend([(a,a+1,a+3),(a,a+3,a+2)])
     p = np.asarray(pos)
-    attrs = {"POSITION":p,"NORMAL":np.tile((0,1,0),(len(pos),1)),"COLOR_0":np.asarray(color)}
+    attrs = {"POSITION":p,"NORMAL":np.tile((0,1,0),(len(pos),1)),"TEXCOORD_0":np.asarray(uvs)}
     asset.mesh(f"Pool_{tag}Beam",[asset.primitive(attrs,np.asarray(indices),material)],parent="J7")
 
 
