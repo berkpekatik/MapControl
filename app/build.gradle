@@ -46,7 +46,7 @@ android {
         minSdk 29
         targetSdk 28
         versionCode 39
-        versionName "1.5.6"
+        versionName "1.5.6a"
         buildConfigField 'String', 'GIT_SHA', groovy.json.JsonOutput.toJson(gitSha())
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
         buildConfigField 'String', 'GLITCHTIP_DSN', groovy.json.JsonOutput.toJson(readSetting('GLITCHTIP_DSN') ?: '')

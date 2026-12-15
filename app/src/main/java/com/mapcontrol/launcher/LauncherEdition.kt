@@ -73,6 +73,7 @@ internal object LauncherEdition {
             Intent(activity, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 .putExtra(MainActivity.EXTRA_OPEN_TAB, MainActivity.TAB_HOME_SCREEN),
+            TaskSwitch.options(activity),
         )
     }
 
@@ -82,6 +83,7 @@ internal object LauncherEdition {
             Intent(activity, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 .putExtra(MainActivity.EXTRA_OPEN_TAB, MainActivity.TAB_WIFI),
+            TaskSwitch.options(activity),
         )
     }
 

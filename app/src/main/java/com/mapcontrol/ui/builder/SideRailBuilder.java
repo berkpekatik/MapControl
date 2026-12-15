@@ -259,10 +259,6 @@ public class SideRailBuilder {
         menuContainer.addView(menuHomeScreen);
         menuContainer.addView(menuWallpaperThemes);
 
-        // Let the final destination travel all the way to the left edge.
-        menuContainer.setPaddingRelative(0, 0,
-                context.getResources().getDisplayMetrics().widthPixels, 0);
-        menuScroll.setClipToPadding(false);
         menuScroll.addView(menuContainer, new HorizontalScrollView.LayoutParams(
                 HorizontalScrollView.LayoutParams.WRAP_CONTENT,
                 HorizontalScrollView.LayoutParams.WRAP_CONTENT));

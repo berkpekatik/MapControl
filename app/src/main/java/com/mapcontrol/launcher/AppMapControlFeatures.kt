@@ -273,6 +273,7 @@ internal class AppMapControlFeatures(context: Context) : MapControlFeatures {
             Intent(activity, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 .putExtra(MainActivity.EXTRA_OPEN_TAB, tabIndex(tab)),
+            TaskSwitch.options(activity),
         )
     }
 

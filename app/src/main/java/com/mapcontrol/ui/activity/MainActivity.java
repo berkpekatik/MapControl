@@ -1540,8 +1540,10 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void openHomeLauncher() {
+        // Launcher'dan gelişteki geçişin tersi: launcher ayarların üstünde solarak belirir (TaskSwitch).
         startActivity(new Intent(this, HomeLauncherActivity.class)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP));
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP),
+                com.mapcontrol.launcher.TaskSwitch.options(this));
     }
 
     /** Page transitions leave the shared header and side rail visible. */
