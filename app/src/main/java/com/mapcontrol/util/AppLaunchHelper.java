@@ -23,7 +23,11 @@ public final class AppLaunchHelper {
     static final String GOOGLE_MAPS_CLUSTER_ACTIVITY =
             "com.google.android.apps.gmm.car.embedded.auxiliarymap.EmbeddedClusterActivity";
     public static final String YANDEX_MAPS_PACKAGE = "ru.yandex.yandexmaps";
-    /** Yandex Haritalar gösterge ekranı; yalnız patch'li sürümde vardır. */
+    /**
+     * Yandex Haritalar gösterge ekranı; yalnız patch'li sürümde (27.0.2) vardır.
+     * Dış APK'daki sınıf adıdır, bizim paketimiz değil: dev'de de birebir {@code com.mapcontrol} kalmalı
+     * (public'ten taşırken com.mapcontrol'a çevirme; sync-to-public.sh yalnız mapcontrol'ı çevirdiği için dokunmaz).
+     */
     static final String YANDEX_MAPS_CLUSTER_ACTIVITY = "com.mapcontrol.cluster.ClusterActivity";
 
     private AppLaunchHelper() {}
@@ -67,6 +71,7 @@ public final class AppLaunchHelper {
      * Google Haritalar için her zaman evet; Yandex Haritalar için yalnız kurulu sürüm etkinliği içeriyorsa.
      */
     public static boolean hasOwnClusterScreen(Context context, String packageName) {
+        // Google için bilerek çözümlemeye bakılmaz: eski davranış (hep yerinde bırak) korunur.
         if (GOOGLE_MAPS_PACKAGE.equals(packageName)) {
             return true;
         }

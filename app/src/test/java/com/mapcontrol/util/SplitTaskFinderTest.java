@@ -33,7 +33,7 @@ public class SplitTaskFinderTest {
     @Test
     public void skipsClusterSurfaceTaskOfSamePackage() {
         String cluster = AppLaunchHelper.GOOGLE_MAPS_CLUSTER_ACTIVITY;
-        String pkg = "com.example.maps";
+        String pkg = AppLaunchHelper.GOOGLE_MAPS_PACKAGE;
         String log = "I wm_new_intent: [0,1,1881," + pkg + "/.MainActivity,a,b,c,0]\n"
                 + "I wm_resume_activity: [0,2,1866," + pkg + "/" + cluster + "]\n";
         assertEquals(1881, SplitTaskFinder.lastTaskId(log, pkg));
@@ -46,6 +46,17 @@ public class SplitTaskFinderTest {
         String log = "I wm_new_intent: [0,1,1881," + YX + "/.app.MapActivity,a,b,c,0]\n" + cluster;
         assertEquals(1881, SplitTaskFinder.lastTaskId(log, YX));
         assertEquals(-1, SplitTaskFinder.lastTaskId(cluster, YX));
+    }
+
+    /** Gösterge filtresi pakete bağlı: başka pakette aynı adlı sınıf (ör. ileride bizim cluster etkinliğimiz) elenmez. */
+    @Test
+    public void clusterActivityNameInOtherPackageIsNotSkipped() {
+        String own = "com.mapcontrol";
+        String line = "I wm_resume_activity: [0,2,1866," + own + "/" + AppLaunchHelper.YANDEX_MAPS_CLUSTER_ACTIVITY + "]\n";
+        assertEquals(1866, SplitTaskFinder.lastTaskId(line, own));
+        String other = "com.example.maps";
+        String g = "I wm_resume_activity: [0,2,1867," + other + "/" + AppLaunchHelper.GOOGLE_MAPS_CLUSTER_ACTIVITY + "]\n";
+        assertEquals(1867, SplitTaskFinder.lastTaskId(g, other));
     }
 
     @Test

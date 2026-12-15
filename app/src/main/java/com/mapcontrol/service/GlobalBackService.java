@@ -17,6 +17,7 @@ import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.accessibility.AccessibilityWindowInfo;
 
+import com.mapcontrol.nav.YandexClusterFeed;
 import com.mapcontrol.nav.YandexClusterNavOverlay;
 import com.mapcontrol.util.InstallerConfirmClicker;
 import com.mapcontrol.nav.YandexNavScraper;
@@ -84,6 +85,8 @@ public class GlobalBackService extends AccessibilityService {
         ensureYandexPoll();
     };
     private long lastYandexScrapeMs = 0L;
+    /** Yamalı Yandex'in gösterge yayını ({@link YandexClusterFeed}); Yandex aşağıdayken de gelir. */
+    @androidx.annotation.Nullable private android.content.BroadcastReceiver clusterFeedReceiver;
     private volatile boolean lastGuidanceActive = false;
     
     @Override
@@ -111,6 +114,13 @@ public class GlobalBackService extends AccessibilityService {
         // Ana ekran tuşu kuralı öndeki uygulamayı varsaymaz, şu an öndekini okur (HomePolicy).
         com.mapcontrol.launcher.HomeKey.onServiceConnected(this);
         InstallerConfirmClicker.onServiceConnected(this);
+        if (clusterFeedReceiver == null) {
+            clusterFeedReceiver = YandexClusterFeed.register(this, () -> {
+                if (needsYandexRead()) {
+                    requestScrape();
+                }
+            });
+        }
         if (needsYandexRead()) {
             ensureYandexPoll();
             requestScrape();
@@ -123,6 +133,8 @@ public class GlobalBackService extends AccessibilityService {
         com.mapcontrol.launcher.HomeKey.onServiceDisconnected(this);
         InstallerConfirmClicker.disarm();
         stopYandexPoll();
+        YandexClusterFeed.unregister(this, clusterFeedReceiver);
+        clusterFeedReceiver = null;
         com.mapcontrol.nav.HudNavigationManager.get(this).onYandexSnapshot(YandexNavSnapshot.inactive());
         yandexStability.clear();
         try {
@@ -262,7 +274,11 @@ public class GlobalBackService extends AccessibilityService {
             YandexRead read = readYandexSnapshot();
             if (instance != this) return YandexSyncResult.DISABLED;
             long now = SystemClock.uptimeMillis();
-            YandexNavSnapshot stable = yandexStability.accept(read.snapshot, now);
+            // Gösterge yayını varsa o esas: Yandex aşağıdayken ekranda okunacak bir şey kalmaz.
+            // Yayında olmayan alanlar (hız, durum paneli) ekrandan tamamlanır.
+            YandexNavSnapshot fed = YandexClusterFeed.fresh(now);
+            YandexNavSnapshot input = fed != null ? fed.withFilledGaps(read.snapshot) : read.snapshot;
+            YandexNavSnapshot stable = yandexStability.accept(input, now);
             yandexHandler.post(() -> {
                 if (instance == this) {
                     com.mapcontrol.nav.HudNavigationManager.get(this).onYandexSnapshot(stable);
@@ -275,7 +291,7 @@ public class GlobalBackService extends AccessibilityService {
             }
             if (!stable.guidanceActive) {
                 YandexClusterNavOverlay.getInstance(this).hide();
-                return read.windowFound
+                return read.windowFound || fed != null
                         ? YandexSyncResult.NAV_INACTIVE
                         : YandexSyncResult.YANDEX_NOT_OPEN;
             }
