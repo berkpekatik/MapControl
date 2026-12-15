@@ -84,8 +84,18 @@ internal object WidgetWritePolicy {
      */
     const val SEAT_MEMORY_WRITE_VERIFIED = true
 
-    /** Direksiyon ısıtma (CarSetting 160) yalnız Tiggo 8'de var; araçta denenmedi. */
-    const val STEER_HEAT_WRITE_VERIFIED = false
+    /**
+     * Direksiyon ısıtma (CarSetting 160 ← 1, anahtar). OEM klima uygulamasının (Omoda 5 Pro dökümü, SVHvac) yazmasıyla aynı:
+     * önce HVAC 9 ← 1, sonra 160 ← 1. Omoda 5 Pro için açıldı; araçta geri okumayla doğrulanması bekleniyor. Tiggo 7'de ısıtıcı
+     * yok: düğme yapılandırma "yok" dediğinde görünmez ([CarFeatures.steerHeat]).
+     */
+    const val STEER_HEAT_WRITE_VERIFIED = true
+
+    /** HVAC 9'a koltuk yazmasından önce yazılan tek değer (OEM ChairModel). */
+    const val SEAT_HVAC_WAKE_VALUE = 1
+
+    /** Koltuk uyandırması açık mı (kapatılırsa koltuk yazmaları uyandırmasız gider). */
+    const val SEAT_HVAC_WAKE_ON = true
 
     val ENTRIES: List<Entry> = listOf(
         seat("SeatHeatDriver", CarSettingID.ID_CAR_DRIVER_SEAT_HEAT),
@@ -149,13 +159,18 @@ internal object WidgetWritePolicy {
         // Kar 3, Çamur 4, Arazi 5, Kum 7 ([DriveModes]; okunan değerler aynı). Araçta doğrulandı; sürüşte de çalışır.
         Entry("DriveMode", NE, NewEnergyID.ID_DRIVE_MODE, DriveModes.WRITE_VALUES,
             listOf(sig("ne4_drive_mode", NE, NewEnergyID.ID_DRIVE_MODE)), verified = DRIVE_MODE_WRITE_VERIFIED),
-        // Direksiyon ısıtma (Tiggo 8): anahtar gibi, açarken de kapatırken de 160 ← 1 (OEM sesli komut); 0 yazılmaz. Doğrulanmadı.
+        // Direksiyon ısıtma: anahtar gibi, açarken de kapatırken de 160 ← 1 (OEM sesli komut ve SVHvac); 0 yazılmaz.
         Entry("SteerHeat", CS, CarSettingID.ID_CAR_STEER_WHEEL_HEAT, setOf(ComfortPlan.STEER_WHEEL_TOGGLE),
             listOf(ComfortPlan.STEER_WHEEL_HEAT), verified = STEER_HEAT_WRITE_VERIFIED),
         // Koltuk hafızası: CS 52 ← 1/2/3 (OEM "Konumu 1/2/3"). Geri okuma 52 = [hazır, etkin konum]; 16 = çağırma başarısız.
         // Koltuğu fiziksel olarak hareket ettirir: yalnız park halinde (hız 0, vites P; OEM P ya da N ister).
         Entry("SeatMemory", CS, SeatMemoryLogic.ID_SELECT, SeatMemoryLogic.SLOTS.toSet(),
             listOf(sig("cs52_seat_memory", CS, SeatMemoryLogic.ID_SELECT)), verified = SEAT_MEMORY_WRITE_VERIFIED, parkOnly = true),
+        // Koltuk uyandırması: OEM klima uygulaması (SVHvac ChairModel) her koltuk yazmasından önce HVAC 9 ← 1 gönderir. Yalnız
+        // değer 1 ve yalnız koltuk yazmasından hemen önce, yalnız gereken araçlarda ([SeatComfortConfig.needsHvacWake]; Tiggo 7'de
+        // gönderilmez). Omoda 5 Pro için eklendi, araç testi bekliyor.
+        Entry("SeatHvacWake", HV, HvacID.ID_AC_DISPLAY_ACTIVE, setOf(SEAT_HVAC_WAKE_VALUE), listOf(PANEL_ACTIVE),
+            verified = SEAT_HVAC_WAKE_ON),
         // Cam, tavan ve perde (3D araçtaki düğme balonu, [GlassMenu]): aracın sesli komut uygulamasının gönderdiği tek yazma
         // (VR 120 / 122 / 123 / 124). Koşullar [GlassLogic]'te; bu uygulamadan araçta henüz gözlenmedi.
         Entry("Window", VR, GlassLogic.VR_WINDOW, (1..15).toSet(),

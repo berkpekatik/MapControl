@@ -18,13 +18,15 @@ import com.desaysv.ivi.extra.project.carinfo.CarSettingID
 import com.desaysv.ivi.extra.project.carinfo.proxy.CarInfoProxy
 import com.desaysv.ivi.vdb.event.id.carinfo.VDEventCarInfo
 import com.mapcontrol.R
+import com.mapcontrol.vehicle.SeatComfortConfig
 import com.vnoisy.devfort.ComfortPlan
 
 /**
  * Direksiyon ısıtmanın saf kuralları (JVM'de sınanır). CS 160 okunur: 1 açık, diğerleri kapalı (araçta ölçüldü). Yazma bir
  * ANAHTARDIR: açarken de kapatırken de 160 ← 1 ([ComfortPlan.STEER_WHEEL_TOGGLE]); bu yüzden yalnız okunan durum istenenden
  * farklıysa gönderilir ve gönderimden sonra [RESEND_GAP_MS] boyunca yeni dokunuş yok sayılır (çift dokunuş iki kez çevirmesin;
- * ClimateAutomationEngine.TOGGLE_RESEND_GAP_MS ile aynı). HVAC 9 yazılmaz (OEM klima panelini açar).
+ * ClimateAutomationEngine.TOGGLE_RESEND_GAP_MS ile aynı). HVAC 9 yalnız gereken araçlarda, OEM gibi yazmadan önce gider
+ * ([SteerHeatModel]).
  */
 internal object SteerHeatLogic {
 
@@ -49,14 +51,15 @@ internal object SteerHeatLogic {
 }
 
 /**
- * Direksiyon ısıtma (Tiggo 8; şerit öğesi). Görsel bir direksiyondur; açıkken simidi sıcak turuncu parlar ("parça yanar"),
- * rozet ya da halka yok. Dokunuş durumu çevirir ([SteerHeatLogic]); okuma 3 sn'de bir. Kutucuk yalnız CarConfig 120 izin
- * verdiğinde düzene gelir ([CarFeatures.steerHeat], [SahneForm.available]); yine de izin yoksa hiçbir şey gönderilmez.
+ * Direksiyon ısıtmanın okuma/yazma durumu; [SteerHeatTile] ve sürücü koltuğu seçicisi ([SeatTile]) paylaşır. Okuma 3 sn'de
+ * bir (görünürken); dokunuş durumu çevirir ([SteerHeatLogic]). OEM klima uygulaması (Omoda 5 Pro dökümü, SVHvac) gibi
+ * yazmadan önce gereken araçlarda HVAC 9 ← 1 uyandırması gider ([SeatComfortConfig.needsHvacWake]; Tiggo 7'de gitmez).
+ * Yapılandırma kesin "yok" derse ([CarFeatures.steerHeat] false) hiçbir şey gönderilmez.
  */
-internal class SteerHeatTile(private val activity: Activity) : SizedWidget, Themeable, StripSource {
-
-    override var onStripChanged: (() -> Unit)? = null
-
+internal class SteerHeatModel(
+    activity: Activity,
+    private val onChange: () -> Unit,
+) {
     private val main = Handler(Looper.getMainLooper())
     private val io = LauncherIo.serial()
 
@@ -64,6 +67,110 @@ internal class SteerHeatTile(private val activity: Activity) : SizedWidget, Them
     private var read: Int? = null
     private var pending: Boolean? = null
     @Volatile private var lastSentMs: Long? = null
+
+    private val poll = object : Runnable {
+        override fun run() {
+            refresh()
+            main.postDelayed(this, POLL_MS)
+        }
+    }
+    private val dropPending = Runnable { pending = null; onChange() }
+
+    init {
+        WidgetWriter.attach(activity)
+        CarFeatures.init(activity)
+    }
+
+    /** Bu araçta sunulur mu: yapılandırma "yok" demedikçe. */
+    val available: Boolean get() = CarFeatures.steerHeat != false
+
+    fun onVisible() {
+        main.removeCallbacks(poll)
+        main.post(poll)
+    }
+
+    fun onHidden() {
+        main.removeCallbacks(poll)
+        main.removeCallbacks(dropPending)
+        pending = null
+    }
+
+    /** Gösterilecek durum: iyimser hedef, yoksa okunan; okunamıyorsa null. */
+    fun shownOn(): Boolean? = pending ?: if (LauncherDemo.enabled) LauncherDemo.steerHeatOn else read?.let { SteerHeatLogic.isOn(it) }
+
+    private fun refresh() {
+        if (LauncherDemo.enabled) { onChange(); return }
+        io.runSafely {
+            val v = readNow()
+            main.post {
+                if (v == read) return@post
+                read = v
+                if (pending != null && v != null && SteerHeatLogic.isOn(v) == pending) { pending = null; main.removeCallbacks(dropPending) }
+                onChange()
+            }
+        }
+    }
+
+    private fun readNow(): Int? {
+        val proxy = CarInfoProxy.getInstance()
+        if (!proxy.isServiceConnnected) return null
+        return try {
+            proxy.getItemValues(VDEventCarInfo.MODULE_CAR_SETTING, CarSettingID.ID_CAR_STEER_WHEEL_HEAT)?.firstOrNull()
+        } catch (e: RuntimeException) {
+            null
+        }
+    }
+
+    fun toggle() {
+        if (LauncherDemo.enabled) {
+            // Demo (emülatör): araç yok; durum yalnız demoda çevrilir ki gösterge denenebilsin.
+            LauncherDemo.steerHeatOn = !LauncherDemo.steerHeatOn
+            onChange()
+            return
+        }
+        if (!available) return
+        val want = !(shownOn() ?: return)
+        io.runSafely {
+            val current = readNow()
+            val now = SystemClock.elapsedRealtime()
+            val action = SteerHeatLogic.decide(current, want, now, lastSentMs)
+            // Yazma kapısı reddederse neden gösterilir, iyimser durum kurulmaz.
+            val sent = action == SteerHeatLogic.Action.SEND && run {
+                val proxy = CarInfoProxy.getInstance()
+                if (SeatComfortConfig.needsHvacWake()) LauncherEdition.sendSeatHvacWake(proxy)
+                LauncherEdition.sendItemValue(proxy, VDEventCarInfo.MODULE_CAR_SETTING,
+                    CarSettingID.ID_CAR_STEER_WHEEL_HEAT, ComfortPlan.STEER_WHEEL_TOGGLE)
+            }
+            if (sent) lastSentMs = now
+            main.post {
+                read = current ?: read
+                if (sent) {
+                    pending = want
+                    main.removeCallbacks(dropPending)
+                    main.postDelayed(dropPending, CONFIRM_MS)
+                }
+                onChange()
+            }
+        }
+    }
+
+    private companion object {
+        const val POLL_MS = 3_000L
+        /** Araç yeni durumu okumazsa iyimser hedef bırakılır (gönderim boşluğundan biraz uzun). */
+        const val CONFIRM_MS = 3_500L
+    }
+}
+
+/**
+ * Direksiyon ısıtma (şerit öğesi). Görsel bir direksiyondur; açıkken simidi sıcak turuncu parlar ("parça yanar"),
+ * rozet ya da halka yok. Okuma/yazma [SteerHeatModel] ile. Kutucuk yalnız CarConfig 120 izin verdiğinde düzene gelir
+ * ([CarFeatures.steerHeat], [SahneForm.available]).
+ */
+internal class SteerHeatTile(private val activity: Activity) : SizedWidget, Themeable, StripSource {
+
+    override var onStripChanged: (() -> Unit)? = null
+
+    private val model = SteerHeatModel(activity) { render() }
 
     private val wheel = SteerWheelDrawable()
     /** Şerit öğesinin görseli (tek örnek; durum değişince kendini yeniden çizer). */
@@ -93,17 +200,7 @@ internal class SteerHeatTile(private val activity: Activity) : SizedWidget, Them
 
     override val view: View = root
 
-    private val poll = object : Runnable {
-        override fun run() {
-            refresh()
-            main.postDelayed(this, POLL_MS)
-        }
-    }
-    private val dropPending = Runnable { pending = null; render() }
-
     init {
-        WidgetWriter.attach(activity)
-        CarFeatures.init(activity)
         render()
     }
 
@@ -114,16 +211,9 @@ internal class SteerHeatTile(private val activity: Activity) : SizedWidget, Them
         render()
     }
 
-    override fun onVisible() {
-        main.removeCallbacks(poll)
-        main.post(poll)
-    }
+    override fun onVisible() = model.onVisible()
 
-    override fun onHidden() {
-        main.removeCallbacks(poll)
-        main.removeCallbacks(dropPending)
-        pending = null
-    }
+    override fun onHidden() = model.onHidden()
 
     override fun stripState(): StripState {
         val on = shownOn()
@@ -144,7 +234,7 @@ internal class SteerHeatTile(private val activity: Activity) : SizedWidget, Them
 
     override fun stripTap(part: Int) = tap()
 
-    private fun shownOn(): Boolean? = pending ?: if (LauncherDemo.enabled) false else read?.let { SteerHeatLogic.isOn(it) }
+    private fun shownOn(): Boolean? = model.shownOn()
 
     private fun wheelState(on: Boolean?) = when (on) {
         null -> SteerWheelDrawable.State.UNKNOWN
@@ -152,51 +242,10 @@ internal class SteerHeatTile(private val activity: Activity) : SizedWidget, Them
         false -> SteerWheelDrawable.State.OFF
     }
 
-    private fun refresh() {
-        if (LauncherDemo.enabled) { render(); return }
-        io.runSafely {
-            val v = readNow()
-            main.post {
-                if (v == read) return@post
-                read = v
-                if (pending != null && v != null && SteerHeatLogic.isOn(v) == pending) { pending = null; main.removeCallbacks(dropPending) }
-                render()
-            }
-        }
-    }
-
-    private fun readNow(): Int? {
-        val proxy = CarInfoProxy.getInstance()
-        if (!proxy.isServiceConnnected) return null
-        return try {
-            proxy.getItemValues(VDEventCarInfo.MODULE_CAR_SETTING, CarSettingID.ID_CAR_STEER_WHEEL_HEAT)?.firstOrNull()
-        } catch (e: RuntimeException) {
-            null
-        }
-    }
-
     private fun tap() {
-        if (LauncherDemo.enabled || CarFeatures.steerHeat != true) return
-        val want = !(shownOn() ?: return)
-        io.runSafely {
-            val current = readNow()
-            val now = SystemClock.elapsedRealtime()
-            val action = SteerHeatLogic.decide(current, want, now, lastSentMs)
-            // Yazma kapısı reddederse (direksiyon ısıtma araçta henüz doğrulanmadı) neden gösterilir, iyimser durum kurulmaz.
-            val sent = action == SteerHeatLogic.Action.SEND &&
-                LauncherEdition.sendItemValue(CarInfoProxy.getInstance(), VDEventCarInfo.MODULE_CAR_SETTING,
-                    CarSettingID.ID_CAR_STEER_WHEEL_HEAT, ComfortPlan.STEER_WHEEL_TOGGLE)
-            if (sent) lastSentMs = now
-            main.post {
-                read = current ?: read
-                if (sent) {
-                    pending = want
-                    main.removeCallbacks(dropPending)
-                    main.postDelayed(dropPending, CONFIRM_MS)
-                }
-                render()
-            }
-        }
+        // Kutucuk yalnız yapılandırma kesin "var" dediğinde yazar (eski davranış).
+        if (!LauncherDemo.enabled && CarFeatures.steerHeat != true) return
+        model.toggle()
     }
 
     private fun render() {
@@ -215,9 +264,6 @@ internal class SteerHeatTile(private val activity: Activity) : SizedWidget, Them
     }
 
     private companion object {
-        const val POLL_MS = 3_000L
-        /** Araç yeni durumu okumazsa iyimser hedef bırakılır (gönderim boşluğundan biraz uzun). */
-        const val CONFIRM_MS = 3_500L
         const val ICON_DP = 48
     }
 }

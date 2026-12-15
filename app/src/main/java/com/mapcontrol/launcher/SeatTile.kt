@@ -110,6 +110,9 @@ internal class SeatTile(
 
     /** Sürücü koltuk hafızası (yalnız sürücü koltuğunda ve destek kesinken; [SeatMemoryRecall]). */
     private val memory = SeatMemoryRecall(activity)
+
+    /** Direksiyon ısıtma (yalnız sürücü koltuğunda, yapılandırma "yok" demedikçe; [SteerHeatModel]). */
+    private val steer: SteerHeatModel? = if (driverSeat) SteerHeatModel(activity) { bindSteer() } else null
     private var memActive: Int? = null
 
     private val titleRes = if (driverSeat) R.string.launcher_widget_seat_driver else R.string.launcher_widget_seat_passenger
@@ -127,6 +130,20 @@ internal class SeatTile(
         androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(this, 16, VALUE_SP.toInt(), 1, TypedValue.COMPLEX_UNIT_SP)
     }
     private val pips = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+
+    /** Direksiyon ısıtma açıkken değerin sağında turuncu direksiyon (yalnız sürücü koltuğu). */
+    private val steerIcon = ImageView(activity).apply {
+        scaleType = ImageView.ScaleType.FIT_CENTER
+        setImageDrawable(SteerWheelDrawable().also { it.state = SteerWheelDrawable.State.ON })
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        visibility = View.GONE
+    }
+
+    /** Değer ve direksiyon ikonu yan yana. */
+    private val valueRow = LinearLayout(activity).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+    }
 
     /** Büyük biçimin seçici satırları (yeniden bağlanınca vurgu güncellenir). */
     private var inlineChooser: Chooser? = null
@@ -150,7 +167,8 @@ internal class SeatTile(
 
     /** Küçük: görsel solda, başlık/değer/dilimler sağda. Büyük: başlık, büyük görsel, değer ve satır içi seçici. */
     private fun arrange(b: Boolean) {
-        listOf(artBox, title, value, pips).forEach { (it.parent as? ViewGroup)?.removeView(it) }
+        listOf(artBox, title, value, steerIcon, pips).forEach { (it.parent as? ViewGroup)?.removeView(it) }
+        (valueRow.parent as? ViewGroup)?.removeView(valueRow)
         root.removeAllViews()
         inlineChooser = null
         root.background = null
@@ -169,9 +187,11 @@ internal class SeatTile(
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_VERTICAL
                 addView(title, LinearLayout.LayoutParams(MATCH, WRAP))
-                addView(value, LinearLayout.LayoutParams(MATCH, activity.dp(VALUE_H_DP)))
+                addView(buildValueRow(VALUE_H_DP), LinearLayout.LayoutParams(MATCH, activity.dp(VALUE_H_DP)))
                 addView(pips, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = activity.dp(6) })
             }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = activity.dp(10) })
+            // Direksiyon: koltuk görseliyle aynı boyda, yazıların sağında.
+            root.addView(steerIcon, LinearLayout.LayoutParams(activity.dp(SMALL_ART_DP), activity.dp(SMALL_ART_DP)).apply { marginStart = activity.dp(8) })
             return
         }
         // Büyük: üstte başlık; altında solda büyük koltuk görseli, değer ve dilimler, sağda satır içi seçici (etiket üstte, 1·2·3 altında).
@@ -186,22 +206,35 @@ internal class SeatTile(
             gravity = Gravity.BOTTOM
             addView(LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(artBox, LinearLayout.LayoutParams(MATCH, 0, 1f).apply { bottomMargin = activity.dp(8) })
-                addView(value, LinearLayout.LayoutParams(MATCH, activity.dp(BIG_VALUE_H_DP)))
+                // Koltuk görseli ve sağında aynı yükseklikte direksiyon (açıkken).
+                addView(LinearLayout(activity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    addView(artBox, LinearLayout.LayoutParams(0, MATCH, 1f))
+                    addView(steerIcon, LinearLayout.LayoutParams(activity.dp(BIG_STEER_ICON_W_DP), MATCH).apply { marginStart = activity.dp(8) })
+                }, LinearLayout.LayoutParams(MATCH, 0, 1f).apply { bottomMargin = activity.dp(8) })
+                addView(buildValueRow(BIG_VALUE_H_DP), LinearLayout.LayoutParams(MATCH, activity.dp(BIG_VALUE_H_DP)))
                 addView(pips, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = activity.dp(8); bottomMargin = activity.dp(4) })
             }, LinearLayout.LayoutParams(0, MATCH, 1f))
             addView(c.view, LinearLayout.LayoutParams(activity.dp(BIG_CHOOSER_W_DP), WRAP).apply { marginStart = activity.dp(16) })
         }, LinearLayout.LayoutParams(MATCH, 0, 1f).apply { topMargin = activity.dp(6) })
     }
 
+    /** Değer metni (tüm genişlik). Direksiyon ikonu koltuk görselinin yanındadır ([arrange]). */
+    private fun buildValueRow(heightDp: Int): LinearLayout = valueRow.apply {
+        removeAllViews()
+        addView(value, LinearLayout.LayoutParams(0, activity.dp(heightDp), 1f))
+    }
+
     override fun onVisible() {
         heatModel.onVisible()
         ventModel.onVisible()
+        steer?.onVisible()
     }
 
     override fun onHidden() {
         heatModel.onHidden()
         ventModel.onHidden()
+        steer?.onHidden()
         popup?.dismiss()
     }
 
@@ -257,13 +290,26 @@ internal class SeatTile(
         }
         art.colorFilter = SahneArt.filter(false)
         artBox.background = SahneArt.spotlight()
-        root.contentDescription = activity.getString(titleRes) + ", " + text
+        root.contentDescription = activity.getString(titleRes) + ", " + text +
+            (if (steer?.shownOn() == true) ", " + activity.getString(R.string.launcher_widget_steer_heat) + " " +
+                activity.getString(R.string.launcher_toggle_on) else "")
         root.isEnabled = s.known || LauncherEdition.READ_ONLY
         inlineChooser?.bind(s)
         (popup?.contentView?.tag as? Chooser)?.bind(s)
+        val steerOn = steer?.let { it.available && it.shownOn() == true } == true
+        steerIcon.visibility = if (steerOn) View.VISIBLE else View.GONE
         stripNow = StripState(activity.getString(titleRes), text, R.drawable.ic_mdi_car_seat_heater, tone,
-            level = if (s.mode == SeatMode.OFF) 0 else s.level)
+            level = if (s.mode == SeatMode.OFF) 0 else s.level,
+            badge = if (steerOn) R.drawable.ic_mdi_steering else 0,
+            badgeTint = if (steerOn) Sahne.AMBER else null,
+            badgeLarge = true)
         onStripChanged?.invoke()
+    }
+
+    private fun bindSteer() {
+        bind()
+        inlineChooser?.bindSteer()
+        (popup?.contentView?.tag as? Chooser)?.bindSteer()
     }
 
     private fun bindPips(s: SeatShown) {
@@ -390,6 +436,59 @@ internal class SeatTile(
                 LinearLayout.LayoutParams(MATCH, activity.dp(if (titled) OFF_BTN_DP else BTN_DP)).apply { topMargin = activity.dp(if (titled) 16 else ROW_GAP_DP) })
             // Koltuk hafızası ısıtma/soğutma grubunun (ve "Kapalı"nın) altında.
             if (driverSeat && memory.available) addMemory()
+            // Direksiyon ısıtma: sürücü koltuğunda, en altta tek aç/kapa düğmesi.
+            if (steer?.available == true) addSteer()
+        }
+
+        private var steerButton: TextView? = null
+
+        /** "Direksiyon" + tek geniş aç/kapa düğmesi (üç hücre genişliğinde); açıkken ısıtma turuncusu. */
+        private fun addSteer() {
+            val model = steer ?: return
+            val label = sahneOrText(if (stacked) STACKED_LABEL_SP else if (titled) CHOOSER_LABEL_SP else LABEL_SP, 500).apply {
+                setText(R.string.launcher_seat_row_steer)
+                setTextColor(heatColor())
+                maxLines = 1
+            }
+            val b = sahneOrText(BTN_SP, 600).apply {
+                gravity = Gravity.CENTER
+                isClickable = true
+                isFocusable = true
+                maxLines = 1
+                setOnClickListener {
+                    model.toggle()
+                    onPicked()
+                }
+                pressFeedback()
+            }
+            steerButton = b
+            val row = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                if (!stacked) addView(label, if (titled) LinearLayout.LayoutParams(0, WRAP, 1f) else LinearLayout.LayoutParams(activity.dp(LABEL_W_DP), WRAP))
+                val w = if (titled) LinearLayout.LayoutParams(activity.dp(CELL_W_DP * SeatChoice.MAX + BTN_GAP_DP * (SeatChoice.MAX - 1)), MATCH)
+                    else LinearLayout.LayoutParams(0, MATCH, SeatChoice.MAX.toFloat())
+                addView(b, w.apply { if (!stacked) marginStart = activity.dp(BTN_GAP_DP) })
+            }
+            if (stacked) view.addView(label, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = activity.dp(ROW_GAP_DP) })
+            view.addView(row, LinearLayout.LayoutParams(MATCH, cellH).apply { topMargin = activity.dp(if (stacked) 4 else if (titled) 16 else ROW_GAP_DP) })
+            bindSteer()
+        }
+
+        /** Direksiyon düğmesi: açıkken dolgulu turuncu "Açık", kapalıyken sakin "Kapalı"; okunamıyorsa "Yok". */
+        fun bindSteer() {
+            val b = steerButton ?: return
+            val on = steer?.shownOn()
+            b.text = activity.getString(when (on) {
+                null -> R.string.launcher_unavailable
+                true -> R.string.launcher_toggle_on
+                false -> R.string.launcher_toggle_off
+            })
+            b.background = if (on == true) rounded(activity, ACTIVE_HEAT, BTN_RADIUS_DP)
+                else rounded(activity, Sahne.SOFT_FILL, BTN_RADIUS_DP, Sahne.HAIR_2)
+            b.setTextColor(if (on == true) 0xFFFFFFFF.toInt() else ink())
+            b.isSelected = on == true
+            b.contentDescription = activity.getString(R.string.launcher_widget_steer_heat) + ", " + b.text
         }
 
         /** Yan yana (seçici: etiket solda) ya da üst üste (panel: etiket üstte, düğmeler tam genişlikte). */
@@ -403,8 +502,10 @@ internal class SeatTile(
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 if (!stacked) addView(label, if (titled) LinearLayout.LayoutParams(0, WRAP, 1f) else LinearLayout.LayoutParams(activity.dp(LABEL_W_DP), WRAP))
+                // 2 kademeli koltukta ([SeatComfortConfig]) 3. kademe düğmesi yerine boşluk: satırlar hizalı kalır.
+                val levels = (if (mode == SeatMode.HEAT) heatModel else ventModel).maxLevel
                 for (l in 1..SeatChoice.MAX) {
-                    addView(button(SeatTarget(mode, l), l.toString()),
+                    addView(if (l <= levels) button(SeatTarget(mode, l), l.toString()) else View(activity),
                         (if (titled) LinearLayout.LayoutParams(activity.dp(CELL_W_DP), MATCH) else LinearLayout.LayoutParams(0, MATCH, 1f)).apply {
                             if (l > 1 || !stacked) marginStart = activity.dp(BTN_GAP_DP)
                         })
@@ -528,6 +629,8 @@ internal class SeatTile(
         const val BIG_VALUE_SP = 36f
         const val BIG_TITLE_SP = 20f
         const val PIP_W_DP = 22
+        /** Büyük biçimde koltuk görselinin yanındaki direksiyonun genişliği (yükseklik görselle aynı). */
+        const val BIG_STEER_ICON_W_DP = 96
         const val PIP_H_DP = 6
         /** Seçici: 20 + etiket 120 + 3 × (8 + 96) + 20. */
         const val CHOOSER_W_DP = 472

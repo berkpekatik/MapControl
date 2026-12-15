@@ -55,6 +55,11 @@ internal object LauncherEdition {
         return WidgetWriter.send(proxy, VDEventCarInfo.MODULE_CAR_SETTING, id, SeatHeatModel.encode(level))
     }
 
+    /** Koltuk yazmasından önceki HVAC 9 ← 1 uyandırması (OEM klima uygulaması gibi; [WidgetWritePolicy.SEAT_HVAC_WAKE_ON]). */
+    fun sendSeatHvacWake(proxy: CarInfoProxy): Boolean =
+        WidgetWriter.send(proxy, VDEventCarInfo.MODULE_HVAC,
+            com.desaysv.ivi.extra.project.carinfo.HvacID.ID_AC_DISPLAY_ACTIVE, WidgetWritePolicy.SEAT_HVAC_WAKE_VALUE)
+
     /** Beyaz liste + `WidgetWrite` günlüğü ([WidgetWriter]). */
     fun sendItemValue(proxy: CarInfoProxy, module: Int, id: Int, value: Int): Boolean =
         WidgetWriter.send(proxy, module, id, value)

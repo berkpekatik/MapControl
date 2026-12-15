@@ -133,6 +133,10 @@ data class StripState(
     val active: Boolean? = null,
     /** Değerin yanında küçük simge (ör. arka hoparlör kapalıyken ay); 0 = yok. */
     @DrawableRes val badge: Int = 0,
+    /** [badge] rengi; null = başlık ikonlarının rengi. */
+    val badgeTint: Int? = null,
+    /** true: [badge] değerin yanında küçük değil, yazıların sağında öğe ikonuyla aynı boyda (ör. koltukta direksiyon ısıtma). */
+    val badgeLarge: Boolean = false,
     /** Panel biçiminde değerin altında küçük çubuk geçmişi (ör. son tüketim ölçümleri, eskiden yeniye); boşsa çizilmez. */
     val history: List<Float> = emptyList(),
 )
@@ -226,6 +230,12 @@ internal class StripItemView(
         addView(value, LayoutParams(0, context.dp(VALUE_H_DP), 1f))
         addView(badge, LayoutParams(context.dp(BADGE_DP), context.dp(BADGE_DP)).apply { marginStart = context.dp(6) })
     }
+    /** Büyük rozet ([StripState.badgeLarge]): yazıların sağında, öğe ikonuyla aynı boyda; satır yüksekliğini değiştirmez. */
+    private val sideBadge = ImageView(context).apply {
+        scaleType = ImageView.ScaleType.FIT_CENTER
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        visibility = View.GONE
+    }
     private val pips = LinearLayout(context).apply {
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
@@ -250,6 +260,7 @@ internal class StripItemView(
         minimumHeight = context.dp(LauncherTheme.TOUCH_MIN_DP)
         addView(iconBox, LayoutParams(context.dp(artBoxWDp), context.dp(artDp)))
         addView(texts, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = context.dp(textGapDp) })
+        addView(sideBadge, LayoutParams(context.dp(ICON_DP), context.dp(ICON_DP)).apply { marginStart = context.dp(textGapDp) })
         isClickable = true
         isFocusable = true
         setOnClickListener { onTap(0) }
@@ -296,11 +307,19 @@ internal class StripItemView(
         value.setTextSmooth(s.value)
         value.setTextColor(if (s.tone == StripTone.NORMAL) Sahne.INK else tint)
         valueRow.visibility = if (s.value.isEmpty()) View.GONE else View.VISIBLE
+        val shownBadge = if (s.badgeLarge) sideBadge else badge
+        (if (s.badgeLarge) badge else sideBadge).visibility = View.GONE
         if (s.badge != 0) {
-            badge.setImageResource(s.badge)
-            badge.imageTintList = ColorStateList.valueOf(Sahne.HEADER_ICON)
-            badge.visibility = View.VISIBLE
-        } else badge.visibility = View.GONE
+            if (s.badgeLarge) {
+                // Öğe ikonuyla aynı boy (ikon biçiminde [ICON_DP], görselde görsel yüksekliği).
+                val px = iconView.layoutParams?.height?.takeIf { it > 0 } ?: context.dp(ICON_DP)
+                val lp = sideBadge.layoutParams
+                if (lp.width != px || lp.height != px) { lp.width = px; lp.height = px; sideBadge.layoutParams = lp }
+            }
+            shownBadge.setImageResource(s.badge)
+            shownBadge.imageTintList = ColorStateList.valueOf(s.badgeTint ?: Sahne.HEADER_ICON)
+            shownBadge.visibility = View.VISIBLE
+        } else shownBadge.visibility = View.GONE
         bindPips(s)
         contentDescription = listOf(s.title, s.value, s.detail).filter { !it.isNullOrEmpty() }.joinToString(", ")
     }
