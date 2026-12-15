@@ -86,11 +86,11 @@ object HomeScreenPrefs {
     @JvmStatic fun supportsModel3d(context: Context): Boolean =
         CarModel.compute(context) in setOf(CarModel.TIGGO, CarModel.TIGGO7_PM, CarModel.TIGGO8, CarModel.TIGGO8_PM, CarModel.OMODA5)
 
-    /** Independent 3D/2D selections: changing Tiggo 7 never changes the saved Tiggo 8 choice. Tiggo 7 starts in 2D until tested on the car. */
+    /** Independent 3D/2D selections: changing Tiggo 7 never changes the saved Tiggo 8 choice. Tiggo 7 and Omoda 5 start in 2D until tested on the car. */
     @JvmStatic fun model3d(context: Context): Boolean = model3d(context, CarModel.compute(context))
 
     fun model3d(context: Context, model: CarModel): Boolean = when (model) {
-        CarModel.OMODA5 -> context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getBoolean(KEY_OMODA5_3D, true)
+        CarModel.OMODA5 -> context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getBoolean(KEY_OMODA5_3D, false)
         CarModel.TIGGO7_PM -> context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getBoolean(KEY_TIGGO7_PM_3D, true)
         CarModel.TIGGO -> context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getBoolean(KEY_TIGGO7_3D, false)
         CarModel.TIGGO8 -> tiggo8Model3d(context)
