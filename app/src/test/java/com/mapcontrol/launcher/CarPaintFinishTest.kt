@@ -32,9 +32,20 @@ class CarPaintFinishTest {
         assertEquals(standardGrey, CarPaintFinish.forColor(CarModel.TIGGO, CarColor.GUMUS))
     }
 
+    @Test fun jaecooTwinToneChangesRoofWithoutChangingTheSilverBody() {
+        val model = CarModel.JAECOO7
+        assertEquals(CarPaintPalette.bodyColor(model, CarColor.GUMUS),
+            CarPaintPalette.bodyColor(model, CarColor.GUMUS_SIYAH))
+        assertEquals(CarPaintFinish.forColor(model, CarColor.GUMUS),
+            CarPaintFinish.forColor(model, CarColor.GUMUS_SIYAH))
+        assertTrue(CarPaintPalette.isTwoTone(model, CarColor.GUMUS_SIYAH))
+        assertFalse(CarPaintPalette.isTwoTone(model, CarColor.GUMUS))
+        assertEquals(CarColor.GUMUS, CarPaintPalette.normalize(model, CarColor.GUMUS_SIYAH, threeD = false))
+    }
+
     @Test fun otherModelsWithoutCustomFinishKeepOriginalMaterialFinish() {
         for (model in CarModel.values()) {
-            if (model == CarModel.TIGGO8_PM || model.usesTiggo7Rig) continue
+            if (model == CarModel.TIGGO8_PM || model == CarModel.JAECOO7 || model.usesTiggo7Rig) continue
             for (color in CarColor.values()) assertNull(CarPaintFinish.forColor(model, color))
         }
     }
