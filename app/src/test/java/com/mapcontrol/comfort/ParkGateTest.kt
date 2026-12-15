@@ -1,4 +1,4 @@
-package com.vnoisy.devfort
+package com.mapcontrol.comfort
 
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

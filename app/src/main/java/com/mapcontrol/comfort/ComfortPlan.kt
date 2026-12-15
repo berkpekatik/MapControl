@@ -1,4 +1,4 @@
-package com.vnoisy.devfort
+package com.mapcontrol.comfort
 
 /**
  * Konfor yazma testi (tavan perdesi, buğu giderme, direksiyon ısıtma) için SAF kod: VDBus'a, Android'e dokunmaz,

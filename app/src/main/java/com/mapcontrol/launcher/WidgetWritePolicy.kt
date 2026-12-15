@@ -6,8 +6,8 @@ import com.desaysv.ivi.extra.project.carinfo.NewEnergyID
 import com.desaysv.ivi.extra.project.carinfo.ReadOnlyID
 import com.desaysv.ivi.vdb.event.id.carinfo.VDEventCarInfo
 import com.desaysv.ivi.vdb.event.id.dsp.VDEventDsp
-import com.vnoisy.devfort.ComfortPlan
-import com.vnoisy.devfort.ParkGate
+import com.mapcontrol.comfort.ComfortPlan
+import com.mapcontrol.comfort.ParkGate
 
 /**
  * Launcher widget'larından araca yazmanın SAF kuralları (JVM'de sınanır): beyaz liste, doğrulama bayrağı, park kapısı,
