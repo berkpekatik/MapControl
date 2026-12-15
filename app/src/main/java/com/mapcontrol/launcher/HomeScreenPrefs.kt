@@ -86,7 +86,7 @@ object HomeScreenPrefs {
         }
 
     @JvmStatic fun supportsModel3d(context: Context): Boolean = when (CarModel.compute(context)) {
-        CarModel.JAECOO7 -> JaecooPreview.isAvailable(context)
+        CarModel.JAECOO7 -> JaecooModelAssets.isAvailable(context)
         else -> true
     }
 
@@ -94,7 +94,7 @@ object HomeScreenPrefs {
     @JvmStatic fun model3d(context: Context): Boolean = model3d(context, CarModel.compute(context))
 
     fun model3d(context: Context, model: CarModel): Boolean = when (model) {
-        CarModel.JAECOO7 -> JaecooPreview.isAvailable(context) &&
+        CarModel.JAECOO7 -> JaecooModelAssets.isAvailable(context) &&
             context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .getBoolean(KEY_JAECOO7_3D, true)
         CarModel.OMODA5 -> context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getBoolean(KEY_OMODA5_3D, true)

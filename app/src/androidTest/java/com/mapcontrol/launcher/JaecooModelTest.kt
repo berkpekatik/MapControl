@@ -25,8 +25,8 @@ class JaecooModelTest {
     private val context get() = instrumentation.targetContext
 
     @Test fun previewAssetHasFourIndependentWindowsAndOneSharedWheelMesh() {
-        assumeTrue(JaecooPreview.isAvailable(context))
-        val bytes = context.assets.open(JaecooPreview.ASSET).use { it.readBytes() }
+        assumeTrue(JaecooModelAssets.isAvailable(context))
+        val bytes = context.assets.open(JaecooModelAssets.ASSET).use { it.readBytes() }
         val document = GlbModelData.read(bytes).document
         val nodes = document.getJSONArray("nodes")
         val byName = (0 until nodes.length()).associateBy { nodes.getJSONObject(it).getString("name") }
@@ -53,7 +53,7 @@ class JaecooModelTest {
     }
 
     @Test fun launcherRoutesVehicleStateAndFallsBackToRaster() {
-        assumeTrue(JaecooPreview.isAvailable(context))
+        assumeTrue(JaecooModelAssets.isAvailable(context))
         val previousActive = CarModel.active
         val previousDemo = CarModel.demoOverride
         val previousSelection = HomeScreenPrefs.carModelIndex(context)
@@ -106,8 +106,42 @@ class JaecooModelTest {
         }
     }
 
+    @Test fun smokedGlassKeepsItsCorrectParentAndDoesNotTintTheFrontWindows() {
+        assumeTrue(JaecooModelAssets.isAvailable(context))
+        val document = GlbModelData.read(context.assets.open(JaecooModelAssets.ASSET).use { it.readBytes() }).document
+        val nodes = document.getJSONArray("nodes")
+        val meshes = document.getJSONArray("meshes")
+        val materials = document.getJSONArray("materials")
+        val names = (0 until nodes.length()).associateBy { nodes.getJSONObject(it).getString("name") }
+
+        fun glassMaterial(node: String): org.json.JSONObject {
+            val mesh = meshes.getJSONObject(nodes.getJSONObject(names.getValue(node)).getInt("mesh"))
+            return materials.getJSONObject(mesh.getJSONArray("primitives").getJSONObject(0).getInt("material"))
+        }
+        fun opacity(material: org.json.JSONObject): Double = material.getJSONObject("pbrMetallicRoughness")
+            .getJSONArray("baseColorFactor").getDouble(3)
+
+        val front = glassMaterial("Glass_FL")
+        assertEquals("Window_Glass", front.getString("name"))
+        assertEquals(front.getString("name"), glassMaterial("Glass_FR").getString("name"))
+        for ((node, materialName) in listOf(
+            "Glass_RL" to "Rear_Side_Glass_Smoked", "Glass_RR" to "Rear_Side_Glass_Smoked",
+            "J7_Fixed_Rear_Quarter_Glass_16" to "Rear_Side_Glass_Smoked",
+            "Trunk_Pivot_Hatch_Glass_16" to "Hatch_Glass_Smoked",
+            "Sunroof_Glass_Sliding_Panorama_12" to "Roof_Glass_Smoked",
+            "J7_Fixed_Panorama_12" to "Roof_Glass_Smoked",
+        )) {
+            val material = glassMaterial(node)
+            assertEquals(node, materialName, material.getString("name"))
+            assertEquals(node, "BLEND", material.getString("alphaMode"))
+            assertTrue(node, opacity(material) > opacity(front))
+        }
+        val hatchChildren = nodes.getJSONObject(names.getValue("Trunk_Pivot")).getJSONArray("children")
+        assertTrue((0 until hatchChildren.length()).any { hatchChildren.getInt(it) == names.getValue("Trunk_Pivot_Hatch_Glass_16") })
+    }
+
     @Test fun activityLoadsPreviewWithFourSamplesAndUpdatesPlateInPlace() {
-        assumeTrue(JaecooPreview.isAvailable(context))
+        assumeTrue(JaecooModelAssets.isAvailable(context))
         val previousPlate = LicensePlate.currentNumber(context)
         val preferences = context.getSharedPreferences(CarColorPrefs.PREFS_NAME, Context.MODE_PRIVATE)
         val previous3d = preferences.all["jaecoo7_3d"] as? Boolean

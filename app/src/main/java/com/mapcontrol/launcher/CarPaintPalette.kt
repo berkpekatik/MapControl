@@ -27,7 +27,7 @@ internal object CarPaintPalette {
         model == CarModel.OMODA5 -> OmodaPaint.options.keys.toList()
         model == CarModel.TIGGO7_PM -> tiggo7Pm
         !threeD -> standard
-        model == CarModel.JAECOO7 -> JaecooPreview.colors
+        model == CarModel.JAECOO7 -> JaecooModelAssets.colors
         model == CarModel.TIGGO -> tiggo7
         model == CarModel.TIGGO8 -> tiggo8
         model == CarModel.TIGGO8_PM -> tiggo8Pm
@@ -46,7 +46,7 @@ internal object CarPaintPalette {
         toStandard(color)
     } else if (model == CarModel.JAECOO7) {
         when (color) {
-            in JaecooPreview.colors -> color
+            in JaecooModelAssets.colors -> color
             CarColor.TEKNOLOJI_GRI, CarColor.MAVI -> CarColor.GOLGE_GRI
             else -> CarColor.BEYAZ
         }
@@ -96,7 +96,7 @@ internal object CarPaintPalette {
     fun isTwoTone(color: CarColor): Boolean = color == CarColor.BEYAZ_SIYAH || color == CarColor.KIRMIZI_SIYAH || color == CarColor.GUMUS_SIYAH
 
     fun isTwoTone(model: CarModel, color: CarColor): Boolean =
-        if (model == CarModel.JAECOO7) color in JaecooPreview.twoTone else isTwoTone(color)
+        if (model == CarModel.JAECOO7) color in JaecooModelAssets.twoTone else isTwoTone(color)
 
     val tiggo7ProMaxRoofColor = 0xFF17181B.toInt()
 

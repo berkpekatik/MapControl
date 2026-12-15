@@ -1,4 +1,4 @@
-JAECOO J7 3D modeli — yerel önizleme
+JAECOO J7 3D modeli
 
 Kaynak model: 2025 Chery Jaecoo J7
 Yükleyen: 007 (@tangwang920)
@@ -6,10 +6,7 @@ Kaynak: https://sketchfab.com/3d-models/2025-chery-jaecoo-j7-b79411ae7d784317a14
 Yayımlanan lisans: Creative Commons Attribution 4.0 International
 https://creativecommons.org/licenses/by/4.0/
 
-Dağıtım durumu: Kaynak kaydı ve sağlanan GLB metaverisi eşleşiyor.
-Yükleyenin geometriyi yeniden lisanslama yetkisi doğrulanamadı.
-Uyarlanan GLB, sürüm derlemelerine dahil edilmez.
-
 Adaptation by Eray Burak ÇAKIR / MapControl
 Özgün beş kollu jant geometrisi, kapı ve camlar, bagaj, panoramik
 tavan ve perde, optik ayrımı, boya, plaka, sahne ve GLB sıkıştırması.
+Kapı iç döşemelerinin menteşelere bağlanması ve füme arka camlar.

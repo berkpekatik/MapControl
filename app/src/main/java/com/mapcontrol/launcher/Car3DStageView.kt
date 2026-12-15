@@ -78,7 +78,7 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
     private var rendering = false
     val model: CarModel = CarModel.active
     private val modelAssetPath = when (model) {
-        CarModel.JAECOO7 -> JaecooPreview.ASSET
+        CarModel.JAECOO7 -> JaecooModelAssets.ASSET
         CarModel.TIGGO -> "models/tiggo7_2026_prestige.glb"
         CarModel.TIGGO7_PM -> "models/tiggo_7_pro_max.glb"
         CarModel.OMODA5 -> "models/omoda_5.glb"
