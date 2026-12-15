@@ -100,6 +100,12 @@
     <string name="home_screen_car_model_help_tiggo7_pm">Tiggo 7 Pro Max: black cabin, panoramic roof and independent paint choices.</string>
     <string name="home_screen_car_model_omoda5">Omoda 5</string>
     <string name="home_screen_car_model_help_omoda5">Interactive 3D Omoda 5 with eight paint options.</string>
+    <string name="home_screen_jaecoo7_3d">JAECOO J7 3D model</string>
+    <string name="home_screen_jaecoo7_3d_help_on">Shows the interactive JAECOO J7 3D model.</string>
+    <string name="home_screen_jaecoo7_3d_help_off">Shows the JAECOO J7 in a 2D top view.</string>
+    <string name="car_color_jaecoo_grey">Grey</string>
+    <string name="car_color_jaecoo_grey_black">Grey / Black Roof</string>
+    <string name="car_color_jaecoo_green_black">Green / Black Roof</string>
     <string name="home_screen_omoda5_3d">Omoda 5 3D model</string>
     <string name="home_screen_omoda5_3d_help_on">Shows the interactive 3D Omoda 5 on its showroom platform.</string>
     <string name="home_screen_omoda5_3d_help_off">Shows a 2D top view of the Omoda 5 in the selected color.</string>

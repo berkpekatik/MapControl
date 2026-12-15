@@ -92,7 +92,9 @@ class LauncherSettings(private val activity: Activity, private val onEditHome: (
     }
 
     private fun LinearLayout.buildPanel(d: Dialog, appearanceOnly: Boolean) {
-        if (CarModel.resolve(activity) in setOf(CarModel.TIGGO, CarModel.OMODA5)) {
+        val model = CarModel.resolve(activity)
+        if (model == CarModel.TIGGO || model == CarModel.OMODA5 ||
+            (model == CarModel.JAECOO7 && JaecooPreview.isAvailable(activity))) {
             addView(row(R.drawable.ic_mdi_car, R.string.home_screen_model_credits, R.string.home_screen_model_credits_hint) {
                 d.dismiss()
                 VehicleModelCredits.show(activity)

@@ -40,3 +40,6 @@ __pycache__/
 
 # Silent installer dex asset (uygulama içinde gerekli)
 !app/src/main/assets/*.dex
+
+# Local J7 3D preview. Its source provenance must be resolved before distribution.
+/app/src/debug/assets/models/jaecoo_j7.glb

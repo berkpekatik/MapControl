@@ -95,7 +95,11 @@ object CarColorPrefs {
     fun get(context: Context, model: CarModel): CarColor {
         val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val saved = prefs.getString(key(model), null)
-            ?: if (model == CarModel.OMODA5) OmodaPaint.defaultColor.key else prefs.getString(KEY, null)
+            ?: when (model) {
+                CarModel.OMODA5 -> OmodaPaint.defaultColor.key
+                CarModel.JAECOO7 -> if (HomeScreenPrefs.model3d(context, model)) CarColor.BEYAZ.key else prefs.getString(KEY, null)
+                else -> prefs.getString(KEY, null)
+            }
         val threeD = HomeScreenPrefs.model3d(context, model)
         val color = CarPaintPalette.normalize(model, CarColor.fromKey(saved), threeD)
         // Other models' raster palettes must not overwrite their saved 3D paint choices.
