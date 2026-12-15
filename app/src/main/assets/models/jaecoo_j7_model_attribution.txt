@@ -1,12 +1,15 @@
-JAECOO J7 3D modeli
+JAECOO J7 3D Model
 
-Kaynak model: 2025 Chery Jaecoo J7
-Yükleyen: 007 (@tangwang920)
-Kaynak: https://sketchfab.com/3d-models/2025-chery-jaecoo-j7-b79411ae7d784317a147e9ec280f9fc5
-Yayımlanan lisans: Creative Commons Attribution 4.0 International
+Original model: 2025 Chery Jaecoo J7
+Source credit: 007 (@tangwang920)
+Source: https://sketchfab.com/3d-models/2025-chery-jaecoo-j7-b79411ae7d784317a147e9ec280f9fc5
+License: Creative Commons Attribution 4.0 International (CC BY 4.0)
 https://creativecommons.org/licenses/by/4.0/
 
 Adaptation by Eray Burak ÇAKIR / MapControl
-Özgün beş kollu jant geometrisi, kapı ve camlar, bagaj, panoramik
-tavan ve perde, optik ayrımı, boya, plaka, sahne ve GLB sıkıştırması.
-Kapı iç döşemelerinin menteşelere bağlanması ve füme arka camlar.
+
+Modifications include reconstructed five-spoke wheels, mirror detailing,
+independent door and window articulation, door trim attached to its hinges,
+tailgate and support animation, panoramic roof and shade animation, smoked
+roof and rear glass, separate lamp materials, configurable body and roof paint,
+customizable license plates, and geometry compression for the MapControl scene.
