@@ -9,10 +9,11 @@ import struct
 import sys
 
 import numpy as np
+from PIL import Image
 from scipy.spatial import ConvexHull
 
 from glb import SOURCE, components, parts, read_glb
-from optics import add_beam, add_masks, add_rear_masks
+from optics import add_beam, add_masks, add_rear_masks, texture
 from wheel import WHEEL_MATERIALS, build_wheel
 
 SOURCE_SHA256 = "18cfe812d16a2c9e456d0a09e28f275289509ee6515a38315c8b3a43277710e9"
@@ -372,7 +373,10 @@ def finish(asset, positions):
     panel(asset,"Sunshade_Cloth",dark,[(-1.092,1.566,.393),(.253,1.572,.393),(.253,1.572,-.393),
           (-1.092,1.566,-.393)],"Sunshade_Panel")
     plate = asset.material("NumberPlate",[.93,.93,.93],0,.55)
-    # ModelPreparation replaces the base-colour image by name before gltfio loads it.
+    # Keep the UV stream through compression. ModelPreparation replaces this
+    # placeholder with the current license plate bitmap before gltfio loads it.
+    asset.materials[plate]["pbrMetallicRoughness"]["baseColorTexture"] = texture(
+        asset,"Plate_Placeholder",Image.new("RGB",(4,1),(43,46,49)))
     panel(asset,"Plate_Front",plate,[(2.416,.445,.260),(2.416,.445,-.260),(2.416,.555,-.260),
           (2.416,.555,.260)],uvs=True)
     panel(asset,"Plate_Rear",plate,[(-2.025,.913,-.260),(-2.025,.913,.260),(-2.025,1.023,.260),

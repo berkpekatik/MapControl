@@ -39,6 +39,13 @@ class JaecooModelTest {
             meshes.add(nodes.getJSONObject(byName.getValue("Wheel_$side")).getInt("mesh"))
         }
         assertEquals(1, meshes.size)
+        val geometry = document.getJSONArray("meshes")
+        for (plate in listOf("Plate_Front", "Plate_Rear")) {
+            val index = nodes.getJSONObject(byName.getValue(plate)).getInt("mesh")
+            val primitive = geometry.getJSONObject(index).getJSONArray("primitives").getJSONObject(0)
+            assertTrue("$plate needs UVs after compression",
+                primitive.getJSONObject("attributes").has("TEXCOORD_0"))
+        }
         assertTrue("Trunk_Pivot" in byName)
         assertTrue("Sunroof_Glass" in byName)
         assertTrue(byName.keys.any { it.endsWith("Fixed_Panorama_12") })
