@@ -19,16 +19,23 @@ public class SpeedLimitWarningTest {
 
     @Test
     public void rewritesWhenCarResetToDefaultOrNoAnswer() {
-        assertTrue(SpeedLimitWarning.needsRewrite(2, 2, new int[]{1, 1}));
-        assertTrue(SpeedLimitWarning.needsRewrite(2, 2, null));
-        assertFalse(SpeedLimitWarning.needsRewrite(2, 2, new int[]{2, 2}));
+        assertTrue(SpeedLimitWarning.needsRewrite(2, 2, new int[]{1, 1}, true));
+        assertTrue(SpeedLimitWarning.needsRewrite(2, 2, new int[]{1, 1}, false));
+        assertFalse(SpeedLimitWarning.needsRewrite(2, 2, new int[]{2, 2}, true));
+    }
+
+    @Test
+    public void emptyReadRewritesOnlyOnFirstStep() {
+        // Araç 201'i okutmuyorsa kontak başına yalnız bir ek yazma.
+        assertTrue(SpeedLimitWarning.needsRewrite(2, 2, null, true));
+        assertFalse(SpeedLimitWarning.needsRewrite(2, 2, null, false));
     }
 
     @Test
     public void neverRewritesWhenSettingInactiveOrIgnitionNotOn() {
-        assertFalse(SpeedLimitWarning.needsRewrite(-1, 2, new int[]{1, 1}));
-        assertFalse(SpeedLimitWarning.needsRewrite(2, 1, new int[]{1, 1}));
-        assertFalse(SpeedLimitWarning.needsRewrite(2, 0, null));
+        assertFalse(SpeedLimitWarning.needsRewrite(-1, 2, new int[]{1, 1}, true));
+        assertFalse(SpeedLimitWarning.needsRewrite(2, 1, new int[]{1, 1}, true));
+        assertFalse(SpeedLimitWarning.needsRewrite(2, 0, null, true));
     }
 
     @Test

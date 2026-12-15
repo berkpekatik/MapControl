@@ -31,8 +31,18 @@ public final class SpeedLimitWarning {
         return values != null && values.length >= 2 && values[0] == OFF[0] && values[1] == OFF[1];
     }
 
-    /** Doğrulama adımı yeniden yazmalı mı? Yalnızca ayar aktif ve kontak açıkken (güç modu 2). */
-    public static boolean needsRewrite(int setting, int powerMode, int[] readBack) {
-        return setting == SETTING_ACTIVE && powerMode == 2 && !isOff(readBack);
+    /**
+     * Doğrulama adımı yeniden yazmalı mı? Yalnızca ayar aktif ve kontak açıkken (güç modu 2). Araç farklı bir değer
+     * okursa her adımda yazılır. Okuma boşsa (null: araç 201'i okutmuyor ya da cevap yok) yalnız ilk adımda
+     * ({@code firstStep}) bir kez yazılır: 201'i okutmayan araçta kontak başına yazma sayısı 1'den 7'ye çıkmasın.
+     */
+    public static boolean needsRewrite(int setting, int powerMode, int[] readBack, boolean firstStep) {
+        if (setting != SETTING_ACTIVE || powerMode != 2) {
+            return false;
+        }
+        if (readBack == null) {
+            return firstStep;
+        }
+        return !isOff(readBack);
     }
 }

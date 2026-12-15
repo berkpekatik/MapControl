@@ -1153,7 +1153,8 @@ public class MapControlService extends Service {
             }
             int[] current = com.mapcontrol.vehicle.CarInfoRead.read(
                     VDEventCarInfo.MODULE_CAR_SETTING, CarSettingID.ID_CAR_SPD_LIMIT_WARN_SET);
-            if (!com.mapcontrol.vehicle.SpeedLimitWarning.needsRewrite(setting, lastPowerMode, current)) {
+            boolean firstStep = delayMs == com.mapcontrol.vehicle.SpeedLimitWarning.VERIFY_DELAYS_MS[0];
+            if (!com.mapcontrol.vehicle.SpeedLimitWarning.needsRewrite(setting, lastPowerMode, current, firstStep)) {
                 log("✅ Hız limit uyarısı kapalı doğrulandı (+" + delayMs + " ms): " + java.util.Arrays.toString(current));
                 return;
             }
