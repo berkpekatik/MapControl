@@ -171,8 +171,8 @@ public final class CarSystemGestureController {
                     clusterId,
                     Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
             TargetPackageStore.writeAndBroadcast(appContext, fromMain);
-            if (AppLaunchHelper.GOOGLE_MAPS_PACKAGE.equals(fromCluster)) {
-                Log.i(TAG, "left swipe: Google Maps stays off the main screen; EmbeddedClusterActivity is replaced");
+            if (AppLaunchHelper.hasOwnClusterScreen(appContext, fromCluster)) {
+                Log.i(TAG, "left swipe: " + fromCluster + " stays off the main screen; its cluster activity is replaced");
                 return;
             }
             AppLaunchHelper.moveAppToDefaultDisplay(appContext, fromCluster);
