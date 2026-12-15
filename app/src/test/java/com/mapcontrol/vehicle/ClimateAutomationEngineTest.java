@@ -179,13 +179,6 @@ public class ClimateAutomationEngineTest {
         assertEquals(2, SeatComfortConfig.clampLevel(3, 2));
         assertEquals(0, SeatComfortConfig.clampLevel(0, 2));
 
-        // HVAC 9 uyandırması: OEM istisnaları ve Tiggo 7 (T19C) hariç gönderilir.
-        assertTrue(SeatComfortConfig.needsHvacWakeFor("", 12, 0, 1));
-        assertFalse(SeatComfortConfig.needsHvacWakeFor("703002433AA", 12, 0, 1));
-        assertFalse(SeatComfortConfig.needsHvacWakeFor("703002435AA", 12, 0, 1));
-        assertFalse(SeatComfortConfig.needsHvacWakeFor("", 5, 3, 1));
-        assertTrue(SeatComfortConfig.needsHvacWakeFor("", 5, 0, 1));
-        assertFalse(SeatComfortConfig.needsHvacWakeFor("", 7, 0, 1));
     }
 
     @Test

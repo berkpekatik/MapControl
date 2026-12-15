@@ -1410,16 +1410,16 @@ public final class ClimateAutomationEngine {
             CarInfoProxy proxy = CarInfoProxy.getInstance();
             switch (id) {
                 case ClimateAutomationStore.DRIVER_HEAT:
-                    sendSeatCommand(proxy, CarSettingID.ID_CAR_DRIVER_SEAT_HEAT, wireSeatLevel(rule.level));
+                    sendSeatCommand(appContext, proxy, CarSettingID.ID_CAR_DRIVER_SEAT_HEAT, wireSeatLevel(rule.level));
                     break;
                 case ClimateAutomationStore.PASSENGER_HEAT:
-                    sendSeatCommand(proxy, CarSettingID.ID_CAR_COPILOT_SEAT_HEAT, wireSeatLevel(rule.level));
+                    sendSeatCommand(appContext, proxy, CarSettingID.ID_CAR_COPILOT_SEAT_HEAT, wireSeatLevel(rule.level));
                     break;
                 case ClimateAutomationStore.DRIVER_VENT:
-                    sendSeatCommand(proxy, CarSettingID.ID_CAR_DRIVER_SEAT_VENTILATION, wireSeatLevel(rule.level));
+                    sendSeatCommand(appContext, proxy, CarSettingID.ID_CAR_DRIVER_SEAT_VENTILATION, wireSeatLevel(rule.level));
                     break;
                 case ClimateAutomationStore.PASSENGER_VENT:
-                    sendSeatCommand(proxy, CarSettingID.ID_CAR_COPILOT_SEAT_VENTILATION, wireSeatLevel(rule.level));
+                    sendSeatCommand(appContext, proxy, CarSettingID.ID_CAR_COPILOT_SEAT_VENTILATION, wireSeatLevel(rule.level));
                     break;
                 case ClimateAutomationStore.STEER_HEAT: {
                     int[] current = proxy.getItemValues(MODULE_SETTING, CarSettingID.ID_CAR_STEER_WHEEL_HEAT);
@@ -1521,16 +1521,16 @@ public final class ClimateAutomationEngine {
             lastSentElapsedMs.put(id, SystemClock.elapsedRealtime());
             switch (id) {
                 case ClimateAutomationStore.DRIVER_HEAT:
-                    sendSeatCommand(proxy, CarSettingID.ID_CAR_DRIVER_SEAT_HEAT, 1);
+                    sendSeatCommand(appContext, proxy, CarSettingID.ID_CAR_DRIVER_SEAT_HEAT, 1);
                     break;
                 case ClimateAutomationStore.PASSENGER_HEAT:
-                    sendSeatCommand(proxy, CarSettingID.ID_CAR_COPILOT_SEAT_HEAT, 1);
+                    sendSeatCommand(appContext, proxy, CarSettingID.ID_CAR_COPILOT_SEAT_HEAT, 1);
                     break;
                 case ClimateAutomationStore.DRIVER_VENT:
-                    sendSeatCommand(proxy, CarSettingID.ID_CAR_DRIVER_SEAT_VENTILATION, 1);
+                    sendSeatCommand(appContext, proxy, CarSettingID.ID_CAR_DRIVER_SEAT_VENTILATION, 1);
                     break;
                 case ClimateAutomationStore.PASSENGER_VENT:
-                    sendSeatCommand(proxy, CarSettingID.ID_CAR_COPILOT_SEAT_VENTILATION, 1);
+                    sendSeatCommand(appContext, proxy, CarSettingID.ID_CAR_COPILOT_SEAT_VENTILATION, 1);
                     break;
                 case ClimateAutomationStore.STEER_HEAT: {
                     int[] current = proxy.getItemValues(MODULE_SETTING, CarSettingID.ID_CAR_STEER_WHEEL_HEAT);
@@ -1600,10 +1600,10 @@ public final class ClimateAutomationEngine {
 
     /**
      * Koltuk yazması. OEM klima uygulaması gibi önce (gerekiyorsa) {@code ID_AC_DISPLAY_ACTIVE = 1} gönderir; bu olmadan
-     * bazı araçlarda (ör. Omoda 5 Pro) konfor ünitesi koltuk komutunu yok sayabilir.
+     * bazı araçlarda (ör. Omoda 5 Pro) konfor ünitesi koltuk komutunu yok sayabilir. Kullanıcı ayarı, varsayılan kapalı.
      */
-    private static void sendSeatCommand(CarInfoProxy proxy, int itemId, int value) {
-        if (SeatComfortConfig.needsHvacWake()) {
+    private static void sendSeatCommand(Context context, CarInfoProxy proxy, int itemId, int value) {
+        if (SeatComfortConfig.needsHvacWake(context)) {
             proxy.sendItemValue(MODULE_HVAC, HvacID.ID_AC_DISPLAY_ACTIVE, 1);
         }
         proxy.sendItemValue(MODULE_SETTING, itemId, value);

@@ -109,7 +109,7 @@ internal class SeatHeatModel(
             }
             io.runSafely {
                 try {
-                    if (SeatComfortConfig.needsHvacWake()) LauncherEdition.sendSeatHvacWake(proxy)
+                    if (SeatComfortConfig.needsHvacWake(context)) LauncherEdition.sendSeatHvacWake(proxy)
                     if (vent) LauncherEdition.sendSeatVentLevel(proxy, driver, lv)
                     else LauncherEdition.sendItemValue(proxy, SETTING, id, encode(lv))
                 } catch (e: RuntimeException) {

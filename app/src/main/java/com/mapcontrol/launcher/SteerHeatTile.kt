@@ -25,7 +25,7 @@ import com.mapcontrol.comfort.ComfortPlan
  * Direksiyon ısıtmanın saf kuralları (JVM'de sınanır). CS 160 okunur: 1 açık, diğerleri kapalı (araçta ölçüldü). Yazma bir
  * ANAHTARDIR: açarken de kapatırken de 160 ← 1 ([ComfortPlan.STEER_WHEEL_TOGGLE]); bu yüzden yalnız okunan durum istenenden
  * farklıysa gönderilir ve gönderimden sonra [RESEND_GAP_MS] boyunca yeni dokunuş yok sayılır (çift dokunuş iki kez çevirmesin;
- * ClimateAutomationEngine.TOGGLE_RESEND_GAP_MS ile aynı). HVAC 9 yalnız gereken araçlarda, OEM gibi yazmadan önce gider
+ * ClimateAutomationEngine.TOGGLE_RESEND_GAP_MS ile aynı). HVAC 9 yalnız kullanıcı açtıysa, OEM gibi yazmadan önce gider
  * ([SteerHeatModel]).
  */
 internal object SteerHeatLogic {
@@ -35,6 +35,12 @@ internal object SteerHeatLogic {
     const val RESEND_GAP_MS = 3_000L
 
     fun isOn(read: Int?): Boolean = read == 1
+
+    /**
+     * Düğme bu araçta sunulur mu: yalnız yapılandırma (CarConfig 120, [CarFeatures.steerHeat]) kesin "var" derse. Okunamazsa
+     * (null) sunulmaz; ısıtıcısı olmayan araca 160 ← 1 gitmesin. Şerit kutucuğu ve sürücü koltuğu seçicisi aynı kuralı kullanır.
+     */
+    fun offered(steerHeat: Boolean?): Boolean = steerHeat == true
 
     /**
      * [current] taze okuma (null okunamadı), [wantOn] istenen durum, [lastSentMs] son gönderim (yoksa null). Sıra: gönderimden
@@ -53,11 +59,11 @@ internal object SteerHeatLogic {
 /**
  * Direksiyon ısıtmanın okuma/yazma durumu; [SteerHeatTile] ve sürücü koltuğu seçicisi ([SeatTile]) paylaşır. Okuma 3 sn'de
  * bir (görünürken); dokunuş durumu çevirir ([SteerHeatLogic]). OEM klima uygulaması (Omoda 5 Pro dökümü, SVHvac) gibi
- * yazmadan önce gereken araçlarda HVAC 9 ← 1 uyandırması gider ([SeatComfortConfig.needsHvacWake]; Tiggo 7'de gitmez).
- * Yapılandırma kesin "yok" derse ([CarFeatures.steerHeat] false) hiçbir şey gönderilmez.
+ * yazmadan önce HVAC 9 ← 1 uyandırması gider, yalnız kullanıcı Ana ekranda açtıysa ([SeatComfortConfig.needsHvacWake]).
+ * Yapılandırma kesin "var" demedikçe ([SteerHeatLogic.offered]) hiçbir şey gönderilmez.
  */
 internal class SteerHeatModel(
-    activity: Activity,
+    private val activity: Activity,
     private val onChange: () -> Unit,
 ) {
     private val main = Handler(Looper.getMainLooper())
@@ -81,8 +87,8 @@ internal class SteerHeatModel(
         CarFeatures.init(activity)
     }
 
-    /** Bu araçta sunulur mu: yapılandırma "yok" demedikçe. */
-    val available: Boolean get() = CarFeatures.steerHeat != false
+    /** Bu araçta sunulur mu: yapılandırma kesin "var" derse ([SteerHeatLogic.offered]); demoda hep. */
+    val available: Boolean get() = LauncherDemo.enabled || SteerHeatLogic.offered(CarFeatures.steerHeat)
 
     fun onVisible() {
         main.removeCallbacks(poll)
@@ -137,7 +143,7 @@ internal class SteerHeatModel(
             // Yazma kapısı reddederse neden gösterilir, iyimser durum kurulmaz.
             val sent = action == SteerHeatLogic.Action.SEND && run {
                 val proxy = CarInfoProxy.getInstance()
-                if (SeatComfortConfig.needsHvacWake()) LauncherEdition.sendSeatHvacWake(proxy)
+                if (SeatComfortConfig.needsHvacWake(activity)) LauncherEdition.sendSeatHvacWake(proxy)
                 LauncherEdition.sendItemValue(proxy, VDEventCarInfo.MODULE_CAR_SETTING,
                     CarSettingID.ID_CAR_STEER_WHEEL_HEAT, ComfortPlan.STEER_WHEEL_TOGGLE)
             }
@@ -243,8 +249,7 @@ internal class SteerHeatTile(private val activity: Activity) : SizedWidget, Them
     }
 
     private fun tap() {
-        // Kutucuk yalnız yapılandırma kesin "var" dediğinde yazar (eski davranış).
-        if (!LauncherDemo.enabled && CarFeatures.steerHeat != true) return
+        if (!model.available) return
         model.toggle()
     }
 

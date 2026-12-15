@@ -25,6 +25,7 @@ object HomeScreenPrefs {
     private const val KEY_CAR_MODEL = "car_model"
     private const val KEY_CAR_3D = "car_3d"
     private const val KEY_T7_AIR_BUTTONS = "t7_air_buttons"
+    private const val KEY_SEAT_CLIMATE_WAKE = "seat_climate_wake"
     const val KEY_HEADLIGHT_BEAM = "headlight_beam"
     const val KEY_CAR_LAMP_MODE = "car_lamp_mode"
     private const val KEY_TIGGO8_3D = "tiggo8_3d"
@@ -166,6 +167,19 @@ object HomeScreenPrefs {
     @JvmStatic fun setCarLampMode(context: Context, mode: Int) {
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit().putInt(KEY_CAR_LAMP_MODE, CarLampMode.fromIndex(mode).index).apply()
+    }
+
+    /**
+     * "Koltuk komutunda klimayı uyandır": true = koltuk ısıtma/soğutma ve direksiyon ısıtma yazmasından önce HVAC 9 ← 1
+     * gönderilir (OEM klima uygulaması gibi; bazı araçlarda, ör. Omoda 5 Pro, bu olmadan koltuk komutu tutmuyor). Varsayılan
+     * kapalı: Tiggo 7'de bu değer OEM klima panelini açar ve hangi aracın gerektirdiği model kodundan güvenle ayrılamıyor.
+     * Launcher ve konfor otomasyonu ([com.mapcontrol.vehicle.ClimateAutomationEngine]) her yazmada okur; yeniden kurulum gerekmez.
+     */
+    @JvmStatic fun seatClimateWake(context: Context): Boolean =
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getBoolean(KEY_SEAT_CLIMATE_WAKE, false)
+
+    @JvmStatic fun setSeatClimateWake(context: Context, on: Boolean) {
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().putBoolean(KEY_SEAT_CLIMATE_WAKE, on).apply()
     }
 
     @JvmStatic fun climateWholeDegree(context: Context): Boolean =

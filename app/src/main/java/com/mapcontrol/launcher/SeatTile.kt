@@ -111,7 +111,7 @@ internal class SeatTile(
     /** Sürücü koltuk hafızası (yalnız sürücü koltuğunda ve destek kesinken; [SeatMemoryRecall]). */
     private val memory = SeatMemoryRecall(activity)
 
-    /** Direksiyon ısıtma (yalnız sürücü koltuğunda, yapılandırma "yok" demedikçe; [SteerHeatModel]). */
+    /** Direksiyon ısıtma (yalnız sürücü koltuğunda, yapılandırma kesin "var" derse; [SteerHeatModel.available]). */
     private val steer: SteerHeatModel? = if (driverSeat) SteerHeatModel(activity) { bindSteer() } else null
     private var memActive: Int? = null
 

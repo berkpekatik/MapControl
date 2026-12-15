@@ -167,8 +167,8 @@ internal object WidgetWritePolicy {
         Entry("SeatMemory", CS, SeatMemoryLogic.ID_SELECT, SeatMemoryLogic.SLOTS.toSet(),
             listOf(sig("cs52_seat_memory", CS, SeatMemoryLogic.ID_SELECT)), verified = SEAT_MEMORY_WRITE_VERIFIED, parkOnly = true),
         // Koltuk uyandırması: OEM klima uygulaması (SVHvac ChairModel) her koltuk yazmasından önce HVAC 9 ← 1 gönderir. Yalnız
-        // değer 1 ve yalnız koltuk yazmasından hemen önce, yalnız gereken araçlarda ([SeatComfortConfig.needsHvacWake]; Tiggo 7'de
-        // gönderilmez). Omoda 5 Pro için eklendi, araç testi bekliyor.
+        // değer 1 ve yalnız koltuk yazmasından hemen önce, yalnız kullanıcı Ana ekranda "Koltuk komutunda klimayı uyandır"ı
+        // açtıysa ([SeatComfortConfig.needsHvacWake], varsayılan kapalı). Omoda 5 Pro için eklendi.
         Entry("SeatHvacWake", HV, HvacID.ID_AC_DISPLAY_ACTIVE, setOf(SEAT_HVAC_WAKE_VALUE), listOf(PANEL_ACTIVE),
             verified = SEAT_HVAC_WAKE_ON),
         // Cam, tavan ve perde (3D araçtaki düğme balonu, [GlassMenu]): aracın sesli komut uygulamasının gönderdiği tek yazma
