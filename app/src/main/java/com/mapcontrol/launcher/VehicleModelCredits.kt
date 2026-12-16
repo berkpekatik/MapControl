@@ -12,6 +12,7 @@ import com.mapcontrol.R
 internal object VehicleModelCredits {
     fun show(context: Context) {
         val attribution = when (CarModel.compute(context)) {
+            CarModel.JAECOO7 -> JaecooModelAssets.ATTRIBUTION
             CarModel.OMODA5 -> "models/omoda_5_model_attribution.txt"
             CarModel.TIGGO7_PM -> "models/tiggo7_pro_max_model_attribution.txt"
             CarModel.TIGGO8_PM -> "models/tiggo8_pro_max_model_attribution.txt"

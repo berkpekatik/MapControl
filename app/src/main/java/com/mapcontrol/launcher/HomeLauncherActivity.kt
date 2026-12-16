@@ -287,6 +287,10 @@ class HomeLauncherActivity : Activity() {
         LauncherDemo.applyDriveMode(intent)
         LauncherDemo.applyMoving(intent)
         LauncherDemo.applyPreview(intent)
+        if (LauncherDemo.enabled && ::sahne.isInitialized && intent != null) {
+            val duration = intent.getIntExtra(LauncherDemo.EXTRA_HEADLAMP_FLASH_MS, 0)
+            if (duration > 0) sahne.flashHeadlamps(duration)
+        }
         SportSpeedLog.applyFrom(this, intent)
         // Demo: çalışırken araç profili değişirse (satır sayısı değişir) yeniden kurulur.
         if (LauncherDemo.enabled && intent?.hasExtra(VehicleProfile.EXTRA_PROFILE) == true) {

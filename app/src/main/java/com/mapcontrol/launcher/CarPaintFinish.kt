@@ -20,6 +20,12 @@ internal object CarPaintFinish {
     val tiggo7ProMaxRoof = Finish(0.30f, 0.20f, 1.00f, 0.07f)
 
     fun forColor(model: CarModel, color: CarColor): Finish? = when (model) {
+        CarModel.JAECOO7 -> when (color) {
+            CarColor.BEYAZ -> Finish(.14f, .23f, .93f, .10f)
+            CarColor.SIYAH -> Finish(.23f, .21f, .95f, .09f)
+            CarColor.GUMUS, CarColor.GUMUS_SIYAH -> Finish(.38f, .25f, .92f, .11f)
+            else -> Finish(.29f, .24f, .93f, .10f)
+        }
         CarModel.TIGGO8_PM -> when (color) {
             CarColor.SIYAH -> Finish(0.27f, 0.19f, 0.85f, 0.095f)
             CarColor.BEYAZ, CarColor.BEYAZ_SIYAH -> Finish(0.14f, 0.20f, 0.95f, 0.11f)

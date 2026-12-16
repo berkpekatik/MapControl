@@ -114,6 +114,8 @@ class SahneScreen(
         }.start()
     }
 
+    internal fun flashHeadlamps(durationMs: Int) = stage.flashHeadlamps(durationMs)
+
     /** Karşılama ([SahneWelcome]) için: araç sahnesi ve geri kalan orta alan (yan paneller, şerit). */
     internal fun welcomeParts(): Pair<SahneStage, List<View>> = stage to panels + strip
 

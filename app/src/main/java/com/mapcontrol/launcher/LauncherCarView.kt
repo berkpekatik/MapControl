@@ -4,7 +4,7 @@ import android.content.Context
 import android.view.View
 import android.widget.FrameLayout
 
-/** Shared Tiggo 7/8 3D scene, with a raster fallback and independent model preferences. */
+/** Shared launcher 3D scene with a raster fallback and independent model preferences. */
 internal class LauncherCarView(context: Context) : FrameLayout(context) {
     val model = CarModel.active
     val is3d: Boolean get() = scene != null
@@ -55,6 +55,7 @@ internal class LauncherCarView(context: Context) : FrameLayout(context) {
         art = CarStageView(context).also {
             it.flatAlpha = flatAlpha
             it.onAnimatingChanged = onAnimatingChanged
+            it.onGlassTap = onGlassTap
             it.setOpen(openParts, false)
             it.setGlass(windows, sunroof, false)
             it.setRoof(roof, false)
@@ -74,7 +75,7 @@ internal class LauncherCarView(context: Context) : FrameLayout(context) {
     var onRender2d: (() -> Unit)? = null
         set(value) { field = value; art?.onRender2d = value }
     internal var onGlassTap: ((GlassTarget, List<FloatArray>, Float, Float) -> Unit)? = null
-        set(value) { field = value; art?.onGlassTap = value }
+        set(value) { field = value; art?.onGlassTap = value; scene?.onGlassTap = value }
     fun holdView(on: Boolean) { art?.holdView(on) }
     var onFallbackToRaster: (() -> Unit)? = null
     var onAnimatingChanged: ((Boolean) -> Unit)? = null
@@ -95,6 +96,7 @@ internal class LauncherCarView(context: Context) : FrameLayout(context) {
     fun setPartAlerts(fuelCapOpen: Boolean, engine: Boolean) { this.fuelCapOpen = fuelCapOpen; engineAlert = engine; scene?.setPartAlerts(fuelCapOpen, engine); art?.setPartAlerts(fuelCapOpen, engine) }
     // Raster-only floor reflection; the 3D scene has its own modeled platform.
     fun setFloorReflection(on: Boolean) { floorReflection = on; art?.setFloorReflection(on) }
+    fun flashHeadlamps(durationMs: Int) { scene?.flashHeadlamps(durationMs) }
     fun flashHazard() { scene?.flashHazard(); art?.flashHazard() }
     fun setActive(on: Boolean) { active = on; scene?.setActive(on); art?.setActive(on) }
     fun destroy() { disposed = true; scene?.destroy(); art?.setActive(false) }

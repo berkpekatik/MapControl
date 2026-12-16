@@ -27,6 +27,7 @@ internal object CarPaintPalette {
         model == CarModel.OMODA5 -> OmodaPaint.options.keys.toList()
         model == CarModel.TIGGO7_PM -> tiggo7Pm
         !threeD -> standard
+        model == CarModel.JAECOO7 -> JaecooModelAssets.colors
         model == CarModel.TIGGO -> tiggo7
         model == CarModel.TIGGO8 -> tiggo8
         model == CarModel.TIGGO8_PM -> tiggo8Pm
@@ -43,10 +44,17 @@ internal object CarPaintPalette {
         }
     } else if (!threeD) {
         toStandard(color)
+    } else if (model == CarModel.JAECOO7) {
+        when (color) {
+            in JaecooModelAssets.colors -> color
+            CarColor.TEKNOLOJI_GRI, CarColor.MAVI -> CarColor.GOLGE_GRI
+            else -> CarColor.BEYAZ
+        }
     } else if (model == CarModel.TIGGO) {
         when (color) {
             CarColor.ARTEMIS_SIYAH -> CarColor.SIYAH
-            CarColor.GRAFIT, CarColor.BAMBU, CarColor.KUZEY_YESILI, CarColor.ZUMRUT_YESILI -> CarColor.GOLGE_GRI
+            CarColor.GRAFIT, CarColor.BAMBU, CarColor.KUZEY_YESILI, CarColor.ZUMRUT_YESILI,
+            CarColor.MODEL_YESILI -> CarColor.GOLGE_GRI
             CarColor.MAVI, CarColor.YILDIZ_MORU -> CarColor.TEKNOLOJI_GRI
             CarColor.KUM_GRI, CarColor.GUMUS_SIYAH -> CarColor.GUMUS
             CarColor.KIRMIZI -> CarColor.KIRMIZI_SIYAH
@@ -78,7 +86,7 @@ internal object CarPaintPalette {
             CarColor.BEYAZ_SIYAH -> CarColor.BEYAZ
             CarColor.GUMUS_SIYAH -> CarColor.GUMUS
             CarColor.BAMBU -> CarColor.GRAFIT
-            CarColor.KUZEY_YESILI -> CarColor.GRAFIT
+            CarColor.KUZEY_YESILI, CarColor.MODEL_YESILI -> CarColor.GRAFIT
             CarColor.KUM_GRI -> CarColor.GUMUS
             CarColor.ARTEMIS_SIYAH -> CarColor.SIYAH
             CarColor.YILDIZ_MORU -> CarColor.MAVI
@@ -88,10 +96,25 @@ internal object CarPaintPalette {
 
     fun isTwoTone(color: CarColor): Boolean = color == CarColor.BEYAZ_SIYAH || color == CarColor.KIRMIZI_SIYAH || color == CarColor.GUMUS_SIYAH
 
+    fun isTwoTone(model: CarModel, color: CarColor): Boolean =
+        if (model == CarModel.JAECOO7) color in JaecooModelAssets.twoTone else isTwoTone(color)
+
     val tiggo7ProMaxRoofColor = 0xFF17181B.toInt()
 
     fun label(model: CarModel, color: CarColor): Int = if (model == CarModel.OMODA5) {
         OmodaPaint.option(color).label
+    } else if (model == CarModel.JAECOO7) {
+        when (color) {
+            CarColor.BEYAZ -> R.string.car_color_jaecoo_white
+            CarColor.SIYAH -> R.string.car_color_jaecoo_black
+            CarColor.GUMUS -> R.string.car_color_jaecoo_silver
+            CarColor.GOLGE_GRI -> R.string.car_color_jaecoo_grey
+            CarColor.GRAFIT -> R.string.car_color_jaecoo_grey_black
+            CarColor.KUZEY_YESILI -> R.string.car_color_jaecoo_green_black
+            CarColor.GUMUS_SIYAH -> R.string.car_color_jaecoo_silver_black
+            CarColor.KIRMIZI_SIYAH -> R.string.car_color_jaecoo_red_black
+            else -> color.label
+        }
     } else if (model == CarModel.TIGGO7_PM) {
         when (color) {
             CarColor.BEYAZ -> R.string.car_color_tiggo7_pm_pearl_white
@@ -126,6 +149,16 @@ internal object CarPaintPalette {
 
     fun bodyColor(model: CarModel, color: CarColor): Int = if (model == CarModel.OMODA5) {
         OmodaPaint.option(color).body
+    } else if (model == CarModel.JAECOO7) {
+        when (color) {
+            CarColor.SIYAH -> 0xFF17191C.toInt()
+            CarColor.BEYAZ -> 0xFFE5E6E0.toInt()
+            CarColor.GUMUS, CarColor.GUMUS_SIYAH -> 0xFFB4B9BD.toInt()
+            CarColor.GOLGE_GRI, CarColor.GRAFIT -> 0xFF818B8D.toInt()
+            CarColor.MODEL_YESILI, CarColor.KUZEY_YESILI -> CarColor.MODEL_YESILI.swatch
+            CarColor.KIRMIZI, CarColor.KIRMIZI_SIYAH -> 0xFFA52635.toInt()
+            else -> color.swatch
+        }
     } else if (model == CarModel.TIGGO7_PM) {
         when (color) {
             CarColor.KIRMIZI, CarColor.KIRMIZI_SIYAH -> 0xFFB51F32.toInt()

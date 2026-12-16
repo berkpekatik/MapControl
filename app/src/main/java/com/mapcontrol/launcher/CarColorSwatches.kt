@@ -35,11 +35,13 @@ object CarColorSwatches {
         val model = CarModel.compute(context)
         val saved = CarColorPrefs.get(context)
         val current = saved
+        val paintModel = if (model == CarModel.JAECOO7 && !supports3DPaint) null else model
         val palette = CarPaintPalette.colors(model, supports3DPaint)
+        fun labelFor(color: CarColor) = paintModel?.let { CarPaintPalette.label(it, color) } ?: color.label
         val group = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
         }
-        val rows = if (model.usesTiggo7Rig || model == CarModel.OMODA5) palette.chunked(4) else listOf(palette)
+        val rows = if (model.usesTiggo7Rig || model == CarModel.OMODA5 || model == CarModel.JAECOO7) palette.chunked(4) else listOf(palette)
         for (colors in rows) {
             val row = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -48,11 +50,11 @@ object CarColorSwatches {
             colors.forEach { color ->
                 val selected = color == current
                 val dot = View(context).apply {
-                    background = swatch(context, model, color, if (selected) ring else 0, outline)
+                    background = swatch(context, model, color, if (selected) ring else 0, outline, supports3DPaint)
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 }
                 val name = TextView(context).apply {
-                    setText(CarPaintPalette.label(model, color))
+                    setText(labelFor(color))
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, labelSp)
                     setTextColor(label)
                     gravity = Gravity.CENTER
@@ -71,7 +73,7 @@ object CarColorSwatches {
                     isClickable = true
                     isFocusable = true
                     isSelected = selected
-                    contentDescription = context.getString(com.mapcontrol.R.string.launcher_car_color) + ": " + context.getString(CarPaintPalette.label(model, color))
+                    contentDescription = context.getString(com.mapcontrol.R.string.launcher_car_color) + ": " + context.getString(labelFor(color))
                     setOnClickListener {
                         if (color != CarColorPrefs.get(context)) CarColorPrefs.set(context, color)
                         onPick?.run()
@@ -85,7 +87,7 @@ object CarColorSwatches {
     }
 
     /** Dolu daire; seçiliyse 3dp boşluklu vurgu halkası. */
-    private fun swatch(context: Context, model: CarModel, color: CarColor, ring: Int, outline: Int): LayerDrawable {
+    private fun swatch(context: Context, model: CarModel, color: CarColor, ring: Int, outline: Int, threeD: Boolean): LayerDrawable {
         val ringD = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
             setColor(0)
@@ -93,10 +95,10 @@ object CarColorSwatches {
         }
         val base = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
-            setColor(CarPaintPalette.bodyColor(model, color))
+            setColor(if (model == CarModel.JAECOO7 && !threeD) color.swatch else CarPaintPalette.bodyColor(model, color))
             setStroke(context.dp(1), outline)
         }
-        val dot = if (CarPaintPalette.isTwoTone(color)) {
+        val dot = if ((model != CarModel.JAECOO7 || threeD) && CarPaintPalette.isTwoTone(model, color)) {
             val roofColor = when (model) {
                 CarModel.OMODA5 -> OmodaPaint.roofBlack
                 CarModel.TIGGO7_PM -> CarPaintPalette.tiggo7ProMaxRoofColor
