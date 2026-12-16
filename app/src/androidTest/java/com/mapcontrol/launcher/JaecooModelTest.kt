@@ -140,6 +140,27 @@ class JaecooModelTest {
         assertTrue((0 until hatchChildren.length()).any { hatchChildren.getInt(it) == names.getValue("Trunk_Pivot_Hatch_Glass_16") })
     }
 
+    @Test fun rearOpticsAndRoofGuidesFollowTheirMountingPanels() {
+        assumeTrue(JaecooModelAssets.isAvailable(context))
+        val document = GlbModelData.read(context.assets.open(JaecooModelAssets.ASSET).use { it.readBytes() }).document
+        val nodes = document.getJSONArray("nodes")
+        val byName = (0 until nodes.length()).associateBy { nodes.getJSONObject(it).getString("name") }
+
+        fun assertChildren(parent: String, vararg expected: String) {
+            val children = nodes.getJSONObject(byName.getValue(parent)).getJSONArray("children")
+            val names = (0 until children.length()).map { nodes.getJSONObject(children.getInt(it)).getString("name") }
+            for (child in expected) assertTrue("$child should follow $parent", child in names)
+        }
+
+        assertChildren("Trunk_Pivot", "Trunk_Pivot_TailBar_2", "Trunk_Pivot_ThirdBrake_2",
+            "Trunk_Pivot_PlateLight_L_2", "Trunk_Pivot_PlateLight_R_2", "Plate_Rear",
+            "RearHatchTurn_L", "RearHatchTurn_R", "Reverse_L", "Reverse_R")
+        assertChildren("J7", "J7_RearOuter_L_2", "J7_RearOuter_R_2", "J7_RearFog_2",
+            "RearTurn_L", "RearTurn_R", "RearBrake_L", "RearBrake_R", "Panorama_Guide_Rails", "Sunroof_Deflector")
+        assertChildren("Sunroof_Glass", "Panorama_Sliding_Shoes")
+        assertChildren("Sunroof_Deflector", "Panorama_Deflector")
+    }
+
     @Test fun activityLoadsPreviewWithFourSamplesAndUpdatesPlateInPlace() {
         assumeTrue(JaecooModelAssets.isAvailable(context))
         val previousPlate = LicensePlate.currentNumber(context)
@@ -157,21 +178,27 @@ class JaecooModelTest {
             val plateField = Car3DStageView::class.java.getDeclaredField("loadedPlateNumber").apply { isAccessible = true }
             var scene: Car3DStageView? = null
             var asset: Any? = null
+            var portraitWindow = false
             val end = SystemClock.uptimeMillis() + 15_000
-            while (asset == null && SystemClock.uptimeMillis() < end) {
+            while ((asset == null || !portraitWindow) && SystemClock.uptimeMillis() < end) {
                 instrumentation.runOnMainSync {
-                    scene = findScene(activity.window.decorView)
+                    val window = activity.window.decorView
+                    portraitWindow = window.width > 0 && window.height > window.width
+                    scene = findScene(window)
                     asset = scene?.let(assetField::get)
                 }
-                if (asset == null) SystemClock.sleep(100)
+                if (asset == null || !portraitWindow) SystemClock.sleep(100)
             }
+            assertTrue("J7 demo window should be portrait", portraitWindow)
             assertNotNull("J7 GLB should be attached to the active launcher", asset)
             val running = checkNotNull(scene)
             instrumentation.runOnMainSync {
                 val msaa = (viewField.get(running) as FilamentView).multiSampleAntiAliasingOptions
                 assertTrue(msaa.enabled)
                 assertEquals(4, msaa.sampleCount)
-                android.util.Log.i("JaecooModelTest", "J7 viewport ${running.width}x${running.height}")
+                val window = activity.window.decorView
+                android.util.Log.i("JaecooModelTest",
+                    "J7 ${window.width}x${window.height}, viewport ${running.width}x${running.height}, MSAA ${msaa.sampleCount}x")
                 LicensePlate.setNumber(context, "34 ABC 123")
             }
             instrumentation.waitForIdleSync()

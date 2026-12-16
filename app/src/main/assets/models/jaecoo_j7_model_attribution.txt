@@ -13,3 +13,6 @@ independent door and window articulation, door trim attached to its hinges,
 tailgate and support animation, panoramic roof and shade animation, smoked
 roof and rear glass, separate lamp materials, configurable body and roof paint,
 customizable license plates, and geometry compression for the MapControl scene.
+Further refinements include reshaped mirror housings, paint occlusion texture
+padding, articulated tailgate trim, panoramic roof guides and a wind
+deflector, and separate rear position, brake, turn and reversing light regions.
