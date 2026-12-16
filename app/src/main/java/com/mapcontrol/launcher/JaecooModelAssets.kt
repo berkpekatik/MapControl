@@ -8,9 +8,8 @@ internal object JaecooModelAssets {
     const val ASSET = "models/jaecoo_j7.glb"
     const val ATTRIBUTION = "models/jaecoo_j7_model_attribution.txt"
 
-    val colors = listOf(CarColor.BEYAZ, CarColor.SIYAH, CarColor.GOLGE_GRI, CarColor.GUMUS,
-        CarColor.GRAFIT, CarColor.KUZEY_YESILI, CarColor.GUMUS_SIYAH)
-    val twoTone = setOf(CarColor.GRAFIT, CarColor.KUZEY_YESILI, CarColor.GUMUS_SIYAH)
+    val twoTone = setOf(CarColor.KUZEY_YESILI, CarColor.KIRMIZI_SIYAH, CarColor.GRAFIT, CarColor.GUMUS_SIYAH)
+    val colors = listOf(CarColor.BEYAZ, CarColor.SIYAH, CarColor.GOLGE_GRI, CarColor.GUMUS, CarColor.MODEL_YESILI) + twoTone
 
     fun isAvailable(context: Context): Boolean {
         return try {

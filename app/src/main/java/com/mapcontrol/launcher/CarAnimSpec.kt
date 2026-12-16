@@ -58,7 +58,8 @@ enum class CarColor(val key: String, @StringRes val label: Int, val swatch: Int)
     YILDIZ_MORU("yildiz_moru", R.string.car_color_yildiz_moru, 0xFF423056.toInt()),
     ZUMRUT_YESILI("zumrut_yesili", R.string.car_color_zumrut_yesili, 0xFF1F4E44.toInt()),
     ARTEMIS_SIYAH("artemis_siyah", R.string.car_color_artemis_siyah, 0xFF111214.toInt()),
-    GUMUS_SIYAH("gumus_siyah", R.string.car_color_omoda_silver_black, 0xFFB8BDC3.toInt());
+    GUMUS_SIYAH("gumus_siyah", R.string.car_color_omoda_silver_black, 0xFFB8BDC3.toInt()),
+    MODEL_YESILI("model_yesili", R.string.car_color_jaecoo_green, 0xFF465D4C.toInt());
 
     /** The additional 3D paint has no raster artwork; details and fallback views use graphite. */
     val rasterColor: CarColor get() = when (this) {
@@ -68,7 +69,7 @@ enum class CarColor(val key: String, @StringRes val label: Int, val swatch: Int)
         TEKNOLOJI_GRI -> GUMUS
         GOLGE_GRI -> GRAFIT
         KIRMIZI_SIYAH -> KIRMIZI
-        KUZEY_YESILI -> GRAFIT
+        KUZEY_YESILI, MODEL_YESILI -> GRAFIT
         KUM_GRI -> GUMUS
         ARTEMIS_SIYAH -> SIYAH
         YILDIZ_MORU -> MAVI

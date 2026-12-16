@@ -53,7 +53,8 @@ internal object CarPaintPalette {
     } else if (model == CarModel.TIGGO) {
         when (color) {
             CarColor.ARTEMIS_SIYAH -> CarColor.SIYAH
-            CarColor.GRAFIT, CarColor.BAMBU, CarColor.KUZEY_YESILI, CarColor.ZUMRUT_YESILI -> CarColor.GOLGE_GRI
+            CarColor.GRAFIT, CarColor.BAMBU, CarColor.KUZEY_YESILI, CarColor.ZUMRUT_YESILI,
+            CarColor.MODEL_YESILI -> CarColor.GOLGE_GRI
             CarColor.MAVI, CarColor.YILDIZ_MORU -> CarColor.TEKNOLOJI_GRI
             CarColor.KUM_GRI, CarColor.GUMUS_SIYAH -> CarColor.GUMUS
             CarColor.KIRMIZI -> CarColor.KIRMIZI_SIYAH
@@ -85,7 +86,7 @@ internal object CarPaintPalette {
             CarColor.BEYAZ_SIYAH -> CarColor.BEYAZ
             CarColor.GUMUS_SIYAH -> CarColor.GUMUS
             CarColor.BAMBU -> CarColor.GRAFIT
-            CarColor.KUZEY_YESILI -> CarColor.GRAFIT
+            CarColor.KUZEY_YESILI, CarColor.MODEL_YESILI -> CarColor.GRAFIT
             CarColor.KUM_GRI -> CarColor.GUMUS
             CarColor.ARTEMIS_SIYAH -> CarColor.SIYAH
             CarColor.YILDIZ_MORU -> CarColor.MAVI
@@ -104,10 +105,14 @@ internal object CarPaintPalette {
         OmodaPaint.option(color).label
     } else if (model == CarModel.JAECOO7) {
         when (color) {
+            CarColor.BEYAZ -> R.string.car_color_jaecoo_white
+            CarColor.SIYAH -> R.string.car_color_jaecoo_black
+            CarColor.GUMUS -> R.string.car_color_jaecoo_silver
             CarColor.GOLGE_GRI -> R.string.car_color_jaecoo_grey
             CarColor.GRAFIT -> R.string.car_color_jaecoo_grey_black
             CarColor.KUZEY_YESILI -> R.string.car_color_jaecoo_green_black
-            CarColor.GUMUS_SIYAH -> R.string.car_color_omoda_silver_black
+            CarColor.GUMUS_SIYAH -> R.string.car_color_jaecoo_silver_black
+            CarColor.KIRMIZI_SIYAH -> R.string.car_color_jaecoo_red_black
             else -> color.label
         }
     } else if (model == CarModel.TIGGO7_PM) {
@@ -150,7 +155,8 @@ internal object CarPaintPalette {
             CarColor.BEYAZ -> 0xFFE5E6E0.toInt()
             CarColor.GUMUS, CarColor.GUMUS_SIYAH -> 0xFFB4B9BD.toInt()
             CarColor.GOLGE_GRI, CarColor.GRAFIT -> 0xFF818B8D.toInt()
-            CarColor.KUZEY_YESILI -> 0xFF829486.toInt()
+            CarColor.MODEL_YESILI, CarColor.KUZEY_YESILI -> CarColor.MODEL_YESILI.swatch
+            CarColor.KIRMIZI, CarColor.KIRMIZI_SIYAH -> 0xFFA52635.toInt()
             else -> color.swatch
         }
     } else if (model == CarModel.TIGGO7_PM) {
