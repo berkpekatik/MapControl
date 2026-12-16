@@ -124,11 +124,13 @@ enum class CarModel(
     val scene3d: String? = null,
 ) {
     TIGGO("tiggo", "car_", R.drawable.car_roof_shade_closed, R.drawable.car_roof_shade_open, R.drawable.car_roof_open_hole, TIGGO_GEOMETRY),
-    JAECOO7("jaecoo7", "car_j7_", R.drawable.car_j7_roof_shade_closed, R.drawable.car_j7_roof_shade_open, R.drawable.car_j7_roof_open_hole, JAECOO7_GEOMETRY, "car3d/jaecoo7.glb"),
+    JAECOO7("jaecoo7", "car_j7_", R.drawable.car_j7_roof_shade_closed, R.drawable.car_j7_roof_shade_open, R.drawable.car_j7_roof_open_hole, JAECOO7_GEOMETRY),
     TIGGO8("tiggo8", "car_t8_", R.drawable.car_t8_roof_shade_closed, R.drawable.car_t8_roof_shade_open, R.drawable.car_t8_roof_open_hole, TIGGO8_GEOMETRY),
     TIGGO8_PM("tiggo8_pm", "car_t8_", R.drawable.car_t8_roof_shade_closed, R.drawable.car_t8_roof_shade_open, R.drawable.car_t8_roof_open_hole, TIGGO8_GEOMETRY),
     TIGGO7_PM("tiggo7_pm", "car_", R.drawable.car_roof_shade_closed, R.drawable.car_roof_shade_open, R.drawable.car_roof_open_hole, TIGGO_GEOMETRY),
     OMODA5("omoda5", "car_o5_", 0, 0, 0, TIGGO_GEOMETRY);
+
+    val supportsHoodAnimation: Boolean get() = this != JAECOO7
 
     val usesTiggo7Rig: Boolean get() = this == TIGGO || this == TIGGO7_PM
 

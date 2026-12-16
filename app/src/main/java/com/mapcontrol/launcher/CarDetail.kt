@@ -181,10 +181,12 @@ internal class CarDetailSheet(private val activity: Activity, private val onDemo
         }
         row(s(R.string.launcher_trunk), openClosed(m.trunk), m.trunk == true)
         if (omodaDemo) makeDemoRowClickable { LauncherDemo.toggleOpenPreview(setOf("trunk")) }
-        val hoodPreview = LauncherDemo.enabled && (CarModel.active != CarModel.OMODA5 || omodaDemo)
-        row(s(R.string.launcher_body_hood), if (hoodPreview) s(if (m.hood == true)
-            R.string.launcher_hood_preview_close else R.string.launcher_hood_preview_open) else openClosed(m.hood), m.hood == true)
-        if (hoodPreview) makeDemoRowClickable { LauncherDemo.toggleOpenPreview(setOf("hood")) }
+        if (CarModel.active.supportsHoodAnimation) {
+            val hoodPreview = LauncherDemo.enabled
+            row(s(R.string.launcher_body_hood), if (hoodPreview) s(if (m.hood == true)
+                R.string.launcher_hood_preview_close else R.string.launcher_hood_preview_open) else openClosed(m.hood), m.hood == true)
+            if (hoodPreview) makeDemoRowClickable { LauncherDemo.toggleOpenPreview(setOf("hood")) }
+        }
         val (windows, windowsOpen) = list(m.windows, WINDOW_NAMES)
         row(s(R.string.launcher_detail_windows), windows, windowsOpen)
         if (omoda3dDemo) makeDemoRowClickable {

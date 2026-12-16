@@ -299,10 +299,11 @@ class CarStageView(context: Context, allow3d: Boolean = false) : ViewGroup(conte
     fun setOpen(open: Set<CarPart>, animate: Boolean) {
         val anim = animate && isAttachedToWindow && isLaidOut
         view3d?.setTrunk(CarPart.TRUNK in open, anim)
-        view3d?.setHood(CarPart.HOOD in open, anim)
+        view3d?.setHood(model.supportsHoodAnimation && CarPart.HOOD in open, anim)
         view3d?.setDoors(BooleanArray(DOORS_3D.size) { DOORS_3D[it] in open }, anim)
         for (i in parts.indices) {
-            val want = parts[i] in open
+            val part = parts[i]
+            val want = part in open && (part != CarPart.HOOD || model.supportsHoodAnimation)
             val m = motions[i]
             if ((m.target == 1) == want && (anim || animators[i] == null)) continue
             animators[i]?.let { it.removeAllListeners(); it.cancel(); animators[i] = null; running-- }
