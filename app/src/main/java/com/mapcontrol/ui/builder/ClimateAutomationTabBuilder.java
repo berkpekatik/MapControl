@@ -411,6 +411,12 @@ public class ClimateAutomationTabBuilder implements ClimateAutomationEngine.List
                 ClimateAutomationStore.PASSENGER_VENT, R.string.climate_auto_passenger_vent, R.drawable.ic_climate_seat_cooling,
                 density, compactLayout));
 
+        root.addView(buildDualSeatCard(
+                R.string.climate_auto_rear_section,
+                ClimateAutomationStore.REAR_LEFT_HEAT, R.string.climate_auto_rear_left_heat, R.drawable.ic_climate_seat_heat,
+                ClimateAutomationStore.REAR_RIGHT_HEAT, R.string.climate_auto_rear_right_heat, R.drawable.ic_climate_seat_heat,
+                density, compactLayout));
+
         // SECTION 3: OTHER CONTROLS (CAM & DİREKSİYON) - Direksiyon, Ön Cam, Arka Cam
         root.addView(buildOtherControlsCard(density, compactLayout));
 
@@ -456,9 +462,10 @@ public class ClimateAutomationTabBuilder implements ClimateAutomationEngine.List
         headerRow.addView(sectionTitle, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
         TextView seatBadge = new TextView(context);
-        seatBadge.setText(heatId.contains("driver")
+        int badgeRes = heatId.contains("driver")
                 ? R.string.climate_auto_badge_driver
-                : R.string.climate_auto_badge_passenger);
+                : (heatId.contains("rear") ? R.string.climate_auto_badge_rear : R.string.climate_auto_badge_passenger);
+        seatBadge.setText(badgeRes);
         UiStyles.setTextSize(seatBadge, R.dimen.text_size_small);
         UiStyles.setFontStyle(seatBadge, Typeface.BOLD);
         seatBadge.setTextColor(UiStyles.color(context, R.color.oemAccent));
@@ -1296,6 +1303,8 @@ public class ClimateAutomationTabBuilder implements ClimateAutomationEngine.List
     private int accentFor(String id) {
         if (ClimateAutomationStore.DRIVER_HEAT.equals(id)
                 || ClimateAutomationStore.PASSENGER_HEAT.equals(id)
+                || ClimateAutomationStore.REAR_LEFT_HEAT.equals(id)
+                || ClimateAutomationStore.REAR_RIGHT_HEAT.equals(id)
                 || ClimateAutomationStore.STEER_HEAT.equals(id)
                 || ClimateAutomationStore.WINDSHIELD.equals(id)
                 || ClimateAutomationStore.REAR_DEFROST.equals(id)) {
