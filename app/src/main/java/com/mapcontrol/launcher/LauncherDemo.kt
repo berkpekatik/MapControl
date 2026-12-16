@@ -392,6 +392,7 @@ internal object LauncherDemo {
      * kapı açılıp kapanınca görülür.
      */
     const val EXTRA_LIGHTS = "launcher_demo_lights"
+    const val EXTRA_HEADLAMP_FLASH_MS = "launcher_demo_headlamp_flash_ms"
 
     @Volatile
     var lights: CarLights = CarLights.OFF

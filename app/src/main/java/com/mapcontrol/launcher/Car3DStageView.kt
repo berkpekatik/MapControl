@@ -226,6 +226,7 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
     // Vehicle state
     private var lights = CarLights.OFF
     private var lampMode: CarLampMode = CarLampMode.fromIndex(HomeScreenPrefs.carLampMode(context))
+    private var headlampFlashEndMs = 0L
     private val lampState get() = CarLampPolicy.resolve(lampMode, lights)
     private var blinking = false
     private var flashing = false
@@ -983,11 +984,11 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
 
             val desiredLift = when {
                 wantSlide -> 1f
-                roofSlideCurrent > 0.14f -> 1f
+                roofSlideCurrent > (if (model == CarModel.JAECOO7) 0.004f else 0.14f) -> 1f
                 else -> 0f
             }
             val desiredSlide = when {
-                wantSlide && roofLiftCurrent >= 0.78f -> roofSlideTarget
+                wantSlide && roofLiftCurrent >= (if (model == CarModel.JAECOO7) 0.98f else 0.78f) -> roofSlideTarget
                 wantSlide -> roofSlideCurrent
                 else -> 0f
             }
@@ -1082,9 +1083,9 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
 
                     when (model) {
                         CarModel.JAECOO7 -> {
-                            tmpMat[12] -= 0.620f * slideEase
-                            tmpMat[13] += 0.063f * liftEase
-                            rotateMatrixZ(tmpMat, -6.5f * tiltEase - 1.0f * liftEase)
+                            tmpMat[12] -= 0.625f * slideEase
+                            tmpMat[13] += (0.047f - 0.009f * slideEase) * liftEase
+                            rotateMatrixZ(tmpMat, -6.5f * tiltEase - (2.8f - 2.2f * slideEase) * liftEase)
                         }
                         CarModel.OMODA5 -> {
                             rotateMatrixZ(tmpMat, -5.2f * tiltEase)
@@ -1140,14 +1141,14 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
             }
 
             val deflectorChanged = roofDeflectorCurrent != prevDeflector || forceTransforms
-            if (deflectorChanged && (model.usesTiggo7Rig || model == CarModel.TIGGO8_PM)) {
+            if (deflectorChanged && (model.usesTiggo7Rig || model == CarModel.TIGGO8_PM || model == CarModel.JAECOO7)) {
                 val deflectorEase = smoothStep01(roofDeflectorCurrent)
                 if (sunroofDeflectorEntity != 0) {
                     baseMatrices[sunroofDeflectorEntity]?.let { base ->
                         System.arraycopy(base, 0, tmpMat, 0, 16)
                         if (deflectorEase > 0.005f) {
                             if (model.usesTiggo7Rig) rotateMatrixX(tmpMat, -19f * deflectorEase)
-                            else rotateMatrixZ(tmpMat, 19f * deflectorEase)
+                            else rotateMatrixZ(tmpMat, (if (model == CarModel.JAECOO7) -35f else 19f) * deflectorEase)
                         }
                         tm.getInstance(sunroofDeflectorEntity).takeIf { it != 0 }?.let { tm.setTransform(it, tmpMat) }
                     }
@@ -1169,6 +1170,10 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
             if (alertPulsing) applyWarningPulse(nowMs)
 
             // Only update turn-signal uniforms while blinking/flashing; idle state is applied statically in applyLightsStatic().
+            if (headlampFlashEndMs != 0L && nowMs >= headlampFlashEndMs) {
+                headlampFlashEndMs = 0L
+                if (model == CarModel.JAECOO7) applyJaecooLights(lampState)
+            }
             if (blinking || flashing) {
                 updateTurnBlinkEmissive(nowMs)
             }
@@ -1182,7 +1187,7 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
             }
             // Keep a retry even if the final animation pose was reached on a skipped frame.
             framePacer.onFrameResult(rendered)
-            val animating = dragging || partsMoving || windowsMoving || roofMoving || blinking || flashing
+            val animating = dragging || partsMoving || windowsMoving || roofMoving || blinking || flashing || headlampFlashEndMs != 0L
             warningOnlyRendering = alertPulsing && !animating && framePacer.pendingFrames == 0
             return animating || alertPulsing || framePacer.pendingFrames > 0
         } catch (t: Throwable) {
@@ -1408,6 +1413,13 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
 
     fun setLights(l: CarLights) = setLights(l.head, l.brake, l.reverse, l.blinkLeft, l.blinkRight, turnEpochMs = l.turnEpochMs, leftLampOn = l.leftLampOn, rightLampOn = l.rightLampOn, rearFog = l.rearFog, frontFog = l.frontFog, highBeam = l.highBeam)
 
+    internal fun flashHeadlamps(durationMs: Int) {
+        if (model != CarModel.JAECOO7 || !lampState.allowBlink) return
+        headlampFlashEndMs = SystemClock.uptimeMillis() + durationMs.coerceIn(100, 2000)
+        applyJaecooLights(lampState)
+        requestRender(3)
+    }
+
     fun flashHazard() {
         if (!active || blinking) return
         flashing = true
@@ -1549,8 +1561,8 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
         val leftActive = leftRequested && (flashing || lights.leftLampOn != false)
         val rightActive = rightRequested && (flashing || lights.rightLampOn != false)
         if (model == CarModel.JAECOO7) {
-            applyJaecooSignal("L", lamps, leftActive && (flashing || lights.leftLampOn == true || phase < .52f))
-            applyJaecooSignal("R", lamps, rightActive && (flashing || lights.rightLampOn == true || phase < .52f))
+            applyJaecooSignal("L", lamps, leftRequested, leftActive && (flashing || lights.leftLampOn == true || phase < .52f))
+            applyJaecooSignal("R", lamps, rightRequested, rightActive && (flashing || lights.rightLampOn == true || phase < .52f))
             return
         }
         val leftPhase = if (lights.leftLampOn == true) minOf(phase, 0.57f) else phase
@@ -1587,45 +1599,47 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
     }
 
     private fun applyJaecooLights(lamps: CarLampPolicy.State) {
-        val tail = if (lamps.brake) 3.2f else if (lamps.tail) 0.85f else 0f
+        val tail = if (lamps.tail) .85f else 0f
+        val highBeam = lamps.highBeam || (lamps.allowBlink && SystemClock.uptimeMillis() < headlampFlashEndMs)
         for (side in jaecooLampSides) {
-            setJaecooLamp("RearOuter_$side", tail, 1f, 0.07f, 0.035f)
+            setJaecooLamp("RearOuter_$side", tail, 1f, .07f, .035f)
+            setJaecooLamp("RearBrake_$side", if (lamps.brake) 1.65f else 0f, 1f, .006f, .004f)
             setJaecooLamp("LowBeam_$side", if (lamps.headlights) 5.2f else 0f, 1f, .98f, .94f)
-            setJaecooLamp("HighBeam_$side", if (lamps.highBeam) 7.0f else 0f, 1f, .99f, .96f)
+            setJaecooLamp("HighBeam_$side", if (highBeam) 7.0f else 0f, 1f, .99f, .96f)
             setJaecooLamp("FrontFog_$side", if (lamps.frontFog) 3.4f else 0f, 1f, .95f, .88f)
-            setJaecooLamp("PlateLight_$side", if (lamps.tail) .65f else 0f, 1f, .98f, .94f)
+            setJaecooLamp("PlateLight_$side", if (lamps.tail) .42f else 0f, 1f, .98f, .94f)
             setJaecooLamp("Reverse_$side", if (lamps.reverse) 2.8f else 0f, 1f, .98f, .94f)
         }
         setJaecooLamp("TailBar", tail, 1f, .07f, .035f)
         setJaecooLamp("ThirdBrake", if (lamps.brake) 3.5f else 0f, 1f, .025f, .015f)
-        setJaecooLamp("RearFog", if (lamps.rearFog) 3.1f else 0f, 1f, .035f, .015f)
+        setJaecooLamp("RearFog", if (JaecooLighting.rearFog(lamps)) 3.1f else 0f, 1f, .035f, .015f)
         scene?.let {
-            syncPoolHeadVisibility(it, showHeadBeam && (lamps.headlights || lamps.highBeam))
+            syncPoolHeadVisibility(it, showHeadBeam && (lamps.headlights || highBeam))
             syncPoolFogVisibility(it, showHeadBeam && lamps.frontFog)
         }
         for (material in poolHeadMats) {
-            material.setParameter("baseColorFactor", 1f, 1f, 1f, if (lamps.highBeam) .55f else .40f)
+            material.setParameter("baseColorFactor", 1f, 1f, 1f, if (highBeam) .55f else .40f)
         }
-        setEmissiveAll(poolHeadMats, if (lamps.highBeam) .33f else .18f, .94f, .97f, 1f)
+        setEmissiveAll(poolHeadMats, if (highBeam) .33f else .18f, .94f, .97f, 1f)
         setEmissiveAll(frontFogPoolMaterials, .14f, 1f, .98f, .93f)
     }
 
-    private fun applyJaecooSignal(side: String, lamps: CarLampPolicy.State, on: Boolean) {
+    private fun applyJaecooSignal(side: String, lamps: CarLampPolicy.State, requested: Boolean, on: Boolean) {
         val strength = if (on) 4.3f else 0f
         setJaecooLamp("MirrorTurn_$side", strength, 1f, .31f, .025f)
         setJaecooLamp("RearTurn_$side", strength, 1f, .31f, .025f)
+        setJaecooLamp("RearHatchTurn_$side", strength, 1f, .31f, .025f)
         if (on) {
             setJaecooLamp("FrontDrl_$side", strength, 1f, .31f, .025f)
         } else {
-            val drl = lamps.drl && !lamps.headlights && !lamps.highBeam && !lamps.frontFog
-            val strength = if (lamps.tail) .8f else if (drl) 2.0f else 0f
-            setJaecooLamp("FrontDrl_$side", strength, .94f, .97f, 1f)
+            setJaecooLamp("FrontDrl_$side", JaecooLighting.frontWhite(lamps, requested), .94f, .97f, 1f)
         }
     }
 
     private fun setJaecooLamp(name: String, strength: Float, r: Float, g: Float, b: Float) {
         val materials = jaecooLights[name].orEmpty()
-        if (name.startsWith("RearTurn_") || name.startsWith("Reverse_")) {
+        if (name.startsWith("RearTurn_") || name.startsWith("RearHatchTurn_") ||
+            name.startsWith("Reverse_") || name.startsWith("RearBrake_")) {
             for (material in materials) {
                 if (!emissiveCache.matches(material, r * strength, g * strength, b * strength)) {
                     material.setParameter("baseColorFactor", .05f, .05f, .05f, if (strength > 0f) 1f else 0f)

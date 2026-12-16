@@ -96,6 +96,7 @@ internal class LauncherCarView(context: Context) : FrameLayout(context) {
     fun setPartAlerts(fuelCapOpen: Boolean, engine: Boolean) { this.fuelCapOpen = fuelCapOpen; engineAlert = engine; scene?.setPartAlerts(fuelCapOpen, engine); art?.setPartAlerts(fuelCapOpen, engine) }
     // Raster-only floor reflection; the 3D scene has its own modeled platform.
     fun setFloorReflection(on: Boolean) { floorReflection = on; art?.setFloorReflection(on) }
+    fun flashHeadlamps(durationMs: Int) { scene?.flashHeadlamps(durationMs) }
     fun flashHazard() { scene?.flashHazard(); art?.flashHazard() }
     fun setActive(on: Boolean) { active = on; scene?.setActive(on); art?.setActive(on) }
     fun destroy() { disposed = true; scene?.destroy(); art?.setActive(false) }

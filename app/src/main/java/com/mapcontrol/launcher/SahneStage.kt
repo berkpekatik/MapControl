@@ -292,6 +292,8 @@ class SahneStage(private val activity: Activity, private val portraitLayout: Boo
         car.setLights(trip.lights)
     }
 
+    internal fun flashHeadlamps(durationMs: Int) = car.flashHeadlamps(durationMs)
+
     /** Spor ekranından araç detayı. */
     fun openCarDetail() = openDetail()
 
