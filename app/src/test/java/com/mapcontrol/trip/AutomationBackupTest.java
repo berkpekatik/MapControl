@@ -63,7 +63,9 @@ public class AutomationBackupTest {
         assertTrue(sun.getBoolean("speedGuard"));
         assertFalse(sun.getBoolean("closeAtNight"));
         JSONObject rules = doc.getJSONObject("climate").getJSONObject("rules");
-        assertEquals(7, rules.length());
+        assertEquals(9, rules.length());
+        assertTrue(rules.has("rear_left_heat"));
+        assertTrue(rules.has("rear_right_heat"));
         assertFalse(rules.has("climate")); // arayüzde gizli kural yedeğe girmez
         assertEquals(6, rules.getJSONObject("driver_heat").getInt("tempC"));
         assertFalse(sun.has("simulatedRain"));

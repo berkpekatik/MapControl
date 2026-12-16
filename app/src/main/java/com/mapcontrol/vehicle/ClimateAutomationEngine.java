@@ -125,6 +125,8 @@ public final class ClimateAutomationEngine {
     private static final int[] SETTING_IDS = {
             CarSettingID.ID_CAR_DRIVER_SEAT_HEAT,
             CarSettingID.ID_CAR_COPILOT_SEAT_HEAT,
+            CarSettingID.ID_CAR_RL_SEAT_HEAT_STATUS,
+            CarSettingID.ID_CAR_RR_VR_SEAT_HEAT_STATUS,
             CarSettingID.ID_CAR_DRIVER_SEAT_VENTILATION,
             CarSettingID.ID_CAR_COPILOT_SEAT_VENTILATION,
             CarSettingID.ID_CAR_STEER_WHEEL_HEAT,
@@ -855,6 +857,12 @@ public final class ClimateAutomationEngine {
             if (itemId == CarSettingID.ID_CAR_COPILOT_SEAT_HEAT) {
                 return ClimateAutomationStore.PASSENGER_HEAT;
             }
+            if (itemId == CarSettingID.ID_CAR_RL_SEAT_HEAT_STATUS) {
+                return ClimateAutomationStore.REAR_LEFT_HEAT;
+            }
+            if (itemId == CarSettingID.ID_CAR_RR_VR_SEAT_HEAT_STATUS) {
+                return ClimateAutomationStore.REAR_RIGHT_HEAT;
+            }
             if (itemId == CarSettingID.ID_CAR_DRIVER_SEAT_VENTILATION) {
                 return ClimateAutomationStore.DRIVER_VENT;
             }
@@ -1303,6 +1311,10 @@ public final class ClimateAutomationEngine {
                 return seatFeedbackMatches(id, CarSettingID.ID_CAR_DRIVER_SEAT_HEAT, rule.level);
             case ClimateAutomationStore.PASSENGER_HEAT:
                 return seatFeedbackMatches(id, CarSettingID.ID_CAR_COPILOT_SEAT_HEAT, rule.level);
+            case ClimateAutomationStore.REAR_LEFT_HEAT:
+                return seatFeedbackMatches(id, CarSettingID.ID_CAR_RL_SEAT_HEAT_STATUS, rule.level);
+            case ClimateAutomationStore.REAR_RIGHT_HEAT:
+                return seatFeedbackMatches(id, CarSettingID.ID_CAR_RR_VR_SEAT_HEAT_STATUS, rule.level);
             case ClimateAutomationStore.DRIVER_VENT:
                 return seatFeedbackMatches(id, CarSettingID.ID_CAR_DRIVER_SEAT_VENTILATION, rule.level);
             case ClimateAutomationStore.PASSENGER_VENT:
@@ -1415,6 +1427,12 @@ public final class ClimateAutomationEngine {
                 case ClimateAutomationStore.PASSENGER_HEAT:
                     sendSeatCommand(appContext, proxy, CarSettingID.ID_CAR_COPILOT_SEAT_HEAT, wireSeatLevel(rule.level));
                     break;
+                case ClimateAutomationStore.REAR_LEFT_HEAT:
+                    proxy.sendItemValue(MODULE_SETTING, CarSettingID.ID_CAR_RL_SEAT_HEAT_STATUS, wireSeatLevel(rule.level));
+                    break;
+                case ClimateAutomationStore.REAR_RIGHT_HEAT:
+                    proxy.sendItemValue(MODULE_SETTING, CarSettingID.ID_CAR_RR_VR_SEAT_HEAT_STATUS, wireSeatLevel(rule.level));
+                    break;
                 case ClimateAutomationStore.DRIVER_VENT:
                     sendSeatCommand(appContext, proxy, CarSettingID.ID_CAR_DRIVER_SEAT_VENTILATION, wireSeatLevel(rule.level));
                     break;
@@ -1525,6 +1543,12 @@ public final class ClimateAutomationEngine {
                     break;
                 case ClimateAutomationStore.PASSENGER_HEAT:
                     sendSeatCommand(appContext, proxy, CarSettingID.ID_CAR_COPILOT_SEAT_HEAT, 1);
+                    break;
+                case ClimateAutomationStore.REAR_LEFT_HEAT:
+                    proxy.sendItemValue(MODULE_SETTING, CarSettingID.ID_CAR_RL_SEAT_HEAT_STATUS, 1);
+                    break;
+                case ClimateAutomationStore.REAR_RIGHT_HEAT:
+                    proxy.sendItemValue(MODULE_SETTING, CarSettingID.ID_CAR_RR_VR_SEAT_HEAT_STATUS, 1);
                     break;
                 case ClimateAutomationStore.DRIVER_VENT:
                     sendSeatCommand(appContext, proxy, CarSettingID.ID_CAR_DRIVER_SEAT_VENTILATION, 1);

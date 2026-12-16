@@ -769,6 +769,8 @@
     <string name="climate_auto_compare_hint">Sıcaklık karşılaştırma koşulunu değiştir</string>
     <string name="climate_auto_driver_heat">Sürücü koltuk ısıtma</string>
     <string name="climate_auto_passenger_heat">Yolcu koltuk ısıtma</string>
+    <string name="climate_auto_rear_left_heat">Arka sol koltuk ısıtma</string>
+    <string name="climate_auto_rear_right_heat">Arka sağ koltuk ısıtma</string>
     <string name="climate_auto_driver_vent">Sürücü koltuk havalandırma</string>
     <string name="climate_auto_passenger_vent">Yolcu koltuk havalandırma</string>
     <string name="climate_auto_steer_heat">Direksiyon ısıtma</string>
@@ -1025,6 +1027,8 @@
     <string name="home_screen_car_model_help_tiggo8_pm">Ana ekranda Tiggo 8 Pro Max görünür (varsayılan 3D; istenirse 2D\'ye alınabilir).</string>
     <string name="climate_auto_badge_driver">SÜRÜCÜ</string>
     <string name="climate_auto_badge_passenger">YOLCU</string>
+    <string name="climate_auto_rear_section">Arka Koltuklar</string>
+    <string name="climate_auto_badge_rear">ARKA</string>
     <string name="climate_auto_cond_gt">%1$d°C üzerindeyken aç</string>
     <string name="climate_auto_cond_gte">%1$d°C ve üzerindeyken aç</string>
     <string name="climate_auto_cond_lt">%1$d°C altındayken aç</string>

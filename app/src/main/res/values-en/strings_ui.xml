@@ -744,6 +744,8 @@
     <string name="climate_auto_compare_hint">Change the temperature comparison condition</string>
     <string name="climate_auto_driver_heat">Driver seat heat</string>
     <string name="climate_auto_passenger_heat">Passenger seat heat</string>
+    <string name="climate_auto_rear_left_heat">Rear left seat heat</string>
+    <string name="climate_auto_rear_right_heat">Rear right seat heat</string>
     <string name="climate_auto_driver_vent">Driver seat ventilation</string>
     <string name="climate_auto_passenger_vent">Passenger seat ventilation</string>
     <string name="climate_auto_steer_heat">Steering-wheel heat</string>
@@ -1000,6 +1002,8 @@
     <string name="home_screen_car_model_help_tiggo8_pm">The home screen shows the Tiggo 8 Pro Max (3D by default; can be switched to 2D).</string>
     <string name="climate_auto_badge_driver">DRIVER</string>
     <string name="climate_auto_badge_passenger">PASSENGER</string>
+    <string name="climate_auto_rear_section">Rear Seats</string>
+    <string name="climate_auto_badge_rear">REAR</string>
     <string name="climate_auto_cond_gt">Turn on above %1$d°C</string>
     <string name="climate_auto_cond_gte">Turn on at or above %1$d°C</string>
     <string name="climate_auto_cond_lt">Turn on below %1$d°C</string>
