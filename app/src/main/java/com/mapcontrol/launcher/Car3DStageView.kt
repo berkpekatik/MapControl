@@ -213,7 +213,7 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
     // Camera spherical orbit state (strictly user-controlled)
     private var camYaw = DEFAULT_YAW
     private var camPitch = DEFAULT_PITCH
-    private var camDist = if (model == CarModel.JAECOO7) 5.58f else DEFAULT_DIST
+    private var camDist = DEFAULT_DIST
 
     // Touch orbit tracking
     private var downX = 0f
@@ -1618,10 +1618,10 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
             syncPoolFogVisibility(it, showHeadBeam && lamps.frontFog)
         }
         for (material in poolHeadMats) {
-            material.setParameter("baseColorFactor", 1f, 1f, 1f, if (highBeam) .55f else .40f)
+            material.setParameter("baseColorFactor", 1f, 1f, 1f, if (highBeam) .50f else .34f)
         }
-        setEmissiveAll(poolHeadMats, if (highBeam) .33f else .18f, .94f, .97f, 1f)
-        setEmissiveAll(frontFogPoolMaterials, .14f, 1f, .98f, .93f)
+        setEmissiveAll(poolHeadMats, if (highBeam) 1.35f else .65f, .95f, .98f, 1f)
+        setEmissiveAll(frontFogPoolMaterials, .55f, 1f, .98f, .93f)
     }
 
     private fun applyJaecooSignal(side: String, lamps: CarLampPolicy.State, requested: Boolean, on: Boolean) {

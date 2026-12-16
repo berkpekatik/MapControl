@@ -154,8 +154,9 @@ class JaecooModelTest {
 
         assertChildren("Trunk_Pivot", "Trunk_Pivot_TailBar_2", "Trunk_Pivot_ThirdBrake_2",
             "Trunk_Pivot_PlateLight_L_2", "Trunk_Pivot_PlateLight_R_2", "Plate_Rear",
-            "RearHatchTurn_L", "RearHatchTurn_R", "Reverse_L", "Reverse_R")
+            "Trunk_Pivot_Roof_Paint_0", "RearHatchTurn_L", "RearHatchTurn_R", "Reverse_L", "Reverse_R")
         assertChildren("J7", "J7_RearOuter_L_2", "J7_RearOuter_R_2", "J7_RearFog_2",
+            "J7_Roof_Paint_0", "Display_Platform",
             "RearTurn_L", "RearTurn_R", "RearBrake_L", "RearBrake_R", "Panorama_Guide_Rails", "Sunroof_Deflector")
         assertChildren("Sunroof_Glass", "Panorama_Sliding_Shoes")
         assertChildren("Sunroof_Deflector", "Panorama_Deflector")
@@ -165,6 +166,8 @@ class JaecooModelTest {
         assumeTrue(JaecooModelAssets.isAvailable(context))
         val previousPlate = LicensePlate.currentNumber(context)
         val preferences = context.getSharedPreferences(CarColorPrefs.PREFS_NAME, Context.MODE_PRIVATE)
+        val colorKey = CarColorPrefs.key(CarModel.JAECOO7)
+        val previousColor = preferences.getString(colorKey, null)
         val previous3d = preferences.all["jaecoo7_3d"] as? Boolean
         preferences.edit().putBoolean("jaecoo7_3d", true).commit()
         val activity = instrumentation.startActivitySync(Intent(context, HomeLauncherActivity::class.java)
@@ -200,6 +203,7 @@ class JaecooModelTest {
                 android.util.Log.i("JaecooModelTest",
                     "J7 ${window.width}x${window.height}, viewport ${running.width}x${running.height}, MSAA ${msaa.sampleCount}x")
                 LicensePlate.setNumber(context, "34 ABC 123")
+                for (paint in JaecooModelAssets.colors) CarColorPrefs.set(context, paint)
             }
             instrumentation.waitForIdleSync()
             instrumentation.runOnMainSync {
@@ -210,6 +214,7 @@ class JaecooModelTest {
             instrumentation.runOnMainSync { activity.finish() }
             LicensePlate.setNumber(context, previousPlate)
             preferences.edit().apply {
+                if (previousColor == null) remove(colorKey) else putString(colorKey, previousColor)
                 if (previous3d == null) remove("jaecoo7_3d") else putBoolean("jaecoo7_3d", previous3d)
             }.commit()
             CarModel.demoOverride = null
