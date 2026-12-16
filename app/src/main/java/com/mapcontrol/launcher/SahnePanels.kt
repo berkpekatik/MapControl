@@ -96,7 +96,7 @@ internal class GlassPanel(context: Context, glow: Boolean) : FrameLayout(context
     fun setGlow(glow: Boolean) {
         if (glow == glowing) return
         glowing = glow
-        background = if (glow) android.graphics.drawable.LayerDrawable(arrayOf(GlassDrawable(context), MediaGlow(context))) else GlassDrawable(context)
+        background = if (glow) android.graphics.drawable.LayerDrawable(arrayOf(containerGlass(context), MediaGlow(context))) else containerGlass(context)
     }
 
     /** [art]: değiştirilebilir panel zemini görseli ([SahneArt]); camın üstünde, içeriğin altında, köşelere kırpılı. */
