@@ -91,13 +91,13 @@ object HomeScreenPrefs {
         else -> true
     }
 
-    /** Independent 3D/2D selections: changing Tiggo 7 never changes the saved Tiggo 8 choice. Tiggo 7 and Omoda 5 start in 2D until tested on the car. */
+    /** Independent 3D/2D selections: changing Tiggo 7 never changes the saved Tiggo 8 choice. Tiggo 7, Omoda 5 and Jaecoo 7 start in 2D until tested on the car. */
     @JvmStatic fun model3d(context: Context): Boolean = model3d(context, CarModel.compute(context))
 
     fun model3d(context: Context, model: CarModel): Boolean = when (model) {
         CarModel.JAECOO7 -> JaecooModelAssets.isAvailable(context) &&
             context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .getBoolean(KEY_JAECOO7_3D, true)
+                .getBoolean(KEY_JAECOO7_3D, false)
         CarModel.OMODA5 -> context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getBoolean(KEY_OMODA5_3D, false)
         CarModel.TIGGO7_PM -> context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getBoolean(KEY_TIGGO7_PM_3D, true)
         CarModel.TIGGO -> context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getBoolean(KEY_TIGGO7_3D, false)

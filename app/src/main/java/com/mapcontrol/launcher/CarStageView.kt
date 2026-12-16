@@ -339,9 +339,9 @@ class CarStageView(context: Context, allow3d: Boolean = false) : ViewGroup(conte
      * bir geçişle belirir / söner.
      */
     internal fun setGlass(windows: Collection<BodyPart>, sunroof: Boolean, animate: Boolean) {
+        if (model == CarModel.OMODA5) return
         view3d?.setWindows(BooleanArray(WINDOWS_3D.size) { WINDOWS_3D[it] in windows },
             animate && isAttachedToWindow && isLaidOut)
-        if (model == CarModel.OMODA5) return
         var changed = false
         for (i in glasses.indices) {
             val want = if (glassKeys[i] == null) sunroof else glassKeys[i] in windows
@@ -382,8 +382,8 @@ class CarStageView(context: Context, allow3d: Boolean = false) : ViewGroup(conte
      * hiçbir şey çizilmez. Aynı durum hiçbir şey yapmaz.
      */
     fun setRoof(state: RoofState?, animate: Boolean) {
-        if (model == CarModel.OMODA5 && view3d == null) return
-        if (state == roof && animate) return
+        if (model == CarModel.OMODA5) return
+        if (state == roof) return
         val now = android.os.SystemClock.uptimeMillis()
         val anim = animate && isAttachedToWindow && isLaidOut && ValueAnimator.areAnimatorsEnabled()
         val prev = roof

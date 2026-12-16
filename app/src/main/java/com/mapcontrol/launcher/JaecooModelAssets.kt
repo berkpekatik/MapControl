@@ -11,12 +11,12 @@ internal object JaecooModelAssets {
     val twoTone = setOf(CarColor.KUZEY_YESILI, CarColor.KIRMIZI_SIYAH, CarColor.GRAFIT, CarColor.GUMUS_SIYAH)
     val colors = listOf(CarColor.BEYAZ, CarColor.SIYAH, CarColor.GOLGE_GRI, CarColor.GUMUS, CarColor.MODEL_YESILI) + twoTone
 
-    fun isAvailable(context: Context): Boolean {
-        return try {
-            context.assets.openFd(ASSET).close()
-            true
-        } catch (_: IOException) {
-            false
-        }
-    }
+    @Volatile private var available: Boolean? = null
+
+    fun isAvailable(context: Context): Boolean = available ?: try {
+        context.assets.openFd(ASSET).close()
+        true
+    } catch (_: IOException) {
+        false
+    }.also { available = it }
 }

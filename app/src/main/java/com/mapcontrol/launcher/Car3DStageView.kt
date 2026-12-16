@@ -583,10 +583,6 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
         loaded.releaseSourceData()
         scn.addEntities(loaded.entities)
         android.util.Log.i(TAG, "Loaded $modelAssetPath (${loaded.entities.size} entities)")
-        if (model == CarModel.JAECOO7) {
-            val msaa = filamentView?.multiSampleAntiAliasingOptions
-            Log.i(TAG, "J7 Filament MSAA enabled=${msaa?.enabled} samples=${msaa?.sampleCount}")
-        }
 
         // Capture articulated node base transforms
         val tm = eng.transformManager
@@ -765,7 +761,7 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
                 val mi = rm.getMaterialInstanceAt(rInst, p)
                 val name = mi.name
                 when {
-                    name == "Mat_J7_Roof_Paint" -> roofPaintMats.add(mi)
+                    model == CarModel.JAECOO7 && name == "Mat_J7_Roof_Paint" -> roofPaintMats.add(mi)
                     model == CarModel.JAECOO7 && name.startsWith("Mat_J7_") ->
                         jaecooLights.getOrPut(name.removePrefix("Mat_J7_")) { ArrayList() }.add(mi)
                     isPaintMaterial(name) -> {

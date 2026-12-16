@@ -314,8 +314,9 @@ class Tiggo7ModelTest {
         val prefs = context.getSharedPreferences("launcher_settings", Context.MODE_PRIVATE)
         val previous7 = prefs.all["tiggo7_3d"] as? Boolean
         val previous8 = HomeScreenPrefs.tiggo8Model3d(context)
-        val previousJ7 = HomeScreenPrefs.model3d(context, CarModel.JAECOO7)
+        val previousJ7 = prefs.all["jaecoo7_3d"] as? Boolean
         try {
+            prefs.edit().remove("jaecoo7_3d").commit()
             CarModel.demoOverride = CarModel.TIGGO
             HomeScreenPrefs.setModel3d(context, true)
             val threeD = HomeScreenPrefs.signature(context)
@@ -329,11 +330,12 @@ class Tiggo7ModelTest {
             HomeScreenPrefs.setModel3d(context, true)
             CarModel.demoOverride = CarModel.TIGGO
             assertFalse("Tiggo 8 must not change Tiggo 7's saved 2D selection", HomeScreenPrefs.model3d(context))
-            assertEquals(previousJ7, HomeScreenPrefs.model3d(context, CarModel.JAECOO7))
+            assertFalse(HomeScreenPrefs.model3d(context, CarModel.JAECOO7))
         } finally {
             HomeScreenPrefs.setTiggo8Model3d(context, previous8)
             prefs.edit().apply {
                 if (previous7 == null) remove("tiggo7_3d") else putBoolean("tiggo7_3d", previous7)
+                if (previousJ7 == null) remove("jaecoo7_3d") else putBoolean("jaecoo7_3d", previousJ7)
             }.commit()
             CarModel.demoOverride = previousOverride
         }
