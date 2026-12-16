@@ -16,3 +16,6 @@ customizable license plates, and geometry compression for the MapControl scene.
 Further refinements include reshaped mirror housings, paint occlusion texture
 padding, articulated tailgate trim, panoramic roof guides and a wind
 deflector, and separate rear position, brake, turn and reversing light regions.
+Final exterior detailing adds elongated mirror indicators and layered mirror
+finishes, corrects the door pillar trim mounting and upper seals, and applies
+a fixed black finish to the exterior roof rails.
