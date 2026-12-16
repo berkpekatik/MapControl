@@ -134,6 +134,7 @@ public class MainActivity extends AppCompatActivity {
     public static final int TAB_SPLIT_SCREEN = 15;
     public static final int TAB_SUNROOF_AUTOMATION = 16;
     public static final int TAB_DRIVE_AUTOMATION = SideRailBuilder.TAB_DRIVE_AUTOMATION;
+    private static final int TAB_EXTRA = SideRailBuilder.TAB_EXTRA;
     public static final int TAB_WALLPAPER_THEMES = SideRailBuilder.TAB_WALLPAPER_THEMES;
     public static final int TAB_FILE_BROWSER = SideRailBuilder.TAB_FILE_BROWSER;
     public static final int TAB_ABOUT = SideRailBuilder.TAB_ABOUT;
@@ -1394,6 +1395,11 @@ public class MainActivity extends AppCompatActivity {
         } else if (tabIndex == TAB_FILE_BROWSER && fileBrowserTabBuilder != null) {
             addTabChild(parent, fileBrowserTabBuilder.getView(), matchParent);
             fileBrowserTabBuilder.onTabVisible();
+        } else if (tabIndex == TAB_EXTRA) {
+            com.mapcontrol.ext.DevExtensions ext = com.mapcontrol.ext.DevExtensionsLoader.get();
+            if (ext != null) {
+                addTabChild(parent, ext.buildExtraTab(this), matchParent);
+            }
         }
     }
 
@@ -1405,6 +1411,16 @@ public class MainActivity extends AppCompatActivity {
         parent.addView(child, lp);
         if (child instanceof ScrollView) {
             ((ScrollView) child).scrollTo(0, 0);
+        }
+    }
+
+    private void setTopBarTitle(int tabIndex) {
+        com.mapcontrol.ext.DevExtensions ext = tabIndex == TAB_EXTRA ? com.mapcontrol.ext.DevExtensionsLoader.get() : null;
+        String extraTitle = ext == null ? null : ext.extraTabTitle(this);
+        if (extraTitle != null) {
+            topBarBuilder.setTitle(extraTitle);
+        } else {
+            topBarBuilder.setTitle(tabTitle(tabIndex));
         }
     }
 
@@ -1438,7 +1454,7 @@ public class MainActivity extends AppCompatActivity {
         updateNavigationDockParent();
         if (topBarBuilder != null) {
             topBarBuilder.setTopBarVisible(true);
-            topBarBuilder.setTitle(tabTitle(tabIndex));
+            setTopBarTitle(tabIndex);
         }
         if (tabIndex == 0 && wifiTabBuilder != null) {
             wifiTabBuilder.updateWifiStatus();
@@ -2018,7 +2034,7 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
         topBarBuilder.reapplyTheme();
-        topBarBuilder.setTitle(tabTitle(currentTab));
+        setTopBarTitle(currentTab);
     }
 
     /** Belirtilen sekmeyi yeni tema renkleriyle izole ve anında yeniden kurar (lazy theme loading). */

@@ -18,6 +18,8 @@ public final class SplitScreenStore {
     private static final String KEY_RATIO = "split_ratio";
     private static final String KEY_GESTURE = "split_gesture_code";
     private static final String KEY_AXIS = "split_axis";
+    private static final String KEY_CLOSE_X = "split_close_button_x";
+    private static final String KEY_CLOSE_Y = "split_close_button_y";
 
     /** Hareket kapalı. */
     public static final int GESTURE_OFF = 0;
@@ -70,6 +72,19 @@ public final class SplitScreenStore {
 
     public static void setGestureCode(Context context, int code) {
         prefs(context).edit().putInt(KEY_GESTURE, code).apply();
+    }
+
+    /** Yüzen "Bölmeyi kapat" düğmesinin yatay konumu (hareket aralığının oranı) ya da kayıt yoksa -1. */
+    public static float getCloseButtonX(Context context) {
+        return prefs(context).getFloat(KEY_CLOSE_X, -1f);
+    }
+
+    public static float getCloseButtonY(Context context) {
+        return prefs(context).getFloat(KEY_CLOSE_Y, -1f);
+    }
+
+    public static void setCloseButtonPosition(Context context, float x, float y) {
+        prefs(context).edit().putFloat(KEY_CLOSE_X, x).putFloat(KEY_CLOSE_Y, y).apply();
     }
 
     public static boolean hasPair(Context context) {

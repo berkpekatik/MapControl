@@ -55,6 +55,8 @@ public class SideRailBuilder {
     public static final int TAB_WALLPAPER_THEMES = 18;
     public static final int TAB_FILE_BROWSER = 19;
     public static final int TAB_ABOUT = 20;
+    /** Derlemeye göre var olan ek sekme ({@link com.mapcontrol.ext.DevExtensions}); yoksa menüde görünmez. */
+    public static final int TAB_EXTRA = 22;
 
     private final Context context;
     private final SharedPreferences prefs;
@@ -66,6 +68,7 @@ public class SideRailBuilder {
     private LinearLayout menuFileBrowser;
     private LinearLayout menuSettings;
     private LinearLayout menuAbout;
+    private LinearLayout menuExtra;
     private LinearLayout menuProjection;
     private LinearLayout menuDriveMode;
     private LinearLayout menuTest;
@@ -152,6 +155,8 @@ public class SideRailBuilder {
                 t(R.string.side_rail_split_screen));
         menuSettings = createRailMenuItemView(R.drawable.ic_mdi_cog, t(R.string.side_rail_settings));
         menuAbout = createRailMenuItemView(R.drawable.ic_mdi_information_outline, t(R.string.side_rail_about));
+        String extraTitle = extraTabTitle();
+        menuExtra = extraTitle == null ? null : createRailMenuItemView(R.drawable.ic_mdi_cog, extraTitle);
         menuHomeScreen = createRailMenuItemView(R.drawable.ic_mdi_view_grid, t(R.string.side_rail_home_screen));
         menuWallpaperThemes = createRailMenuItemView(R.drawable.ic_mdi_wallpaper, t(R.string.side_rail_wallpaper_themes));
 
@@ -174,6 +179,9 @@ public class SideRailBuilder {
         menuContainer.addView(menuVehicleInfo);
         menuContainer.addView(menuSettings);
         menuContainer.addView(menuAbout);
+        if (menuExtra != null) {
+            menuContainer.addView(menuExtra);
+        }
         menuContainer.addView(menuHomeScreen);
         menuContainer.addView(menuWallpaperThemes);
 
@@ -242,6 +250,8 @@ public class SideRailBuilder {
                 t(R.string.side_rail_split_screen));
         menuSettings = createPortraitRailItem(R.drawable.ic_mdi_cog, t(R.string.side_rail_settings));
         menuAbout = createPortraitRailItem(R.drawable.ic_mdi_information_outline, t(R.string.side_rail_about));
+        String extraTitle = extraTabTitle();
+        menuExtra = extraTitle == null ? null : createPortraitRailItem(R.drawable.ic_mdi_cog, extraTitle);
         menuHomeScreen = createPortraitRailItem(R.drawable.ic_mdi_view_grid, t(R.string.side_rail_home_screen));
         menuWallpaperThemes = createPortraitRailItem(R.drawable.ic_mdi_wallpaper, t(R.string.side_rail_wallpaper_themes));
 
@@ -264,6 +274,9 @@ public class SideRailBuilder {
         menuContainer.addView(menuVehicleInfo);
         menuContainer.addView(menuSettings);
         menuContainer.addView(menuAbout);
+        if (menuExtra != null) {
+            menuContainer.addView(menuExtra);
+        }
         menuContainer.addView(menuHomeScreen);
         menuContainer.addView(menuWallpaperThemes);
 
@@ -391,6 +404,17 @@ public class SideRailBuilder {
             callback.onTabSelected(TAB_FILE_BROWSER, t(R.string.side_rail_file_browser));
             updateMenuSelection(menuFileBrowser);
         });
+        if (menuExtra != null) {
+            menuExtra.setOnClickListener(v -> {
+                callback.onTabSelected(TAB_EXTRA, extraTabTitle());
+                updateMenuSelection(menuExtra);
+            });
+        }
+    }
+
+    private String extraTabTitle() {
+        com.mapcontrol.ext.DevExtensions ext = com.mapcontrol.ext.DevExtensionsLoader.get();
+        return ext == null ? null : ext.extraTabTitle(context);
     }
 
     /** Icerik tam genislik istedi (or. Kamera 360 izleme ekrani); launcher modundan bagimsiz. */
@@ -731,6 +755,9 @@ public class SideRailBuilder {
             case TAB_ABOUT:
                 updateMenuSelection(menuAbout);
                 break;
+            case TAB_EXTRA:
+                updateMenuSelection(menuExtra);
+                break;
             default:
                 break;
         }
@@ -873,7 +900,7 @@ public class SideRailBuilder {
     private LinearLayout[] menuRows() {
         return new LinearLayout[]{
                 menuWifi, menuFileUpload, menuProjection, menuVehicleInfo,
-                menuSettings, menuApps, menuDriveMode, menuTest, menuWelcomeSound, menuEqualizer, menuClimateAutomation, menuSunroofAutomation, menuDriveAutomation, menuFaceRecognition, menuCamera360, menuSplitScreen, menuHomeScreen, menuWallpaperThemes, menuFileBrowser, menuAbout
+                menuSettings, menuApps, menuDriveMode, menuTest, menuWelcomeSound, menuEqualizer, menuClimateAutomation, menuSunroofAutomation, menuDriveAutomation, menuFaceRecognition, menuCamera360, menuSplitScreen, menuHomeScreen, menuWallpaperThemes, menuFileBrowser, menuAbout, menuExtra
         };
     }
 

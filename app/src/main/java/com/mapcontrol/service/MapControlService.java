@@ -141,6 +141,14 @@ public class MapControlService extends Service {
         handler = new Handler(Looper.getMainLooper());
         com.mapcontrol.nav.HudNavigationManager.get(this).start();
         scheduler = Executors.newSingleThreadScheduledExecutor();
+        com.mapcontrol.ext.DevExtensions ext = com.mapcontrol.ext.DevExtensionsLoader.get();
+        if (ext != null) {
+            try {
+                ext.onServiceCreate(this);
+            } catch (Throwable t) {
+                Log.w(TAG, "uzantı onServiceCreate", t);
+            }
+        }
         // Sesli asistan: "Chery asistanını kapat" açıksa yeniden uygula; asistan kaldırıldıysa Chery'yi geri aç.
         scheduler.execute(() -> {
             try {
@@ -354,6 +362,14 @@ public class MapControlService extends Service {
     public void onDestroy() {
         if (handler != null) handler.removeCallbacks(overlayPushTick);
         com.mapcontrol.util.DiagJournal.event("hizmet", "MapControlService onDestroy");
+        com.mapcontrol.ext.DevExtensions ext = com.mapcontrol.ext.DevExtensionsLoader.get();
+        if (ext != null) {
+            try {
+                ext.onServiceDestroy(this);
+            } catch (Throwable t) {
+                Log.w(TAG, "uzantı onServiceDestroy", t);
+            }
+        }
         com.mapcontrol.nav.HudNavigationManager.get(this).stop();
         if (gesturePrefListener != null) {
             TargetPackageStore.prefs(this).unregisterOnSharedPreferenceChangeListener(gesturePrefListener);

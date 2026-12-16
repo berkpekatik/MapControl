@@ -92,6 +92,14 @@ public final class ClimateAutomationStore {
         prefs.edit().remove(RUNTIME_LAST_RUN_PREFIX + id).apply();
     }
 
+    /**
+     * Arka koltuk ısıtma kartı: VDBus'ta "arka ısıtma var" bayrağı yok; yalnız arka ısıtması araçta doğrulanmış
+     * Tiggo 8 ekranında (T18T28, 2560x1440) gösterilir. Başka araçta kural daha önce açıldıysa kapatılabilsin diye görünür kalır.
+     */
+    public static boolean showRearSeatHeat(boolean tiggo8Screen, boolean rearLeftOn, boolean rearRightOn) {
+        return tiggo8Screen || rearLeftOn || rearRightOn;
+    }
+
     public static boolean usesHeatLevel(String id) {
         return DRIVER_HEAT.equals(id)
                 || PASSENGER_HEAT.equals(id)

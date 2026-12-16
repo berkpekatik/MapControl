@@ -411,11 +411,17 @@ public class ClimateAutomationTabBuilder implements ClimateAutomationEngine.List
                 ClimateAutomationStore.PASSENGER_VENT, R.string.climate_auto_passenger_vent, R.drawable.ic_climate_seat_cooling,
                 density, compactLayout));
 
-        root.addView(buildDualSeatCard(
-                R.string.climate_auto_rear_section,
-                ClimateAutomationStore.REAR_LEFT_HEAT, R.string.climate_auto_rear_left_heat, R.drawable.ic_climate_seat_heat,
-                ClimateAutomationStore.REAR_RIGHT_HEAT, R.string.climate_auto_rear_right_heat, R.drawable.ic_climate_seat_heat,
-                density, compactLayout));
+        if (ClimateAutomationStore.showRearSeatHeat(
+                com.mapcontrol.launcher.VehicleProfile.Companion.detectFromDisplay(context)
+                        == com.mapcontrol.launcher.VehicleProfile.TIGGO8,
+                ClimateAutomationStore.getRule(prefs, ClimateAutomationStore.REAR_LEFT_HEAT).enabled,
+                ClimateAutomationStore.getRule(prefs, ClimateAutomationStore.REAR_RIGHT_HEAT).enabled)) {
+            root.addView(buildDualSeatCard(
+                    R.string.climate_auto_rear_section,
+                    ClimateAutomationStore.REAR_LEFT_HEAT, R.string.climate_auto_rear_left_heat, R.drawable.ic_climate_seat_heat,
+                    ClimateAutomationStore.REAR_RIGHT_HEAT, R.string.climate_auto_rear_right_heat, R.drawable.ic_climate_seat_heat,
+                    density, compactLayout));
+        }
 
         // SECTION 3: OTHER CONTROLS (CAM & DİREKSİYON) - Direksiyon, Ön Cam, Arka Cam
         root.addView(buildOtherControlsCard(density, compactLayout));
