@@ -178,6 +178,7 @@ public class MapControlService extends Service {
             com.mapcontrol.launcher.ClimatePanelGuard.INSTANCE.start(this);
         }
         SunroofAutomationEngine.getInstance(this).start();
+        com.mapcontrol.vehicle.DriveAutomationEngine.getInstance(this).start();
         SunroofGestureOverlayManager.getInstance(this).startIfEnabled();
         // Kamera 360 > sinyalde göstergede yan kamera (anahtar kapalıysa yalnızca ayarı dinler).
         com.mapcontrol.dvr.TurnCamera.INSTANCE.start(this);
@@ -373,6 +374,7 @@ public class MapControlService extends Service {
         AudioEqualizerController.release();
         ClimateAutomationEngine.getInstance(this).stop();
         SunroofAutomationEngine.getInstance(this).stop();
+        com.mapcontrol.vehicle.DriveAutomationEngine.getInstance(this).stop();
         SunroofGestureOverlayManager.getInstance(this).stop();
         com.mapcontrol.dvr.TurnCamera.INSTANCE.stop();
         DmsFaceRecognitionManager.stop(this);
@@ -699,6 +701,10 @@ public class MapControlService extends Service {
     private void applyDriveModeIfNeeded() {
         try {
             
+            if (com.mapcontrol.vehicle.DriveAutomationStore.isEnabled(this)) {
+                log("ℹ️ Sürüş Otomasyonu açık, hafıza modu atlandı");
+                return;
+            }
             SharedPreferences prefs = getSharedPreferences("MapControlPrefs", MODE_PRIVATE);
             int driveModeSetting = prefs.getInt("driveModeSetting", -1); // -1 = "Hiçbiri" seçili
             
@@ -746,16 +752,12 @@ public class MapControlService extends Service {
      */
     private void applyDriveModeInternal(int mode) {
         try {
-            CarInfoProxy carInfo = CarInfoProxy.getInstance();
-            
             int valueToSend = mode;
-            if (mode == 7) {
-                valueToSend = 7; // SAND
+            // MODULE_NEW_ENERGY / NewEnergyID.ID_DRIVE_MODE = 4
+            if (!com.mapcontrol.vehicle.DriveModeIo.write(valueToSend)) {
+                log("⚠️ Sürüş modu yazılamadı (CarInfoProxy bağlı değil)");
+                return;
             }
-            
-            // MODULE_NEW_ENERGY = 327682
-            // ID 4 = Drive Mode (NewEnergyID.ID_DRIVE_MODE = 4)
-            carInfo.sendItemValue(VDEventCarInfo.MODULE_NEW_ENERGY, 4, valueToSend);
             
             lastAppliedDriveMode = mode; // Orijinal modu sakla (6 veya 7)
             

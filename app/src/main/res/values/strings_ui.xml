@@ -1315,4 +1315,32 @@
     <string name="about_contributors_offline">Offline or could not be loaded. Connect to the internet and try again.</string>
     <string name="about_contributors_empty">No contributors to show yet.</string>
     <string name="about_contributors_refresh">Refresh</string>
+    <!-- Sürüş Otomasyonu -->
+    <string name="side_rail_drive_automation">Drive Automation</string>
+    <string name="drive_auto_title">Drive Automation</string>
+    <string name="drive_auto_notice_cancel">Cancel</string>
+    <string name="drive_auto_memory_overridden">Drive Automation manages the mode while on</string>
+    <string name="drive_auto_status_paused">Changed manually, automation paused</string>
+    <string name="drive_auto_status_rejected">Vehicle rejected the change</string>
+    <string name="drive_auto_status_off">Off</string>
+    <string name="drive_auto_status_waiting">Waiting for ignition</string>
+    <string name="drive_auto_status_pending">Pending: %1$s · %2$d s</string>
+    <string name="drive_auto_status_last">Last: %1$s %2$s</string>
+    <string name="drive_auto_new_profile">+ New</string>
+    <string name="drive_auto_new_profile_name">Profile %1$d</string>
+    <string name="drive_auto_delete_profile">Delete profile</string>
+    <string name="drive_auto_add_rule">+ Add rule</string>
+    <string name="drive_auto_kmh">km/h</string>
+    <string name="drive_auto_countdown">Notice before switching</string>
+    <string name="drive_auto_countdown_value">%1$d s</string>
+    <string name="drive_auto_notice_pos">Notice card position</string>
+    <string name="drive_auto_notice_pos_hint">Tap a spot to preview the card for 3 s</string>
+    <string name="drive_auto_return_none">No return</string>
+    <string name="drive_auto_return_none_short">↓ no return</string>
+    <string name="drive_auto_mode_keep">Free</string>
+    <string name="drive_auto_return_title">%1$s → %2$s return</string>
+    <string name="drive_auto_return_hint">Switches back after 5 s below this speed (switch-up at %1$d)</string>
+    <string name="drive_auto_return_value">below %1$d km/h</string>
+    <string name="drive_auto_return_short">↓ back below %1$d</string>
+    <string name="drive_auto_countdown_hint">0 = switch directly, no notice</string>
 </resources>

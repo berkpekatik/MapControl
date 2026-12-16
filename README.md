@@ -28,6 +28,7 @@ Launcher, sürüş hafızası, otomasyon, gösterge ekranı ve daha fazlası, te
 | 🏠 **Launcher** | Tam ekran ana sayfa: saat, hava durumu, araç ölçümleri, müzik, kısayollar; Tiggo 7, Tiggo 7 Pro Max, Tiggo 8 ve Tiggo 8 Pro Max'te platform üzerinde döndürülebilir 3D araç (isteğe bağlı 2D), plaka ve arka plan rengi; 15 Aralık - 2 Ocak arasında isteğe bağlı kar efekti |
 | ❄️ **Alt bar klima tuşları** | Tiggo 7 ve Jaecoo dikey ekran alt barına isteğe bağlı klima/hava akışı tuşları |
 | 🚗 **Sürüş hafızası** | Eco, Normal, Sport, Snow, Mud, Offroad, Sand ve sürücü yardımları araç açılınca otomatik uygulanır |
+| 🏁 **Sürüş otomasyonu** | Hız aralığına göre Eco / Normal / Sport (ya da "Serbest": dokunma) profilleri; geçiş başına geri dönüş hızı veya "geri dönme", isteğe bağlı geri sayımlı mini halka bildirim (orta ekran ya da gösterge, 9 konum), elle mod değişince o sürüş için duraklar |
 | 🙂 **Yüz tanıma** | DMS kamerasıyla sürücüyü tanır, kayıtlı koltuk hafızasını uygular |
 | 🌡️ **Otomasyon** | Dış sıcaklığa göre klima, koltuk ısıtma/havalandırma, direksiyon ısıtması |
 | ☀️ **Cam tavan** | Açma, perde konumu, hızda veya yağmurda otomatik kapanma |

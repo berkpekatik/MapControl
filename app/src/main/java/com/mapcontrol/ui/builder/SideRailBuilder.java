@@ -50,6 +50,7 @@ public class SideRailBuilder {
     private static final int TAB_CAMERA_360 = 14;
     private static final int TAB_SPLIT_SCREEN = 15;
     private static final int TAB_SUNROOF_AUTOMATION = 16;
+    public static final int TAB_DRIVE_AUTOMATION = 21;
     private static final int TAB_HOME_SCREEN = 17;
     public static final int TAB_WALLPAPER_THEMES = 18;
     public static final int TAB_FILE_BROWSER = 19;
@@ -74,6 +75,7 @@ public class SideRailBuilder {
     private LinearLayout menuClimateAutomation;
     private LinearLayout menuFaceRecognition;
     private LinearLayout menuSunroofAutomation;
+    private LinearLayout menuDriveAutomation;
     private LinearLayout menuHomeScreen;
     private LinearLayout menuWallpaperThemes;
     private LinearLayout menuVehicleInfo;
@@ -137,6 +139,8 @@ public class SideRailBuilder {
                 t(R.string.side_rail_climate_automation));
         menuSunroofAutomation = createRailMenuItemView(R.drawable.ic_mdi_car_sunroof,
                 t(R.string.side_rail_sunroof_automation));
+        menuDriveAutomation = createRailMenuItemView(R.drawable.ic_mdi_speedometer,
+                t(R.string.side_rail_drive_automation));
         menuFaceRecognition = createRailMenuItemView(R.drawable.ic_mdi_account,
                 t(R.string.side_rail_face_recognition));
         menuTest = createRailMenuItemView(R.drawable.ic_mdi_camera, t(R.string.side_rail_camera));
@@ -160,6 +164,7 @@ public class SideRailBuilder {
         menuContainer.addView(menuEqualizer);
         menuContainer.addView(menuClimateAutomation);
         menuContainer.addView(menuSunroofAutomation);
+        menuContainer.addView(menuDriveAutomation);
         menuContainer.addView(menuFaceRecognition);
         menuTest.setVisibility(View.GONE);
         menuContainer.addView(menuTest);
@@ -224,6 +229,8 @@ public class SideRailBuilder {
                 t(R.string.side_rail_climate_automation));
         menuSunroofAutomation = createPortraitRailItem(R.drawable.ic_mdi_car_sunroof,
                 t(R.string.side_rail_sunroof_automation));
+        menuDriveAutomation = createPortraitRailItem(R.drawable.ic_mdi_speedometer,
+                t(R.string.side_rail_drive_automation));
         menuFaceRecognition = createPortraitRailItem(R.drawable.ic_mdi_account,
                 t(R.string.side_rail_face_recognition));
         menuTest = createPortraitRailItem(R.drawable.ic_mdi_camera, t(R.string.side_rail_camera));
@@ -247,6 +254,7 @@ public class SideRailBuilder {
         menuContainer.addView(menuEqualizer);
         menuContainer.addView(menuClimateAutomation);
         menuContainer.addView(menuSunroofAutomation);
+        menuContainer.addView(menuDriveAutomation);
         menuContainer.addView(menuFaceRecognition);
         menuTest.setVisibility(View.GONE);
         menuContainer.addView(menuTest);
@@ -343,6 +351,11 @@ public class SideRailBuilder {
             updateMenuSelection(menuSunroofAutomation);
         });
 
+        menuDriveAutomation.setOnClickListener(v -> {
+            callback.onTabSelected(TAB_DRIVE_AUTOMATION, t(R.string.side_rail_drive_automation));
+            updateMenuSelection(menuDriveAutomation);
+        });
+
         menuFaceRecognition.setOnClickListener(v -> openEarlyAccessMenu(
                 "dmsFaceBetaWarningSeen",
                 t(R.string.dms_recognition_title),
@@ -405,6 +418,7 @@ public class SideRailBuilder {
         showRow(menuEqualizer, MenuTabs.EQUALIZER, cards);
         showRow(menuClimateAutomation, MenuTabs.CLIMATE_AUTOMATION, cards);
         showRow(menuSunroofAutomation, MenuTabs.SUNROOF_AUTOMATION, cards);
+        showRow(menuDriveAutomation, MenuTabs.DRIVE_AUTOMATION, cards);
         showRow(menuFaceRecognition, MenuTabs.FACE_RECOGNITION, cards);
         showRow(menuCamera360, MenuTabs.CAMERA_360, cards);
         showRow(menuSplitScreen, MenuTabs.SPLIT_SCREEN, cards);
@@ -693,6 +707,9 @@ public class SideRailBuilder {
             case TAB_SUNROOF_AUTOMATION:
                 updateMenuSelection(menuSunroofAutomation);
                 break;
+            case TAB_DRIVE_AUTOMATION:
+                updateMenuSelection(menuDriveAutomation);
+                break;
             case TAB_FACE_RECOGNITION:
                 updateMenuSelection(menuFaceRecognition);
                 break;
@@ -856,7 +873,7 @@ public class SideRailBuilder {
     private LinearLayout[] menuRows() {
         return new LinearLayout[]{
                 menuWifi, menuFileUpload, menuProjection, menuVehicleInfo,
-                menuSettings, menuApps, menuDriveMode, menuTest, menuWelcomeSound, menuEqualizer, menuClimateAutomation, menuSunroofAutomation, menuFaceRecognition, menuCamera360, menuSplitScreen, menuHomeScreen, menuWallpaperThemes, menuFileBrowser, menuAbout
+                menuSettings, menuApps, menuDriveMode, menuTest, menuWelcomeSound, menuEqualizer, menuClimateAutomation, menuSunroofAutomation, menuDriveAutomation, menuFaceRecognition, menuCamera360, menuSplitScreen, menuHomeScreen, menuWallpaperThemes, menuFileBrowser, menuAbout
         };
     }
 

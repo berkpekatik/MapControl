@@ -170,6 +170,17 @@ public class DriveModeTabBuilder {
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT));
 
+        // Sürüş Otomasyonu açıkken modu o yönetir: hafıza seçimi pasif.
+        final boolean automationOwnsMode = com.mapcontrol.vehicle.DriveAutomationStore.isEnabled(context);
+        if (automationOwnsMode) {
+            TextView automationNote = new TextView(context);
+            automationNote.setText(R.string.drive_auto_memory_overridden);
+            UiStyles.setTextSize(automationNote, R.dimen.text_size_small);
+            automationNote.setTextColor(UiStyles.color(context, R.color.oemAccent));
+            automationNote.setPadding(0, Math.round(4 * density), 0, Math.round(8 * density));
+            driveModeContent.addView(automationNote);
+        }
+
         LinearLayout driveModeTrack = new LinearLayout(context);
         driveModeTrack.setOrientation(LinearLayout.HORIZONTAL);
         driveModeTrack.setBackgroundColor(Color.TRANSPARENT);
@@ -293,6 +304,10 @@ public class DriveModeTabBuilder {
                 driveModeRadioGroup.check(radioId);
             });
             driveModeRadioGroup.addView(modeCard, cardParams);
+            if (automationOwnsMode) {
+                modeCard.setEnabled(false);
+                modeCard.setAlpha(0.45f);
+            }
             if (modeValue == -1 || (modeValue >= 3 && !fourWheelModes.isChecked())) {
                 modeCard.setVisibility(View.GONE);
             }

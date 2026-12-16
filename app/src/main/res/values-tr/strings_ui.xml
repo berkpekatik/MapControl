@@ -1334,4 +1334,32 @@
     <string name="about_contributors_offline">Çevrimdışı ya da yüklenemedi. İnternete bağlanıp tekrar deneyin.</string>
     <string name="about_contributors_empty">Henüz gösterilecek katkıcı yok.</string>
     <string name="about_contributors_refresh">Yenile</string>
+    <!-- Sürüş Otomasyonu -->
+    <string name="side_rail_drive_automation">Sürüş Otomasyonu</string>
+    <string name="drive_auto_title">Sürüş Otomasyonu</string>
+    <string name="drive_auto_notice_cancel">İptal</string>
+    <string name="drive_auto_memory_overridden">Sürüş Otomasyonu açıkken modu o yönetir</string>
+    <string name="drive_auto_status_paused">Elle değiştirildi, otomasyon duraklatıldı</string>
+    <string name="drive_auto_status_rejected">Araç kabul etmedi</string>
+    <string name="drive_auto_status_off">Kapalı</string>
+    <string name="drive_auto_status_waiting">Kontak bekleniyor</string>
+    <string name="drive_auto_status_pending">Bekleyen: %1$s · %2$d sn</string>
+    <string name="drive_auto_status_last">Son: %1$s %2$s</string>
+    <string name="drive_auto_new_profile">+ Yeni</string>
+    <string name="drive_auto_new_profile_name">Profil %1$d</string>
+    <string name="drive_auto_delete_profile">Profili sil</string>
+    <string name="drive_auto_add_rule">+ Kural ekle</string>
+    <string name="drive_auto_kmh">km/s</string>
+    <string name="drive_auto_countdown">Geçiş öncesi bildirim</string>
+    <string name="drive_auto_countdown_value">%1$d sn</string>
+    <string name="drive_auto_notice_pos">Bildirim kartı konumu</string>
+    <string name="drive_auto_notice_pos_hint">Bir yere dokun, kart 3 sn orada görünsün</string>
+    <string name="drive_auto_return_none">Geri dönme</string>
+    <string name="drive_auto_return_none_short">↓ geri dönmez</string>
+    <string name="drive_auto_mode_keep">Serbest</string>
+    <string name="drive_auto_return_title">%1$s → %2$s dönüşü</string>
+    <string name="drive_auto_return_hint">Hız bunun altında 5 sn kalınca geri döner (geçiş %1$d)</string>
+    <string name="drive_auto_return_value">%1$d km/s altı</string>
+    <string name="drive_auto_return_short">↓ %1$d altı geri</string>
+    <string name="drive_auto_countdown_hint">0 = direkt geçiş, bildirim yok</string>
 </resources>

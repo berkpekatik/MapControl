@@ -23,6 +23,7 @@ object MenuTabs {
     const val WALLPAPER = 18
     const val FILE_BROWSER = 19
     const val ABOUT = 20
+    const val DRIVE_AUTOMATION = 21
 }
 
 /**
@@ -36,7 +37,7 @@ enum class MenuCard(val tabs: Set<Int>, val beta: Boolean = false) {
     MAP(setOf(MenuTabs.PROJECTION, MenuTabs.SPLIT_SCREEN)),
     SOUND(setOf(MenuTabs.EQUALIZER)),
     WELCOME(setOf(MenuTabs.WELCOME_SOUND)),
-    AUTOMATION(setOf(MenuTabs.CLIMATE_AUTOMATION, MenuTabs.SUNROOF_AUTOMATION)),
+    AUTOMATION(setOf(MenuTabs.CLIMATE_AUTOMATION, MenuTabs.SUNROOF_AUTOMATION, MenuTabs.DRIVE_AUTOMATION)),
     MEMORY(setOf(MenuTabs.DRIVE_MODE)),
     FILES(setOf(MenuTabs.FILE_BROWSER)),
     /** Eskiden yüz tanımayla tek karttı; ad korunur ki kayıtlı seçim 360° kamerada kalsın. */
