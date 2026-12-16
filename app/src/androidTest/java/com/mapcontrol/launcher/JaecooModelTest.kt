@@ -162,7 +162,7 @@ class JaecooModelTest {
         assertChildren("Sunroof_Deflector", "Panorama_Deflector")
     }
 
-    @Test fun activityLoadsPreviewWithFourSamplesAndUpdatesPlateInPlace() {
+    @Test fun activityLoadsPreviewWithTwoSamplesAndUpdatesPlateInPlace() {
         assumeTrue(JaecooModelAssets.isAvailable(context))
         val previousPlate = LicensePlate.currentNumber(context)
         val preferences = context.getSharedPreferences(CarColorPrefs.PREFS_NAME, Context.MODE_PRIVATE)
@@ -198,7 +198,7 @@ class JaecooModelTest {
             instrumentation.runOnMainSync {
                 val msaa = (viewField.get(running) as FilamentView).multiSampleAntiAliasingOptions
                 assertTrue(msaa.enabled)
-                assertEquals(4, msaa.sampleCount)
+                assertEquals(2, msaa.sampleCount)
                 val window = activity.window.decorView
                 android.util.Log.i("JaecooModelTest",
                     "J7 ${window.width}x${window.height}, viewport ${running.width}x${running.height}, MSAA ${msaa.sampleCount}x")

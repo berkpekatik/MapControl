@@ -351,11 +351,10 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
             this.camera = this@Car3DStageView.camera
             blendMode = FilamentView.BlendMode.TRANSLUCENT
             isPostProcessingEnabled = true
-            // J7 uses 4x MSAA for the larger portrait view. Other models keep their 2x configuration.
             antiAliasing = FilamentView.AntiAliasing.NONE
             multiSampleAntiAliasingOptions = FilamentView.MultiSampleAntiAliasingOptions().apply {
                 enabled = true
-                sampleCount = if (model == CarModel.JAECOO7) 4 else 2
+                sampleCount = 2
             }
             // Çok hafif ve sıkı HDR eşikli Bloom: ışık sadece far/stop/sinyal gövdesi içinde canlı parlar, dışa taşmaz
             bloomOptions = FilamentView.BloomOptions().apply {
