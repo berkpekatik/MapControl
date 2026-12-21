@@ -127,6 +127,29 @@ class LauncherSettings(private val activity: Activity, private val onEditHome: (
         addView(nightBackgroundSegments(d), fullWidth())
 
         addView(gap(activity, 12, vertical = true))
+        addView(text(activity, LauncherTheme.LABEL_SP, LauncherTheme.TEXT_SECONDARY).apply { setText(R.string.launcher_card_style) }, fullWidth())
+        addView(gap(activity, 12, vertical = true))
+        addView(choiceSegments(d, R.string.launcher_card_style, CardStyle.values().map { it.label },
+            CardStylePrefs.style.ordinal) { i -> CardStylePrefs.setStyle(activity, CardStyle.values()[i]) }, fullWidth())
+        addView(gap(activity, 4, vertical = true))
+        addView(text(activity, LauncherTheme.LABEL_SP - 2f, LauncherTheme.TEXT_SECONDARY, maxLines = 2).apply {
+            setText(R.string.launcher_card_style_hint)
+        }, fullWidth())
+        // Cam ayarları yalnız Cam seçiliyken (seçim değişince pencere kapanır, yeniden açılınca görünür).
+        if (CardStylePrefs.isGlass) {
+            addView(gap(activity, 12, vertical = true))
+            addView(text(activity, LauncherTheme.LABEL_SP, LauncherTheme.TEXT_SECONDARY).apply { setText(R.string.launcher_glass_ground) }, fullWidth())
+            addView(gap(activity, 12, vertical = true))
+            addView(choiceSegments(d, R.string.launcher_glass_ground, GlassGround.values().map { it.label },
+                CardStylePrefs.ground.ordinal) { i -> CardStylePrefs.setGround(activity, GlassGround.values()[i]) }, fullWidth())
+            addView(gap(activity, 12, vertical = true))
+            addView(text(activity, LauncherTheme.LABEL_SP, LauncherTheme.TEXT_SECONDARY).apply { setText(R.string.launcher_glass_level) }, fullWidth())
+            addView(gap(activity, 12, vertical = true))
+            addView(choiceSegments(d, R.string.launcher_glass_level, GlassLevel.values().map { it.label },
+                CardStylePrefs.level.ordinal) { i -> CardStylePrefs.setLevel(activity, GlassLevel.values()[i]) }, fullWidth())
+        }
+
+        addView(gap(activity, 12, vertical = true))
         addView(driveModeToggle(d), fullWidth())
 
         addView(gap(activity, 12, vertical = true))
@@ -373,6 +396,40 @@ class LauncherSettings(private val activity: Activity, private val onEditHome: (
             }
         }
     }
+
+    /**
+     * Eşit parçalı seçim ([themeSegments] ile aynı görünüm): seçili olan vurgu renginde. Farklı bir parça seçilince
+     * [onPick] kaydeder, pencere kapanır ve ekran yeni görünümle yerinde yeniden kurulur.
+     */
+    private fun choiceSegments(d: Dialog, @StringRes title: Int, labels: List<Int>, current: Int, onPick: (Int) -> Unit): View =
+        LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = rounded(activity, LauncherTheme.CONTROL, SEGMENT_RADIUS_DP)
+            val p = activity.dp(6)
+            setPadding(p, p, p, p)
+            labels.forEachIndexed { i, labelRes ->
+                if (i > 0) addView(gap(activity, 6))
+                val selected = i == current
+                addView(text(activity, LauncherTheme.BODY_SP,
+                    if (selected) LauncherTheme.ON_ACCENT else LauncherTheme.TEXT, medium = true).apply {
+                    setText(labelRes)
+                    gravity = Gravity.CENTER
+                    if (selected) background = rounded(activity, LauncherTheme.ACCENT, SEGMENT_RADIUS_DP - 4)
+                    isClickable = true
+                    isFocusable = true
+                    isSelected = selected
+                    contentDescription = activity.getString(title) + ": " + activity.getString(labelRes)
+                    setOnClickListener {
+                        d.dismiss()
+                        if (i != current) {
+                            onPick(i)
+                            (activity as? HomeLauncherActivity)?.rethemeKeepingEdit() ?: ThemeTransition.retheme(activity)
+                        }
+                    }
+                    pressFeedback()
+                }, LinearLayout.LayoutParams(0, activity.dp(LauncherTheme.TOUCH_MIN_DP), 1f))
+            }
+        }
 
     private fun nightBackgroundSegments(d: Dialog): View {
         val current = NightBackground.get(activity)
