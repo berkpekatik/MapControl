@@ -41,6 +41,7 @@ import com.mapcontrol.util.StartupGate;
 import com.mapcontrol.ui.welcome.WelcomeDesignCatalog;
 import com.mapcontrol.ui.welcome.WelcomeScreenPresenter;
 import com.mapcontrol.util.DisplayHelper;
+import com.mapcontrol.nav.SmartCluster;
 import com.mapcontrol.util.ClusterNavigationState;
 import com.mapcontrol.util.TargetPackageStore;
 import com.mapcontrol.util.SplitScreenStore;
@@ -179,6 +180,17 @@ public class MapControlService extends Service {
         // Telefon sunucusu (7462): kontak, ağ ve bekçi izlemesi burada başlar; sunucu activity kapansa da ayakta kalır.
         com.mapcontrol.manager.WebServerHost.get(this).start();
         com.mapcontrol.launcher.BtAutoConnect.start(this);
+        SmartCluster.start(this, new SmartCluster.Host() {
+            @Override
+            public void openCluster() {
+                openClusterDisplay();
+            }
+
+            @Override
+            public void closeCluster() {
+                closeClusterDisplay(false);
+            }
+        });
         startPowerModeMonitor();
         ClimateAutomationEngine.getInstance(this).start();
         // Klima tuşlarına kilit: süreç ana ekran etkinliği olmadan yeniden başlatıldığında da (START_STICKY) çalışsın.
@@ -211,6 +223,7 @@ public class MapControlService extends Service {
 
             @Override
             public void closeCluster() {
+                SmartCluster.onDriverClose();
                 closeClusterDisplay(true);
             }
         });
@@ -331,6 +344,7 @@ public class MapControlService extends Service {
         if (intent != null && ACTION_BENCH_CLOSE_CLUSTER.equals(intent.getAction())) {
             boolean sendBackground = intent.getBooleanExtra(EXTRA_CLUSTER_CLOSE_SEND_BACKGROUND, true);
             log("[Bench] ACTION_BENCH_CLOSE_CLUSTER (sendBackground=" + sendBackground + ")");
+            SmartCluster.onDriverClose();
             closeClusterDisplay(sendBackground);
             return START_STICKY;
         }
@@ -371,6 +385,7 @@ public class MapControlService extends Service {
             }
         }
         com.mapcontrol.nav.HudNavigationManager.get(this).stop();
+        SmartCluster.stop();
         if (gesturePrefListener != null) {
             TargetPackageStore.prefs(this).unregisterOnSharedPreferenceChangeListener(gesturePrefListener);
             gesturePrefListener = null;
@@ -471,6 +486,8 @@ public class MapControlService extends Service {
                         com.mapcontrol.dvr.DvrController.get(MapControlService.this)
                                 .onPowerMode(currentPowerMode);
                         com.mapcontrol.launcher.BtAutoConnect.onPowerMode(currentPowerMode);
+                        // Kapanıştaki closeClusterDisplay'den önce: o kapanma "sürücü kapattı" sayılmasın.
+                        SmartCluster.onPowerMode(currentPowerMode);
 
                         // Power mode 2 = Araç çalışıyor (ON)
                         // Power mode 1 = Araç power aldı (STANDBY)
@@ -1288,6 +1305,9 @@ public class MapControlService extends Service {
 
     private boolean mapsNotificationWantsCluster() {
         try {
+            if (SmartCluster.appliesTo(this)) {
+                return false;
+            }
             if (!GoogleMapsNavNotificationCoordinator.isAutoProjectionEnabled(this)) {
                 return false;
             }
@@ -1322,6 +1342,10 @@ public class MapControlService extends Service {
      * aksi halde cluster navigasyon alanı açılır ama içine uygulama gelmez, kadran boş/karanlık kalır.
      */
     private boolean openClusterOnPowerIfTargetSelected() {
+        if (SmartCluster.appliesTo(this)) {
+            log("Akıllı gösterge açık: yansıtma yol tarifini bekliyor");
+            return false;
+        }
         if (getTargetPackage() == null) {
             log("⚠️ Hedef uygulama seçilmemiş, cluster otomatik açılmıyor");
             return false;
