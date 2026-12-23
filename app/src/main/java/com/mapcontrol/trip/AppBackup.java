@@ -191,6 +191,7 @@ public final class AppBackup {
         bool("projection", "googleAutoProjection", FILE_MAIN, "google_maps_notification_auto_projection");
         bool("projection", "googleClusterOverlay", FILE_MAIN, "google_maps_cluster_nav_overlay");
         bool("projection", "yandexClusterOverlay", FILE_MAIN, "yandex_cluster_nav_overlay");
+        bool("projection", "smartCluster", FILE_MAIN, "smart_cluster_enabled");
         kind("projection", "targetPackage", FILE_MAIN, "targetPackage", Kind.PACKAGE, 255);
 
         bool("floating", "backButton", FILE_MAIN, "floatingBackButtonEnabled");

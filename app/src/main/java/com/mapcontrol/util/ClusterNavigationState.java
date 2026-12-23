@@ -3,6 +3,7 @@ package com.mapcontrol.util;
 import android.content.Context;
 import android.content.Intent;
 
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -17,11 +18,30 @@ public final class ClusterNavigationState {
 
     private static final AtomicBoolean LAST_KNOWN_OPEN = new AtomicBoolean(false);
 
+    /** Süreç içi; yalnız durum gerçekten değişince, değiştiren iş parçacığında çağrılır. */
+    public interface Listener {
+        void onOpenChanged(boolean isOpen);
+    }
+
+    private static final CopyOnWriteArrayList<Listener> LISTENERS = new CopyOnWriteArrayList<>();
+
     private ClusterNavigationState() {
     }
 
+    public static void addListener(Listener listener) {
+        LISTENERS.addIfAbsent(listener);
+    }
+
+    public static void removeListener(Listener listener) {
+        LISTENERS.remove(listener);
+    }
+
     public static void setLastKnownOpen(boolean isOpen) {
-        LAST_KNOWN_OPEN.set(isOpen);
+        if (LAST_KNOWN_OPEN.getAndSet(isOpen) != isOpen) {
+            for (Listener listener : LISTENERS) {
+                listener.onOpenChanged(isOpen);
+            }
+        }
     }
 
     public static boolean getLastKnownOpen() {
@@ -30,7 +50,7 @@ public final class ClusterNavigationState {
 
     /** Servis üzerinden aç/kapa sonrası: son bilinen durum + paket içi yayın. */
     public static void publishFromService(Context context, boolean isOpen) {
-        LAST_KNOWN_OPEN.set(isOpen);
+        setLastKnownOpen(isOpen);
         Intent br = new Intent(ACTION_NAVIGATION_CLUSTER_STATE);
         br.setPackage(context.getApplicationContext().getPackageName());
         br.putExtra(EXTRA_IS_OPEN, isOpen);

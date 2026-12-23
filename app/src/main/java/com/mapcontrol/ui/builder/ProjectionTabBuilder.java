@@ -33,6 +33,8 @@ import com.mapcontrol.nav.ClusterNavStylePreview;
 import com.mapcontrol.nav.GoogleMapsClusterNavOverlay;
 import com.mapcontrol.nav.GoogleMapsNavNotificationCoordinator;
 import com.mapcontrol.nav.GoogleMapsNavSnapshot;
+import com.mapcontrol.nav.NavOpenMode;
+import com.mapcontrol.nav.SmartCluster;
 import com.mapcontrol.nav.YandexClusterNavCoordinator;
 import com.mapcontrol.nav.YandexClusterNavOverlay;
 import com.mapcontrol.service.GlobalBackService;
@@ -424,28 +426,45 @@ public class ProjectionTabBuilder {
     }
 
     private void createGoogleMapsNavCard(FeatureGridLayout grid) {
-        final UiStyles.BinarySegmentHandle[] mapsNavHandle = new UiStyles.BinarySegmentHandle[1];
-        mapsNavHandle[0] = UiStyles.addBinarySegmentedControl(context, grid,
-                context.getString(R.string.projection_google_maps_nav_title),
-                context.getString(R.string.common_on),
-                context.getString(R.string.common_off),
-                context.getString(R.string.projection_google_maps_nav_on_help),
-                context.getString(R.string.projection_google_maps_nav_off_help),
-                GoogleMapsNavNotificationCoordinator.isAutoProjectionEnabled(context),
-                isEnabled -> {
-                    if (isEnabled && !LauncherMediaController.isNotificationAccessEnabled(context)) {
+        LinearLayout card = createProjectionCard(grid);
+        addCardHeading(card, R.string.projection_google_maps_nav_title, R.string.projection_google_maps_nav_desc);
+        final UiStyles.TernarySegmentHandle[] mapsNavHandle = new UiStyles.TernarySegmentHandle[1];
+        mapsNavHandle[0] = UiStyles.addTernarySegmentedControl(context, card,
+                null,
+                new String[]{
+                        context.getString(R.string.common_off),
+                        context.getString(R.string.projection_google_maps_nav_option_open),
+                        context.getString(R.string.projection_google_maps_nav_option_smart)
+                },
+                new String[]{
+                        context.getString(R.string.projection_google_maps_nav_off_help),
+                        context.getString(R.string.projection_google_maps_nav_on_help),
+                        context.getString(R.string.projection_google_maps_nav_smart_help)
+                },
+                new int[]{NavOpenMode.OFF.ordinal(), NavOpenMode.OPEN.ordinal(), NavOpenMode.SMART.ordinal()},
+                GoogleMapsNavNotificationCoordinator.getOpenMode(context).ordinal(),
+                modeId -> {
+                    NavOpenMode mode = NavOpenMode.values()[modeId];
+                    if (mode != NavOpenMode.OFF && !LauncherMediaController.isNotificationAccessEnabled(context)) {
                         LauncherMediaController controller = new LauncherMediaController(context);
                         controller.openNotificationAccessSettings();
                         Toast.makeText(context,
                                 R.string.projection_google_maps_nav_need_access,
                                 Toast.LENGTH_LONG).show();
-                        mapsNavHandle[0].setLeftSelected(false);
+                        mapsNavHandle[0].syncVisualFromModeId(
+                                GoogleMapsNavNotificationCoordinator.getOpenMode(context).ordinal());
                         callback.log("Google Maps bildirimi: bildirim erişimi kapalı");
                         return;
                     }
-                    GoogleMapsNavNotificationCoordinator.setAutoProjectionEnabled(context, isEnabled);
-                    callback.log(isEnabled
-                            ? "Google Maps bildirimiyle otomatik yansıtma açıldı"
+                    GoogleMapsNavNotificationCoordinator.setOpenMode(context, mode);
+                    String target = callback.getTargetPackage();
+                    if (mode == NavOpenMode.SMART && (target == null || !SmartCluster.supports(target.trim()))) {
+                        Toast.makeText(context,
+                                R.string.projection_google_maps_nav_need_maps,
+                                Toast.LENGTH_SHORT).show();
+                    }
+                    callback.log(mode == NavOpenMode.SMART ? "Akıllı gösterge açıldı"
+                            : mode == NavOpenMode.OPEN ? "Google Maps bildirimiyle otomatik yansıtma açıldı"
                             : "Google Maps bildirimiyle otomatik yansıtma kapatıldı");
                 });
     }

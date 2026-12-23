@@ -107,10 +107,14 @@
     <string name="projection_map_key_title">MapControl tuşu</string>
     <string name="projection_map_key_desc">Göstergedeki haritayı aracın donanım tuşuyla kontrol etmek ister misiniz?</string>
     <string name="projection_google_maps_nav_title">Navigasyonla birlikte aç</string>
-    <string name="projection_google_maps_nav_desc">Google Maps yol tarifi başladığında göstergeyi açar. Google Maps seçili olmalı ve bildirim erişimi açık olmalıdır. Yol tarifi bittiğinde gösterge açık kalır.</string>
-    <string name="projection_google_maps_nav_on_help">Google Maps navigasyon bildirimi gelince yansıtmayı aç.</string>
+    <string name="projection_google_maps_nav_desc">Google Maps yol tarifi başlayınca yansıtma ne yapsın? Uygulama olarak Google Maps seçili olmalı.</string>
+    <string name="projection_google_maps_nav_on_help">Yol tarifi başlayınca yansıtma açılır, bitince açık kalır.</string>
     <string name="projection_google_maps_nav_off_help">Google Maps bildiriminden yansıtma açma.</string>
     <string name="projection_google_maps_nav_need_access">Önce MapControl için bildirim erişimini açın.</string>
+    <string name="projection_google_maps_nav_option_open">Aç</string>
+    <string name="projection_google_maps_nav_option_smart">Akıllı</string>
+    <string name="projection_google_maps_nav_smart_help">Yol tarifi başlayınca yansıtma açılır, bitince kapanır. Araç çalışınca kendiliğinden açılmaz.</string>
+    <string name="projection_google_maps_nav_need_maps">Akıllı seçeneği için uygulama olarak Google Maps\'i seçin.</string>
     <string name="projection_map_swipe_title">Harita kaydırma</string>
     <string name="projection_map_swipe_desc">İki parmakla sola kaydırarak Google Maps veya Yandex haritasını göstergeye taşıyın. İki harita da açıksa yer değiştirirler. Sağa kaydırarak göstergeyi kapatın. Kullanım erişimi gerekir.</string>
     <string name="projection_map_swipe_on_help">Yalnızca Google Maps ve Yandex Maps için iki parmak kaydırmayı işle.</string>

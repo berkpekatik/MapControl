@@ -97,10 +97,14 @@
     <string name="projection_map_key_title">MapControl key</string>
     <string name="projection_map_key_desc">Use the vehicle\'s hardware key to control the map on the cluster?</string>
     <string name="projection_google_maps_nav_title">Open with navigation</string>
-    <string name="projection_google_maps_nav_desc">Open the display when Google Maps starts directions. Select Google Maps and allow notification access. The display stays open when directions end.</string>
-    <string name="projection_google_maps_nav_on_help">Open cluster when a Google Maps navigation notification arrives.</string>
+    <string name="projection_google_maps_nav_desc">What should projection do when Google Maps starts directions? Google Maps must be the selected app.</string>
+    <string name="projection_google_maps_nav_on_help">Projection opens when directions start and stays open when they end.</string>
     <string name="projection_google_maps_nav_off_help">Do not open cluster from Google Maps notifications.</string>
     <string name="projection_google_maps_nav_need_access">Enable notification access for MapControl first.</string>
+    <string name="projection_google_maps_nav_option_open">Open</string>
+    <string name="projection_google_maps_nav_option_smart">Smart</string>
+    <string name="projection_google_maps_nav_smart_help">Projection opens when directions start and closes when they end. It does not open by itself when the car starts.</string>
+    <string name="projection_google_maps_nav_need_maps">Select Google Maps as the app for the Smart option.</string>
     <string name="projection_map_swipe_title">Map swipe</string>
     <string name="projection_map_swipe_desc">Swipe left with two fingers to move Google Maps or Yandex to the instrument display. If both maps are open, they swap places. Swipe right to close the display. Requires usage access.</string>
     <string name="projection_map_swipe_on_help">Handle two-finger swipes for Google Maps and Yandex Maps only.</string>

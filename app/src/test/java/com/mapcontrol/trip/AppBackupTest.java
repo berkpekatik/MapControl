@@ -7,6 +7,8 @@ import static org.junit.Assert.assertTrue;
 
 import android.content.SharedPreferences;
 
+import com.mapcontrol.nav.NavOpenMode;
+
 import org.json.JSONObject;
 import org.junit.Test;
 
@@ -135,6 +137,39 @@ public class AppBackupTest {
         assertEquals(car.prefs(AppBackup.FILE_SPLIT).getAll(), other.prefs(AppBackup.FILE_SPLIT).getAll());
         assertEquals(car.prefs(AppBackup.FILE_LOCALE).getAll(), other.prefs(AppBackup.FILE_LOCALE).getAll());
         assertEquals(car.prefs(AppBackup.FILE_SUNROOF).getAll(), other.prefs(AppBackup.FILE_SUNROOF).getAll());
+    }
+
+    @Test
+    public void navOpenModeRoundTrips() throws Exception {
+        for (NavOpenMode mode : NavOpenMode.values()) {
+            car.main().edit()
+                    .putBoolean("google_maps_notification_auto_projection", mode.getAutoProjection())
+                    .putBoolean("smart_cluster_enabled", mode.getSmart())
+                    .commit();
+            JSONObject doc = AppBackup.export(car);
+            assertEquals(mode.getSmart(), doc.getJSONObject("projection").getBoolean("smartCluster"));
+            AppBackup.Plan p = AppBackup.plan(doc, other);
+            assertTrue(p.errors.toString(), p.ok());
+            p.commit();
+            assertEquals(mode, restoredNavMode());
+        }
+    }
+
+    @Test
+    public void backupWithOnlyAutoProjectionOffRestoresAsOff() throws Exception {
+        car.main().edit()
+                .putBoolean("google_maps_notification_auto_projection", false)
+                .putBoolean("smart_cluster_enabled", true)
+                .commit();
+        AppBackup.Plan p = AppBackup.plan(AppBackup.export(car), other);
+        assertTrue(p.errors.toString(), p.ok());
+        p.commit();
+        assertEquals(NavOpenMode.OFF, restoredNavMode());
+    }
+
+    private NavOpenMode restoredNavMode() {
+        return NavOpenMode.of(other.main().getBoolean("google_maps_notification_auto_projection", true),
+                other.main().getBoolean("smart_cluster_enabled", false));
     }
 
     @Test
