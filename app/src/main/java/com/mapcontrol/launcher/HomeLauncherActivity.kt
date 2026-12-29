@@ -157,6 +157,7 @@ class HomeLauncherActivity : Activity() {
         LauncherSafeArea.applyFrom(this, intent)
         LauncherBottomBar.applyFrom(this, intent)
         NightBackground.load(this)
+        CardStylePrefs.load(this)
         LauncherTheme.applyFrom(systemConfig, ThemeMode.read(this))
         // Sürüş modu vurgusu: seçenek kapalıysa varsayılan vurgu; demo isteği ilk kurulumda hemen uygulanır.
         refreshDrivePrefs()
@@ -205,7 +206,7 @@ class HomeLauncherActivity : Activity() {
             rootLayout = this
             orientation = LinearLayout.VERTICAL
             // Taslak ölçüleri (başlık 12dp'den, orta alan 108dp'den başlar); cam gölgeleri taşabilsin diye kırpma yok.
-            background = SahneGround()
+            background = SahneGround(publishBackdrop = true)
             clipChildren = false
             clipToPadding = false
             setPadding(dp(24), dp(12), dp(24), dp(20))
@@ -370,6 +371,7 @@ class HomeLauncherActivity : Activity() {
         refreshDrivePrefs()
         if (!driveAccentOn) LauncherTheme.driveMode = DriveAccent.NORMAL
         NightBackground.load(this)
+        CardStylePrefs.load(this)
         LauncherTheme.applyFrom(systemConfig, ThemeMode.read(this))
         window.decorView.setBackgroundColor(LauncherTheme.GROUND)
         rootLayout?.setBackgroundColor(LauncherTheme.GROUND)
@@ -395,7 +397,7 @@ class HomeLauncherActivity : Activity() {
         fixedWidgets = listOfNotNull(header, ourBar, callBanner)
 
         // Orta alan yeni jetonlarla baştan kurulur (örtünün altında); düzen ve mod aynı kalır.
-        rootLayout?.background = SahneGround()
+        rootLayout?.background = SahneGround(publishBackdrop = true)
         val old = sahne
         if (started) old.onHidden()
         old.release()

@@ -265,7 +265,13 @@ class GlassDrawable(
  * Sahne zemini: dikey gradyan ve iki eliptik ortam ışığı (ortada sahne, üstte tavan). Gradyanlar yalnızca boyut
  * değişince kurulur; zemin statiktir, hiçbir kare yeniden hesaplanmaz.
  */
-class SahneGround : Drawable() {
+class SahneGround(
+    /**
+     * Ana ekranın kök zemini mi: Cam kart stilinde bulanık kopyası ([GlassBackdrop]) buradan yayımlanır ve zemine cam
+     * renk lekeleri eklenir. Klasik stilde (varsayılan) ve diğer kullanımlarda (arama ekranı) zemin birebir aynıdır.
+     */
+    private val publishBackdrop: Boolean = false,
+) : Drawable() {
     /*
      * Titreştirme (dither) şart: gradyanlar önbellek bitmap'ine yazılımla çizilir ve Skia orada yalnız dither açıksa
      * titreştirir. Kapalıyken 8 bit basamaklar ortadaki elipsin (cy 380) etrafında eş merkezli halkalar bırakıyordu;
@@ -280,6 +286,10 @@ class SahneGround : Drawable() {
     private var drawCenter = false
     private var drawTop = false
     private var drawVehicleGlow = false
+    /** Cam kart stilinin renk lekeleri ([GlassMath.blobs]); Klasik stilde boş. */
+    private var glassBlobs: List<Paint> = emptyList()
+    /** Bu zemin cam stiliyle mi kuruldu (kurulumda bir kez okunur; stil değişince yeni zemin kurulur). */
+    private val glass = publishBackdrop && CardStylePrefs.isGlass
 
     override fun onBoundsChange(b: Rect) {
         val w = b.width().toFloat()
@@ -307,6 +317,17 @@ class SahneGround : Drawable() {
         drawCenter = Sahne.AMBIENT_CENTER ushr 24 != 0
         drawTop = Sahne.AMBIENT_TOP ushr 24 != 0
         drawVehicleGlow = alpha != 0
+        glassBlobs = if (!glass) emptyList() else {
+            val accent = DriveAccent.accentFor(LauncherTheme.driveMode, LauncherTheme.night)
+            val sy = h / GlassMath.DESIGN_H
+            GlassMath.blobs(CardStylePrefs.ground, LauncherTheme.night, accent).map { blob ->
+                Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG).apply {
+                    shader = ellipse(blob.cx * s, blob.cy * sy, blob.rx * s, blob.ry * sy, blob.color, 1f)
+                }
+            }
+        }
+        // Boyut ya da renkler değişti: bulanık kopya bir sonraki çizimde yeniden kurulur.
+        if (glass) GlassBackdrop.clear()
     }
 
     /**
@@ -338,8 +359,13 @@ class SahneGround : Drawable() {
         val b = bounds
         val cached = cache?.takeIf { it.width == (b.width() + 1) / CACHE_DIV && it.height == (b.height() + 1) / CACHE_DIV }
             ?: buildCache().also { cache?.recycle(); cache = it }
-        if (cached == null) { drawDirect(canvas); return }
-        canvas.drawBitmap(cached, null, b, blit)
+        if (cached == null) { drawDirect(canvas) } else canvas.drawBitmap(cached, null, b, blit)
+        if (glass) (callback as? android.view.View)?.let { root ->
+            GlassBackdrop.publish(this, root, b.width(), b.height()) { c ->
+                c.translate(-b.left.toFloat(), -b.top.toFloat())
+                drawDirect(c)
+            }
+        }
     }
 
     private fun drawDirect(canvas: Canvas) {
@@ -347,6 +373,7 @@ class SahneGround : Drawable() {
         canvas.drawRect(b, base)
         if (drawTop) canvas.drawRect(b, top)
         if (drawCenter) canvas.drawRect(b, center)
+        for (p in glassBlobs) canvas.drawRect(b, p)
         if (drawVehicleGlow) canvas.drawRect(b, vehicleGlow)
     }
 

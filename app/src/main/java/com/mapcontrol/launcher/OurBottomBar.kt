@@ -95,7 +95,7 @@ class OurBottomBar(
     private fun sahneBar(): View = SwipeUpBar(context) { openClimatePanel() }.apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        background = GlassDrawable(context, Sahne.PANEL_RADIUS_DP, control = true)
+        background = containerGlass(context, Sahne.PANEL_RADIUS_DP, control = true)
         setPadding(context.dp(8), 0, context.dp(8), 0)
         fun sep() = View(context).apply { setBackgroundColor(Sahne.CONTROL_BORDER) }.also { barSeps += it }
         fun sepLp() = LinearLayout.LayoutParams(context.dp(1), context.dp(52)).apply { marginStart = context.dp(10); marginEnd = context.dp(10) }

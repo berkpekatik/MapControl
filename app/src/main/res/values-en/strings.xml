@@ -216,4 +216,16 @@ Monitor — Foreground apps on display 2</string>
     <string name="night_bg_anthracite">Anthracite</string>
     <string name="night_bg_burgundy">Burgundy</string>
     <string name="night_bg_ember">Ember</string>
+    <string name="launcher_card_style">Card style</string>
+    <string name="launcher_card_style_classic">Classic</string>
+    <string name="launcher_card_style_glass">Glass</string>
+    <string name="launcher_card_style_hint">Glass shows a blurred, colored background through the cards. Classic keeps the current look.</string>
+    <string name="launcher_glass_ground">Glass background</string>
+    <string name="launcher_glass_ground_drive">Drive mode</string>
+    <string name="launcher_glass_ground_colorful">Colorful</string>
+    <string name="launcher_glass_ground_background">Background color</string>
+    <string name="launcher_glass_level">Transparency</string>
+    <string name="launcher_glass_level_low">Low</string>
+    <string name="launcher_glass_level_medium">Medium</string>
+    <string name="launcher_glass_level_high">High</string>
 </resources>
