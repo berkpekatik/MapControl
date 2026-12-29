@@ -12,6 +12,7 @@ import android.service.notification.StatusBarNotification;
 
 import androidx.annotation.Nullable;
 
+import com.mapcontrol.launcher.GoogleNavParse;
 import com.mapcontrol.media.LauncherMediaController;
 import com.mapcontrol.service.MapControlService;
 import com.mapcontrol.util.AppLaunchHelper;
@@ -19,10 +20,13 @@ import com.mapcontrol.util.ClusterNavigationState;
 import com.mapcontrol.util.TargetPackageStore;
 
 import java.lang.ref.WeakReference;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Google Maps navigasyon bildirimini yansıtma açılışına, cluster kartlarına ve UI yayınına bağlar.
- * Bildirim kalkınca cluster yansıtması kapatılmaz; kartlar gizlenir.
+ * Bildirim kalkınca kartlar gizlenir. Yansıtmayı bu sınıf kapatmaz; "Akıllı" seçiliyse
+ * açma ve kapatma kararı {@link SmartCluster}'dadır.
  *
  * Yalnızca rehberlik bildirimi izlenir. Trafik, indirme veya arka plan bildirimleri kartı
  * kapatmaz. Bildirim anahtarı değişince kısa süre son iyi rota tutulur, sonra yeniden taranır.
@@ -43,6 +47,7 @@ public final class GoogleMapsNavNotificationCoordinator {
 
     private static volatile GoogleMapsNavSnapshot lastSnapshot = GoogleMapsNavSnapshot.inactive();
     private static long lastOpenRequestUptimeMs;
+    private static final GuidanceTracker guidance = new GuidanceTracker();
     @Nullable
     private static volatile String activeNavKey;
     private static int activeScore = -1;
@@ -61,9 +66,20 @@ public final class GoogleMapsNavNotificationCoordinator {
         return TargetPackageStore.prefs(context).getBoolean(PREF_AUTO_PROJECTION, true);
     }
 
-    public static void setAutoProjectionEnabled(Context context, boolean enabled) {
-        TargetPackageStore.prefs(context).edit().putBoolean(PREF_AUTO_PROJECTION, enabled).apply();
-        if (enabled) {
+    public static NavOpenMode getOpenMode(Context context) {
+        return NavOpenMode.of(isAutoProjectionEnabled(context),
+                TargetPackageStore.prefs(context).getBoolean(SmartCluster.KEY_ENABLED, false));
+    }
+
+    public static void setOpenMode(Context context, NavOpenMode mode) {
+        TargetPackageStore.prefs(context).edit()
+                .putBoolean(PREF_AUTO_PROJECTION, mode.getAutoProjection())
+                .putBoolean(SmartCluster.KEY_ENABLED, mode.getSmart())
+                .apply();
+        if (mode == NavOpenMode.SMART) {
+            SmartCluster.onSelected();
+        }
+        if (mode != NavOpenMode.OFF) {
             resyncActiveNotifications(listenerService());
         }
     }
@@ -78,6 +94,7 @@ public final class GoogleMapsNavNotificationCoordinator {
 
     public static void onListenerDisconnected() {
         serviceRef = null;
+        reportRoute(guidance.disconnected());
     }
 
     /** Bildirim dinleyicisi sürece bağlı mı. Ayarlarda açık olmak bağlantı demek değildir. */
@@ -91,6 +108,9 @@ public final class GoogleMapsNavNotificationCoordinator {
             return;
         }
         GoogleMapsNavSnapshot snapshot = GoogleMapsNavNotificationParser.parse(sbn);
+        GuidanceTracker.Note note = note(sbn, snapshot);
+        reportRoute(guidance.posted(
+                note.getKey(), note.getGuidance(), note.getReadable(), note.getNavigation()));
         if (snapshot.active) {
             int score = score(sbn, snapshot);
             if (!shouldAdopt(sbn.getKey(), score)) {
@@ -113,6 +133,7 @@ public final class GoogleMapsNavNotificationCoordinator {
         if (!isGoogleMapsNotification(sbn)) {
             return;
         }
+        reportRoute(guidance.removed(sbn.getKey()));
         if (activeNavKey != null && !activeNavKey.equals(sbn.getKey())) {
             return;
         }
@@ -137,7 +158,9 @@ public final class GoogleMapsNavNotificationCoordinator {
             if (active == null) {
                 return;
             }
-            NavPick pick = pickBest(active);
+            List<GuidanceTracker.Note> notes = new ArrayList<>();
+            NavPick pick = pickBest(active, notes);
+            reportRoute(guidance.scanned(notes));
             if (pick != null) {
                 cancelInactiveCheck();
                 activeNavKey = pick.key;
@@ -193,7 +216,7 @@ public final class GoogleMapsNavNotificationCoordinator {
             return;
         }
         try {
-            NavPick pick = pickBest(service.getActiveNotifications());
+            NavPick pick = pickBest(service.getActiveNotifications(), null);
             if (pick != null) {
                 activeNavKey = pick.key;
                 activeScore = pick.score;
@@ -259,8 +282,23 @@ public final class GoogleMapsNavNotificationCoordinator {
         return false;
     }
 
+    private static GuidanceTracker.Note note(StatusBarNotification sbn, GoogleMapsNavSnapshot snapshot) {
+        Notification notification = sbn.getNotification();
+        boolean guidanceNotification = notification != null
+                && GoogleNavParse.INSTANCE.isGuidanceNotification(notification.category, notification.flags);
+        boolean navigation = notification != null
+                && Notification.CATEGORY_NAVIGATION.equals(notification.category);
+        return new GuidanceTracker.Note(sbn.getKey(), guidanceNotification, snapshot.active, navigation);
+    }
+
+    private static void reportRoute(@Nullable Boolean active) {
+        SmartCluster.onRoute(AppLaunchHelper.GOOGLE_MAPS_PACKAGE, active);
+    }
+
+    /** [notes] verilirse {@link GuidanceTracker} için doldurulur: aynı bildirim yeniden ayrıştırılmasın. */
     @Nullable
-    private static NavPick pickBest(@Nullable StatusBarNotification[] active) {
+    private static NavPick pickBest(@Nullable StatusBarNotification[] active,
+                                    @Nullable List<GuidanceTracker.Note> notes) {
         if (active == null) {
             return null;
         }
@@ -270,6 +308,9 @@ public final class GoogleMapsNavNotificationCoordinator {
                 continue;
             }
             GoogleMapsNavSnapshot snapshot = GoogleMapsNavNotificationParser.parse(sbn);
+            if (notes != null) {
+                notes.add(note(sbn, snapshot));
+            }
             int value = score(sbn, snapshot);
             if (value < 0) {
                 continue;
@@ -333,6 +374,13 @@ public final class GoogleMapsNavNotificationCoordinator {
     }
 
     private static void requestOpenIfEligible(Context app) {
+        if (SmartCluster.appliesTo(app)) {
+            // "Açılışta başlat" kapalıyken servis çalışmıyor olabilir; kararı SmartCluster verir.
+            if (!SmartCluster.hasHost()) {
+                startMapControlService(app, null);
+            }
+            return;
+        }
         if (!isAutoProjectionEnabled(app)) {
             return;
         }
@@ -345,6 +393,10 @@ public final class GoogleMapsNavNotificationCoordinator {
         if (ClusterNavigationState.getLastKnownOpen()) {
             return;
         }
+        startMapControlService(app, MapControlService.ACTION_OPEN_CLUSTER_FROM_MAPS_NOTIFICATION);
+    }
+
+    private static void startMapControlService(Context app, @Nullable String action) {
         long now = SystemClock.uptimeMillis();
         if (now - lastOpenRequestUptimeMs < OPEN_DEBOUNCE_MS) {
             return;
@@ -352,7 +404,7 @@ public final class GoogleMapsNavNotificationCoordinator {
         lastOpenRequestUptimeMs = now;
         try {
             Intent service = new Intent(app, MapControlService.class);
-            service.setAction(MapControlService.ACTION_OPEN_CLUSTER_FROM_MAPS_NOTIFICATION);
+            service.setAction(action);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 app.startForegroundService(service);
             } else {
