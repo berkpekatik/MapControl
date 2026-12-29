@@ -18,7 +18,7 @@ internal class SetupMobile(activity: Activity, private val wifi: SetupWifi, priv
     private val app = activity.applicationContext
     private val stores by lazy {
         listOf(
-            "Google Play" to features.qr("https://play.google.com/store/apps/details?id=com.frostblack.mapcontrol"),
+            "Google Play" to features.qr("https://play.google.com/store/apps/details?id=com.frostblack.frostnav"),
             "App Store" to features.qr("https://apps.apple.com/tr/app/mapcontrol/id6829233441")
         )
     }
