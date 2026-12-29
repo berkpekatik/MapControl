@@ -55,10 +55,12 @@
     
     <!-- System Alert Window (for SYSTEM_ALERT_WINDOW appops) -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- Kadran hesap izni sırasında üçüncü taraf yüzen pencereleri gizle (Android 12+). -->
+    <uses-permission android:name="android.permission.HIDE_OVERLAY_WINDOWS" />
     <!-- Spor hız kadranı: android.car PERF_VEHICLE_SPEED 10 Hz (tehlikeli izin; uygulama durağanken bir kez sorar ya da
          adb shell pm grant <paket> android.car.permission.CAR_SPEED). Yoksa ReadOnly 119 gösterge hızı kullanılır. -->
     <uses-permission android:name="android.car.permission.CAR_SPEED" />
-    
+
     <!-- Query all packages permission (Android 11+) - Required to see all installed apps -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" 
         tools:ignore="QueryAllPackagesPermission" />
@@ -98,6 +100,7 @@
         tools:ignore="ProtectedPermissions" />
     <!-- http(s) linkleri açan tarayıcı / harita uygulamalarını görmek (Android 11+ paket görünürlüğü) -->
     <queries>
+        <package android:name="com.mapcontrol.kzbyukleyici" />
         <package android:name="com.mapcontrol.ai" />
         <package android:name="com.desaysv.materialvehicle" />
         <package android:name="com.desaysv.materialvehicle.t19c" />
@@ -130,6 +133,9 @@
     <!-- Asistanın yüzen mikrofon servisini (aynı izinle korunur) direksiyon ses tuşuyla başlatmak için. -->
     <uses-permission android:name="com.mapcontrol.permission.ASSISTANT" />
 
+    <permission android:name="com.mapcontrol.permission.KADRAN_SESSION"
+        android:protectionLevel="signature" />
+
     <application
         android:name=".MapControlApplication"
         android:allowBackup="true"
@@ -140,6 +146,19 @@
         android:theme="@style/Theme.MapControl"
         android:networkSecurityConfig="@xml/network_security_config"
         android:usesCleartextTraffic="true">
+
+        <activity android:name=".api.KadranConsentActivity"
+            android:permission="com.mapcontrol.permission.KADRAN_SESSION"
+            android:exported="true" android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Material.Dialog.NoActionBar" />
+
+        <!-- Kadran'ın güncellemesini MapControl kurar (bilinmeyen kaynak izni burada). Yalnız aynı anahtarla imzalı uygulama açabilir. -->
+        <activity android:name=".api.KadranInstallActivity"
+            android:permission="com.mapcontrol.permission.KADRAN_SESSION"
+            android:exported="true" android:excludeFromRecents="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"
+            android:theme="@android:style/Theme.Material.Dialog.NoActionBar" />
+        <receiver android:name=".api.KadranInstallReceiver" android:exported="false" />
 
         <!-- android.car isteğe bağlı kitaplık (CarPropertyManager hız okuması); araçta yoksa uygulama yine kurulur. -->
         <uses-library android:name="android.car" android:required="false" />
@@ -230,6 +249,16 @@
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"
             android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen">
         </activity>
+
+        <!-- Çarktan açılan tam sayfa, HOME ile aynı görevde. Geri, doğrudan launcher'a döner. -->
+        <activity
+            android:name=".launcher.LauncherSettingsActivity"
+            android:exported="false"
+            android:label="@string/launcher_settings"
+            android:launchMode="singleTop"
+            android:taskAffinity="com.mapcontrol.home"
+            android:screenOrientation="behind"
+            android:theme="@style/Theme.MapControl" />
 
         <!-- "+ Harita ekle": harita uygulaması seçilmemişken Navigasyon kartından tam ekran açılır; kendi görev ilişkisi,
              uygulama listesinde simgesi yok. -->

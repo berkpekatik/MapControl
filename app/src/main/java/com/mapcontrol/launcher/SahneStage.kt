@@ -618,6 +618,8 @@ class SahneStage(private val activity: Activity, private val portraitLayout: Boo
         carW = carBox.width.toInt()
         // 3D araç sahnenin tüm genişliğine çizilir (boyu kamera belirler: [Car3DLayer] EDGE); dokunuş alanı da onunla büyür.
         if (car.isLayer3d) car.measure(exactly(w), exactly((car.heightFor(carW) * CAR_3D_HEIGHT).toInt()))
+        // Jaecoo 7 3D: sahnenin tamamı (alt şeride kadar); araç boyu eski kutudaki gibi ([LauncherCarView.setStageFrame]).
+        else if (car.isStage3d) car.measure(exactly(w), exactly(if (portraitLayout && !stripShown()) h else stripTop(h)))
         else car.measure(exactly(car.widthFor(carW)), exactly(car.heightFor(carW)))
         floor.setCar(frameBox)
         val aw = if (car.isLayer3d) w else (frameBox.width * AMBIENT_RX * 2).toInt()
@@ -825,6 +827,26 @@ class SahneStage(private val activity: Activity, private val portraitLayout: Boo
             // Yatayda sahne boyunca, dikeyde 2D kutunun merkezinde.
             carL = 0
             carT += (car.heightFor(carW) - car.measuredHeight) / 2
+        }
+        if (car.isStage3d) {
+            // Eski kutu (carL, carT, widthFor × heightFor): araç onun merkezinde ve boyunda çizilir, dokunuş da orada kalır.
+            val baseW = car.widthFor(carW)
+            val baseH = car.heightFor(carW)
+            // Kamera uzaklığı görünüm boyu / refH ile ölçeklenir; görünüm kutudan pek uzun değilse (ızgaradaki alçak araç
+            // bloğu) kamera araca fazla yaklaşır, perspektif büyür ve araç taşar. Kutu görünüm boyunun en çok
+            // 1/[STAGE3D_MIN_DIST]'i olur (klasik dikey sahnede oran zaten bu; orada değişiklik yok).
+            val fit = minOf(1f, car.measuredHeight / (baseH * STAGE3D_MIN_DIST))
+            val refW = (baseW * fit).toInt()
+            val refH = (baseH * fit).toInt()
+            val cx = carL + baseW / 2f
+            // Küçülen kutu alçak sahnede alta yaslı kalırsa araç alttan taşar: klasik dikey sahnedeki yüksekliğe ortalanır.
+            val cy = if (fit < 1f) car.measuredHeight * STAGE3D_CENTER_Y else carT + baseH / 2f
+            val boxL = (cx - refW / 2f).toInt()
+            val boxT = (cy - refH / 2f).toInt()
+            car.setStageFrame(refH, cx - car.measuredWidth / 2f, cy - car.measuredHeight / 2f,
+                android.graphics.Rect(boxL, boxT, boxL + refW, boxT + refH))
+            carL = 0
+            carT = 0
         }
         car.layout(carL, carT, carL + car.measuredWidth, carT + car.measuredHeight)
         ambient.forEach {
@@ -1082,6 +1104,10 @@ class SahneStage(private val activity: Activity, private val portraitLayout: Boo
         /** Araç genişliği sınırları (tasarım birimi): sığdığı kadar büyük, ortada (omuzlar köşeye biraz girebilir). */
         const val CAR_W_MAX = 640f
         const val CAR_W_MIN = 420f
+        /** Jaecoo 3D sahnesi: görünüm boyunun araç kutusu boyuna en küçük oranı (klasik dikey sahnede ölçülen 1255/965). */
+        const val STAGE3D_MIN_DIST = 1.3f
+        /** Küçültülen 3D kutunun merkezi, görünüm boyuna oran (klasik dikey sahne: 680/1255). */
+        const val STAGE3D_CENTER_Y = 0.54f
         /** Omuzlar aracın köşesine girmez (köşe payı yok); araç ile menzil / kilit arası en az [FIT_GAP_DP] (16dp). */
         const val CORNER_INSET = 0f
         const val FIT_GAP_DP = 16f

@@ -46,6 +46,6 @@
     <string name="menu_setup_start">Get started</string>
 
     <string name="settings_menu_setup_title">Edit menu</string>
-    <string name="settings_menu_setup_desc">Choose again which sections appear in the side menu with a short question.</string>
+    <string name="settings_menu_setup_desc">View fixed sections and show or hide individual menu items.</string>
     <string name="settings_menu_setup_button">Edit menu</string>
 </resources>

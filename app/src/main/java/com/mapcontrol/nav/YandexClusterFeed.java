@@ -9,6 +9,8 @@ import android.os.SystemClock;
 
 import androidx.annotation.Nullable;
 
+import com.mapcontrol.launcher.NavManeuver;
+
 import java.util.Calendar;
 import java.util.Locale;
 import java.util.SimpleTimeZone;
@@ -24,6 +26,8 @@ public final class YandexClusterFeed {
 
     public static final String ACTION = "com.mapcontrol.cluster.action.NAV";
 
+    static final String EXTRA_VERSION = "version";
+    static final String EXTRA_MANEUVER_TYPE = "maneuver_type";
     static final String EXTRA_ACTIVE = "active";
     static final String EXTRA_ROUNDABOUT_EXIT = "roundabout_exit";
     static final String EXTRA_STEP_DISTANCE = "step_distance";
@@ -50,25 +54,67 @@ public final class YandexClusterFeed {
     private static final int UNIT_FEET = 6;
     private static final int UNIT_YARDS = 7;
 
-    @Nullable private static volatile YandexNavSnapshot latest;
-    private static volatile long receivedAt;
+    /** Mesafe, yön ve alınma zamanı tek yayından gelir. Ok stabilizasyonla sonraki adıma taşınmaz. */
+    public static final class Frame {
+        public final YandexNavSnapshot snapshot;
+        @Nullable final NavManeuver turn;
+        final long receivedAt;
+
+        Frame(YandexNavSnapshot snapshot, @Nullable NavManeuver turn, long receivedAt) {
+            this.snapshot = snapshot;
+            this.turn = turn;
+            this.receivedAt = receivedAt;
+        }
+
+        long remainingMs(long now) {
+            long age = now - receivedAt;
+            return age >= 0 && age < FRESH_MS ? FRESH_MS - age : 0L;
+        }
+    }
+
+    @Nullable private static volatile Frame latest;
 
     private YandexClusterFeed() {
     }
 
-    /** Son yayın, taze ve rota varsa; yoksa null (ekran okuma kullanılır). */
     @Nullable
-    public static YandexNavSnapshot fresh(long nowUptimeMs) {
-        YandexNavSnapshot snapshot = latest;
-        if (snapshot == null || !snapshot.guidanceActive || nowUptimeMs - receivedAt > FRESH_MS) {
-            return null;
-        }
-        return snapshot;
+    public static Frame fresh(long nowElapsedMs) {
+        Frame frame = latest;
+        return frame != null && frame.remainingMs(nowElapsedMs) > 0 ? frame : null;
     }
 
     public static void clear() {
         latest = null;
-        receivedAt = 0L;
+    }
+
+    // androidx.car.app.navigation.model.Maneuver. Çıkış numarası tek başına kavşak açısını vermez.
+    @Nullable
+    static NavManeuver turnForType(int type) {
+        switch (type) {
+            case 3: case 5: case 13: case 25: return NavManeuver.SLIGHT_LEFT;
+            case 4: case 6: case 14: case 26: return NavManeuver.SLIGHT_RIGHT;
+            case 7: case 15: return NavManeuver.LEFT;
+            case 8: case 16: return NavManeuver.RIGHT;
+            case 9: case 17: return NavManeuver.HARD_LEFT;
+            case 10: case 18: return NavManeuver.HARD_RIGHT;
+            case 11: case 19: return NavManeuver.UTURN_LEFT;
+            case 12: case 20: return NavManeuver.UTURN_RIGHT;
+            case 21: case 23: return NavManeuver.EXIT_LEFT;
+            case 22: case 24: return NavManeuver.EXIT_RIGHT;
+            case 36: return NavManeuver.STRAIGHT;
+            default: return null;
+        }
+    }
+
+    static Frame frameFromIntent(Intent intent, Locale locale, long now) {
+        YandexNavSnapshot snapshot = fromIntent(intent, locale);
+        NavManeuver turn = null;
+        if (snapshot.guidanceActive && intent.getIntExtra(EXTRA_VERSION, 0) == 1) {
+            int type = intent.getIntExtra(EXTRA_MANEUVER_TYPE, 0);
+            // UNKNOWN yalnızca cam kartın eksik veri simgesi. Desteklenmeyen bir kod buna çevrilmez.
+            turn = type == 0 ? NavManeuver.UNKNOWN : turnForType(type);
+        }
+        return new Frame(snapshot, turn, now);
     }
 
     /** Alıcıyı kaydeder; her yayından sonra {@code onUpdate} ana iş parçacığında çağrılır. */
@@ -76,8 +122,7 @@ public final class YandexClusterFeed {
         BroadcastReceiver receiver = new BroadcastReceiver() {
             @Override
             public void onReceive(Context c, Intent intent) {
-                latest = fromIntent(intent, Locale.getDefault());
-                receivedAt = SystemClock.uptimeMillis();
+                latest = frameFromIntent(intent, Locale.getDefault(), SystemClock.elapsedRealtime());
                 onUpdate.run();
             }
         };

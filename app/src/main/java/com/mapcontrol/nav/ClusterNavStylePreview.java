@@ -5,6 +5,7 @@ import android.view.View;
 import android.widget.FrameLayout;
 
 import com.mapcontrol.R;
+import com.mapcontrol.launcher.NavManeuver;
 
 /**
  * Ayarlardaki kart seçicisi için önizleme: cluster'ı çizen fabrikanın ({@link ClusterNavCardStyle})
@@ -24,6 +25,10 @@ public final class ClusterNavStylePreview extends FrameLayout {
         setClipToPadding(false);
         ClusterNavCardStyle.NavCard c = ClusterNavCardStyle.createNavCard(context, style);
         c.distance.setText("300 m");
+        if (c.arrow != null) {
+            c.arrow.set(NavManeuver.RIGHT, null);
+            c.arrow.setVisibility(VISIBLE);
+        }
         c.street.setText("Atatürk Cd.");
         c.status.setVisibility(GONE);
         c.etaStatus.setVisibility(GONE);

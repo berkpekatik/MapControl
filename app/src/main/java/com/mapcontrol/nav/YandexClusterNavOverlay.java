@@ -40,6 +40,7 @@ public final class YandexClusterNavOverlay {
     private WindowManager windowManager;
     private Context displayContext;
     private View overlayRoot;
+    private GlassTurnBinding turnBinding;
     private TextView maneuverDistanceView;
     private TextView nextStreetView;
     private TextView maneuverStatusView;
@@ -64,6 +65,8 @@ public final class YandexClusterNavOverlay {
 
     @Nullable
     private YandexNavSnapshot lastApplied;
+    private boolean freshStep;
+    @Nullable private YandexClusterFeed.Frame lastFrame;
 
     private YandexClusterNavOverlay(Context context) {
         this.appContext = context.getApplicationContext();
@@ -117,7 +120,7 @@ public final class YandexClusterNavOverlay {
             YandexNavSnapshot snap = lastApplied;
             lastApplied = null;
             if (snap != null) {
-                applyOnMain(snap);
+                applyOnMain(snap, freshStep, lastFrame);
             }
         });
     }
@@ -138,11 +141,13 @@ public final class YandexClusterNavOverlay {
         });
     }
 
-    public void apply(@Nullable YandexNavSnapshot snapshot) {
-        mainHandler.post(() -> applyOnMain(snapshot));
+    public void apply(@Nullable YandexNavSnapshot snapshot, boolean hasFreshStep,
+            @Nullable YandexClusterFeed.Frame frame) {
+        mainHandler.post(() -> applyOnMain(snapshot, hasFreshStep, frame));
     }
 
-    private void applyOnMain(@Nullable YandexNavSnapshot snapshot) {
+    private void applyOnMain(@Nullable YandexNavSnapshot snapshot, boolean hasFreshStep,
+            @Nullable YandexClusterFeed.Frame frame) {
         if (!isEnabled(appContext)) {
             hideInternal();
             return;
@@ -151,7 +156,12 @@ public final class YandexClusterNavOverlay {
             hideInternal();
             return;
         }
-        if (lastApplied != null && lastApplied.contentEquals(snapshot)) {
+        if (lastApplied != null && freshStep == hasFreshStep && lastApplied.contentEquals(snapshot)) {
+            // Aynı mesafede bile yön değişebilir. Her yeni yayında okun süresini de yenile.
+            if (frame != lastFrame) {
+                lastFrame = frame;
+                if (turnBinding != null) turnBinding.bind(freshStep ? snapshot : null, frame);
+            }
             return;
         }
         ensureOverlay();
@@ -177,6 +187,9 @@ public final class YandexClusterNavOverlay {
             hideInternal();
             return;
         }
+        freshStep = hasFreshStep;
+        lastFrame = frame;
+        if (turnBinding != null) turnBinding.bind(freshStep ? snapshot : null, frame);
         lastApplied = snapshot;
     }
 
@@ -282,6 +295,7 @@ public final class YandexClusterNavOverlay {
     }
 
     private void hideInternal() {
+        lastFrame = null;
         lastApplied = null;
         appliedLayoutVersion = -1;
         if (overlayRoot != null && windowManager != null) {
@@ -299,6 +313,7 @@ public final class YandexClusterNavOverlay {
     }
 
     private void clearViewRefs() {
+        turnBinding = null;
         maneuverDistanceView = null;
         nextStreetView = null;
         maneuverStatusView = null;
@@ -409,6 +424,7 @@ public final class YandexClusterNavOverlay {
         maneuverSection = c.maneuverSection;
         etaSection = c.etaSection;
         divider = c.divider;
+        turnBinding = c.arrow == null ? null : new GlassTurnBinding(c.arrow);
         maneuverDistanceView = c.distance;
         nextStreetView = c.street;
         maneuverStatusView = c.status;

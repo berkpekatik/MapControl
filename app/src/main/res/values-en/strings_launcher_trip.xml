@@ -4,4 +4,9 @@
     <string name="launcher_consumption_low_speed">Measured above 20 km/h</string>
     <string name="launcher_consumption_over_cap">30+</string>
     <string name="launcher_l100_unit">L/100 km</string>
+    <string name="launcher_widget_trip_a">Trip A</string>
+    <string name="launcher_widget_trip_b">Trip B</string>
+    <string name="launcher_trip_since_start">Since start</string>
+    <string name="launcher_trip_flip_to_a">Show trip A</string>
+    <string name="launcher_trip_flip_to_b">Show trip B</string>
 </resources>

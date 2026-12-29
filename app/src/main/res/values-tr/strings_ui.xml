@@ -310,7 +310,7 @@
     <string name="dialog_restart">Yeniden Başlat</string>
     <string name="dialog_welcome_title">Hoş Geldiniz</string>
     <string name="dialog_legal_subtitle">Yasal Uyarı ve Kullanım Koşulları</string>
-    <string name="dialog_legal_disclaimer">### Yasal Uyarı ve Sorumluluk Reddi\n1. **Ücretsiz Dağıtım:** Bu yazılım, herhangi bir ücret talep edilmeksizin tamamen ücretsiz olarak dağıtılmaktadır. Yazılım içinde belirtilen içerikler ayrı bir ücret karşılığında satılmaz.\n2. **Kullanıcı Onayı ve Risk Kabulü:** Kullanıcı, cihazın bellek (hafıza) ayarlarını veya araç konfigürasyonlarını kendi rızasıyla ve bilinciyle değiştirdiğini onaylar.\n3. **Sorumluluk Reddi:** Geliştirici, bu değişiklikler veya uygulamanın kullanımı sonucunda ortaya çıkabilecek hiçbir doğrudan veya dolaylı zarardan, veri kaybından veya arızadan **sorumlu değildir ve hiçbir yükümlülük kabul etmez.**\n**Onay:** Lütfen uygulamayı kullanmaya başlamadan önce yukarıdaki tüm bilgileri **okuduğunuzu, anladığınızu ve kabul ettiğinizi** onaylayın.</string>
+    <string name="dialog_legal_disclaimer">### Yasal Uyarı ve Sorumluluk Reddi\n1. **Ücretsiz Dağıtım:** Bu yazılım, herhangi bir ücret talep edilmeksizin tamamen ücretsiz olarak dağıtılmaktadır. Yazılım içinde belirtilen içerikler ayrı bir ücret karşılığında satılmaz.\n2. **Kullanıcı Onayı ve Risk Kabulü:** Kullanıcı, cihazın bellek (hafıza) ayarlarını veya araç konfigürasyonlarını kendi rızasıyla ve bilinciyle değiştirdiğini onaylar.\n3. **Sorumluluk Reddi:** Geliştirici, bu değişiklikler veya uygulamanın kullanımı sonucunda ortaya çıkabilecek hiçbir doğrudan veya dolaylı zarardan, veri kaybından veya arızadan **sorumlu değildir ve hiçbir yükümlülük kabul etmez.**\n**Onay:** Lütfen uygulamayı kullanmaya başlamadan önce yukarıdaki tüm bilgileri **okuduğunuzu, anladığınızı ve kabul ettiğinizi** onaylayın.</string>
     <string name="dialog_app_mgmt_title">Uygulama Yönetimi</string>
     <string name="dialog_app_mgmt_disclaimer">Uygulama yükleme ve kaldırma işlemleri tamamen kullanıcının sorumluluğundadır. Geliştirici, kullanıcının yüklediği veya kaldırdığı uygulamalardan kaynaklanan hiçbir sorumluluğu kabul etmez.</string>
     <string name="dialog_early_access_disclaimer">Bu özellik erken erişim aşamasındadır. Lütfen kullanırken dikkatli olunuz ve aracınızda bulunmayan bir işlevi zorlamayınız.\n\nYapılan işlemler tamamen kullanıcının sorumluluğundadır. Geliştirici, bu özelliğin kullanımından kaynaklanan hiçbir zarardan, veri kaybından veya arızadan sorumluluk kabul etmez.</string>
@@ -1358,6 +1358,8 @@
     <string name="drive_auto_countdown_value">%1$d sn</string>
     <string name="drive_auto_notice_pos">Bildirim kartı konumu</string>
     <string name="drive_auto_notice_pos_hint">Bir yere dokun, kart 3 sn orada görünsün</string>
+    <string name="drive_auto_close_oem">Aracın sürüş modu ekranını kapat</string>
+    <string name="drive_auto_close_oem_hint">Her mod değişiminde aracın açtığı tam ekran mod animasyonunu kapatır. Bir an görünebilir.</string>
     <string name="drive_auto_return_none">Geri dönme</string>
     <string name="drive_auto_return_none_short">↓ geri dönmez</string>
     <string name="drive_auto_mode_keep">Serbest</string>

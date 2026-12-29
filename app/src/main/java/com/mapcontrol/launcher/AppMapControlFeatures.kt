@@ -20,6 +20,7 @@ import com.mapcontrol.trip.PairingUri
 import com.mapcontrol.trip.PhoneAccess
 import com.mapcontrol.trip.TripRecorder
 import com.mapcontrol.ui.activity.MainActivity
+import com.mapcontrol.ui.menu.MenuTabs
 import com.mapcontrol.util.ClusterNavigationState
 import com.mapcontrol.util.SplitScreenLauncher
 import com.mapcontrol.util.SplitScreenMessages
@@ -269,24 +270,23 @@ internal class AppMapControlFeatures(context: Context) : MapControlFeatures {
     }
 
     override fun openTab(activity: Activity, tab: MapControlTab) {
-        activity.startActivity(
-            Intent(activity, MainActivity::class.java)
+        val index = when (tab) {
+            MapControlTab.WEB -> MenuTabs.FILE
+            MapControlTab.EQUALIZER -> MenuTabs.EQUALIZER
+            MapControlTab.SPLIT_SCREEN -> MenuTabs.SPLIT_SCREEN
+            MapControlTab.CAMERA_360 -> MenuTabs.CAMERA_360
+            MapControlTab.PROJECTION -> MenuTabs.PROJECTION
+            MapControlTab.CLIMATE_AUTOMATION -> MenuTabs.CLIMATE_AUTOMATION
+            MapControlTab.SUNROOF_AUTOMATION -> MenuTabs.SUNROOF_AUTOMATION
+            MapControlTab.FACE_RECOGNITION -> MenuTabs.FACE_RECOGNITION
+        }
+        val intent = when (tab) {
+            MapControlTab.WEB, MapControlTab.EQUALIZER, MapControlTab.SPLIT_SCREEN ->
+                Intent(activity, LauncherSettingsActivity::class.java)
+            else -> Intent(activity, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                .putExtra(MainActivity.EXTRA_OPEN_TAB, tabIndex(tab)),
-            TaskSwitch.options(activity),
-        )
-    }
-
-    private fun tabIndex(tab: MapControlTab): Int = when (tab) {
-        MapControlTab.CAMERA_360 -> MainActivity.TAB_CAMERA_360
-        // Web yönetimi ("Aktar"), Yansıtma ve Ses ayarları için MainActivity'de herkese açık sabit yok (tabTitle: 1, 3, 11).
-        MapControlTab.WEB -> TAB_WEB
-        MapControlTab.PROJECTION -> TAB_PROJECTION
-        MapControlTab.EQUALIZER -> TAB_EQUALIZER
-        MapControlTab.CLIMATE_AUTOMATION -> MainActivity.TAB_CLIMATE_AUTOMATION
-        MapControlTab.SUNROOF_AUTOMATION -> MainActivity.TAB_SUNROOF_AUTOMATION
-        MapControlTab.FACE_RECOGNITION -> MainActivity.TAB_FACE_RECOGNITION
-        MapControlTab.SPLIT_SCREEN -> MainActivity.TAB_SPLIT_SCREEN
+        }
+        activity.startActivity(intent.putExtra(MainActivity.EXTRA_OPEN_TAB, index), TaskSwitch.options(activity))
     }
 
     private companion object {
@@ -294,9 +294,6 @@ internal class AppMapControlFeatures(context: Context) : MapControlFeatures {
         const val PREFS_MAIN = "MapControlPrefs"
         /** MainActivity'nin yasal uyarı onayı; onaysız web sunucusu açılmaz. */
         const val KEY_DISCLAIMER_ACCEPTED = "disclaimerAccepted"
-        const val TAB_WEB = 1
-        const val TAB_PROJECTION = 3
-        const val TAB_EQUALIZER = 11
 
         /** EqualizerTabBuilder'daki hazır ayar sırası. */
         val PRESETS = listOf(

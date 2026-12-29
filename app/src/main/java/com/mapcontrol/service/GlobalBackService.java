@@ -99,6 +99,7 @@ public class GlobalBackService extends AccessibilityService {
         }
         maybeScrapeYandexNav(event);
         InstallerConfirmClicker.onWindowEvent(this, event);
+        com.mapcontrol.vehicle.DriveModeWindowDismisser.onAccessibilityEvent(this, event);
     }
     
     @Override
@@ -276,7 +277,8 @@ public class GlobalBackService extends AccessibilityService {
             long now = SystemClock.uptimeMillis();
             // Gösterge yayını varsa o esas: Yandex aşağıdayken ekranda okunacak bir şey kalmaz.
             // Yayında olmayan alanlar (hız, durum paneli) ekrandan tamamlanır.
-            YandexNavSnapshot fed = YandexClusterFeed.fresh(now);
+            YandexClusterFeed.Frame frame = YandexClusterFeed.fresh(SystemClock.elapsedRealtime());
+            YandexNavSnapshot fed = frame != null && frame.snapshot.guidanceActive ? frame.snapshot : null;
             YandexNavSnapshot input = fed != null ? fed.withFilledGaps(read.snapshot) : read.snapshot;
             YandexNavSnapshot stable = yandexStability.accept(input, now);
             yandexHandler.post(() -> {
@@ -296,7 +298,12 @@ public class GlobalBackService extends AccessibilityService {
                         : YandexSyncResult.YANDEX_NOT_OPEN;
             }
             if (YandexClusterNavOverlay.isEnabled(this)) {
-                YandexClusterNavOverlay.getInstance(this).apply(stable);
+                // Stabilizasyonun önceki adımdan koruduğu mesafe veya sokak yeni oka dayanak olamaz.
+                YandexNavSnapshot step = read.snapshot;
+                boolean freshStep = frame != null || (step != null && step.hasManeuverDistance()
+                        && !android.text.TextUtils.isEmpty(step.maneuverUnit)
+                        && !android.text.TextUtils.isEmpty(step.nextStreet));
+                YandexClusterNavOverlay.getInstance(this).apply(stable, freshStep, frame);
             }
             return YandexSyncResult.OK;
         }

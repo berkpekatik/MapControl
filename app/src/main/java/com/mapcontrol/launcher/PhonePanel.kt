@@ -42,6 +42,10 @@ import java.text.DateFormatSymbols
  * [sheet]: alt çubuktaki telefon düğmesinin açtığı sayfadaki aynı görünüm (sayfanın kendi başlığı olduğu için "TELEFON"
  * etiketi gizli); [onDialed] arama başlayınca sayfayı kapatır. [onOpenAll]: "Tümü" (null ise etkinlik açar).
  *
+ * Boyut biçimleri ([FormAware], [PhoneFormLogic]): COMPACT (4×2) tek satır — son arama çipi, 1–2 favori, asistan düğmesi;
+ * STANDARD yukarıdaki düzen; EXPANDED favorilerin altına 2 ek son arama satırı ekler. Biçim değişimi yalnız görünürlük ve
+ * yerleşimi değiştirir; dinleyici/veri durumu korunur.
+ *
  * GİZLİLİK: isim ve numaralar yalnızca ekrana yazılır; günlüğe hiçbir şey yazılmaz. Fotoğraflar yalnız [PhonePhotos]'tan.
  */
 internal class PhonePanel(
@@ -51,7 +55,7 @@ internal class PhonePanel(
     private val onOpenAll: (() -> Unit)? = null,
     /** Başlık sağında boş bırakılan pay (dp): medya kartının arka yüzünde köşedeki çevirme simgesine yer açar. */
     private val headerEndInsetDp: Int = 0,
-) : SizedWidget, PhoneListener {
+) : SizedWidget, PhoneListener, FormAware {
 
     private val context: Context = activity
     private val main = Handler(Looper.getMainLooper())
@@ -77,6 +81,15 @@ internal class PhonePanel(
     private var compactKey: Any? = null
     private var cLast: CompactLast? = null
     private val showAssistantListener: () -> Unit = { applyMode() }
+
+    /** Kartın boyut biçimi ([applyForm]); sayfada ve ızgara dışında STANDARD kalır. */
+    private var form = CardForm.STANDARD
+    override val supportedForms: Set<CardForm> get() = PhoneFormLogic.SUPPORTED
+    private var miniKey: Any? = null
+    private var miniTime: TextView? = null
+    private var recentsKey: Any? = null
+    private var recentTimes: List<Pair<TextView, Long>> = emptyList()
+    private var msgHasSub = false
 
     // --- Başlık ---
     private val headIcon = ImageView(context).apply {
@@ -219,6 +232,14 @@ internal class PhonePanel(
         visibility = View.GONE
     }
 
+    // --- COMPACT (4×2): tek satır (son arama çipi · favoriler · asistan düğmesi) ---
+    private val miniRow = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        clipChildren = false
+        visibility = View.GONE
+    }
+
     private val body = object : FrameLayout(context) {
         override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
             super.onSizeChanged(w, h, oldw, oldh)
@@ -228,6 +249,13 @@ internal class PhonePanel(
         addView(contentCol, FrameLayout.LayoutParams(MATCH, WRAP))
         addView(compactCol, FrameLayout.LayoutParams(MATCH, MATCH))
         addView(message, FrameLayout.LayoutParams(MATCH, MATCH))
+        addView(miniRow, FrameLayout.LayoutParams(MATCH, MATCH))
+    }
+
+    // --- EXPANDED (4×6): favorilerin altında ek son arama satırları ---
+    private val recentsBox = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        visibility = View.GONE
     }
 
     // --- Sesli asistan şeridi ---
@@ -258,6 +286,7 @@ internal class PhonePanel(
         if (!sheet) setPadding(context.dp(24), context.dp(PhoneUiLogic.PANEL_PAD_TOP_DP), context.dp(24), context.dp(PhoneUiLogic.PANEL_PAD_BOTTOM_DP))
         addView(header, LinearLayout.LayoutParams(MATCH, context.dp(PhoneUiLogic.PANEL_HEADER_DP)))
         addView(body, LinearLayout.LayoutParams(MATCH, 0, 1f).apply { topMargin = context.dp(PhoneUiLogic.PANEL_GAP_DP) })
+        addView(recentsBox, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = context.dp(PhoneUiLogic.PANEL_GAP_DP) })
         addView(assistant, LinearLayout.LayoutParams(MATCH, context.dp(PhoneUiLogic.PANEL_ASSIST_DP)).apply {
             topMargin = context.dp(PhoneUiLogic.PANEL_GAP_DP)
         })
@@ -347,12 +376,14 @@ internal class PhonePanel(
             if (favs != shownFavorites) bindFavorites(favs)
             bindLast(s)
             rebuildCompact()
+            rebuildMini()
+            rebuildRecents()
         }
     }
 
     /** Asistansız düzende şerit hiç yer tutmaz; asistanlı düzende bugünkü gibi (bağlı değilken yeri boş kalır). */
     private fun assistantVisibility(s: PhoneSnapshot): Int =
-        if (!showAssistant) View.GONE else if (s.connected) View.VISIBLE else View.INVISIBLE
+        if (!PhoneFormLogic.showAssistantStrip(form, showAssistant)) View.GONE else if (s.connected) View.VISIBLE else View.INVISIBLE
 
     /** Asistansız düzende avatar gölgeleri gövde ve panel sınırında kesilmesin; asistanlı düzen bugünkü gibi. */
     private fun applyClip() {
@@ -399,8 +430,11 @@ internal class PhonePanel(
 
     private fun applyContentVisibility(st: PhoneUiLogic.PanelState) {
         val content = st == PhoneUiLogic.PanelState.CONTENT
-        contentCol.visibility = if (content && showAssistant) View.VISIBLE else View.GONE
-        compactCol.visibility = if (content && !showAssistant) View.VISIBLE else View.GONE
+        val mini = PhoneFormLogic.usesMiniRow(form, st)
+        val full = content && !mini
+        contentCol.visibility = if (full && showAssistant) View.VISIBLE else View.GONE
+        compactCol.visibility = if (full && !showAssistant) View.VISIBLE else View.GONE
+        miniRow.visibility = if (mini) View.VISIBLE else View.GONE
         message.visibility = if (content) View.GONE else View.VISIBLE
     }
 
@@ -416,6 +450,13 @@ internal class PhonePanel(
         compactKey = null
         compactCol.removeAllViews()
         cLast = null
+        miniKey = null
+        miniRow.removeAllViews()
+        miniTime = null
+        recentsKey = null
+        recentsBox.removeAllViews()
+        recentsBox.visibility = View.GONE
+        recentTimes = emptyList()
         main.removeCallbacks(minuteTick)
         when (st) {
             PhoneUiLogic.PanelState.NO_PHONE -> showMessage(R.string.launcher_phone_not_connected, R.string.launcher_phone_not_connected_sub,
@@ -437,7 +478,8 @@ internal class PhonePanel(
 
     private fun showMessage(@StringRes title: Int, @StringRes sub: Int, @StringRes button: Int, action: (() -> Unit)?) {
         msgTitle.setText(title)
-        msgSub.visibility = if (sub == 0) View.GONE else View.VISIBLE
+        msgHasSub = sub != 0
+        msgSub.visibility = if (sub == 0 || form == CardForm.COMPACT) View.GONE else View.VISIBLE
         if (sub != 0) msgSub.setText(sub)
         msgButton.visibility = if (button == 0) View.GONE else View.VISIBLE
         if (button != 0) {
@@ -487,6 +529,206 @@ internal class PhonePanel(
             setTextIfChanged(it.time, lastTime.text)
             it.time.visibility = lastTime.visibility
         }
+        miniTime?.let {
+            setTextIfChanged(it, lastTime.text)
+            it.visibility = lastTime.visibility
+        }
+        recentTimes.forEach { (tv, t) -> setTextIfChanged(tv, phoneTimeText(context, t, ago = false)) }
+    }
+
+    // --- Boyut biçimi ---
+
+    override fun applyForm(form: CardForm) {
+        if (form == this.form) return
+        this.form = form
+        layoutMessage()
+        state?.let { applyContentVisibility(it) }
+        snap?.let { assistant.visibility = assistantVisibility(it) }
+        miniKey = null
+        recentsKey = null
+        rebuildMini()
+        rebuildRecents()
+        // Asistansız düzen (compactCol) gizliyken kurulmaz; geri dönünce bir sonraki karede kurulur.
+        body.post { rebuildCompact() }
+        root.requestLayout()
+    }
+
+    /** COMPACT'ta mesaj görünümü (bağlı değil / izin / boş) yatay tek satır olur; diğerlerinde bugünkü dikey düzen. */
+    private fun layoutMessage() {
+        val c = form == CardForm.COMPACT
+        message.orientation = if (c) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+        message.gravity = if (c) Gravity.CENTER_VERTICAL else Gravity.CENTER_HORIZONTAL
+        val spacer = { if (c) LinearLayout.LayoutParams(0, 1, 0f) else LinearLayout.LayoutParams(1, 0, 1f) }
+        message.getChildAt(0).layoutParams = spacer()
+        message.getChildAt(4).layoutParams = spacer()
+        msgTitle.layoutParams = if (c) LinearLayout.LayoutParams(0, WRAP, 1f) else LinearLayout.LayoutParams(MATCH, WRAP)
+        msgTitle.gravity = if (c) Gravity.START or Gravity.CENTER_VERTICAL else Gravity.CENTER
+        msgSub.visibility = if (c || !msgHasSub) View.GONE else View.VISIBLE
+        msgButton.layoutParams = if (c) LinearLayout.LayoutParams(WRAP, context.dp(PhoneUiLogic.TOUCH_MIN_DP)).apply { marginStart = context.dp(16) }
+        else LinearLayout.LayoutParams(WRAP, context.dp(TOUCH_DP)).apply { topMargin = context.dp(14) }
+    }
+
+    /** COMPACT satırı: son arama çipi (dokun: geri ara) · en çok 2 favori · "Tümü" · asistan düğmesi. Veri/biçim değişmedikçe kurulmaz. */
+    private fun rebuildMini() {
+        val st = state ?: return
+        if (!PhoneFormLogic.usesMiniRow(form, st)) return
+        val s = snap ?: return
+        val last = shownLast
+        val assist = PhoneFormLogic.showMiniAssistant(form, showAssistant)
+        val canAssist = s.connected && s.canAssistant
+        val favs = PhoneUiLogic.favoriteCells(s.favorites, PhoneFormLogic.miniFavoriteCount(last != null, assist), exclude = last)
+        val key = listOf(favs, last, shownLastPhoto, assist, canAssist)
+        if (key == miniKey) return
+        miniKey = key
+        miniRow.removeAllViews()
+        miniTime = null
+        val gap = context.dp(10)
+        var first = true
+        fun add(v: View, lp: LinearLayout.LayoutParams) {
+            if (!first) lp.marginStart = gap
+            first = false
+            miniRow.addView(v, lp)
+        }
+        if (last != null) add(miniLastChip(last), LinearLayout.LayoutParams(0, context.dp(MINI_CHIP_DP), 1f))
+        favs.forEach { c ->
+            add(miniCell(c.name, PhoneAvatarView(context, MINI_AVATAR_DP, C_FAV_INITIALS_SP - 4f).apply { bind(c.photoKey, c.initials) }).apply {
+                contentDescription = context.getString(R.string.launcher_phone_call_cd, c.name)
+                setOnClickListener { dial(c.number) }
+                if (PhoneUiLogic.canPin(c.id)) setOnLongClickListener { togglePin(c); true }
+            }, LinearLayout.LayoutParams(context.dp(MINI_CELL_DP), MATCH))
+        }
+        if (PhoneFormLogic.miniShowAll(last != null, assist)) {
+            val icon = FrameLayout(context).apply {
+                background = GlassDrawable(context, MINI_AVATAR_DP / 2f, shadow = 0.4f, control = true)
+                addView(ImageView(context).apply {
+                    setImageResource(R.drawable.ic_sahne_grid)
+                    imageTintList = ColorStateList.valueOf(Sahne.INK_2)
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                }, FrameLayout.LayoutParams(context.dp(24), context.dp(24), Gravity.CENTER))
+            }
+            add(miniCell(context.getString(R.string.phone_all), icon).apply {
+                contentDescription = context.getString(R.string.phone_all)
+                setOnClickListener { openAll() }
+            }, LinearLayout.LayoutParams(context.dp(MINI_CELL_DP), MATCH))
+        }
+        if (assist) {
+            val btn = LinearLayout(context).apply {
+                gravity = Gravity.CENTER
+                background = ctaBackground()
+                addView(ImageView(context).apply {
+                    setImageResource(R.drawable.ic_sahne_assistant)
+                    imageTintList = ColorStateList.valueOf(Sahne.CTA_INK)
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                }, LinearLayout.LayoutParams(context.dp(30), context.dp(30)))
+                contentDescription = context.getString(R.string.phone_assistant_strip)
+                alpha = if (canAssist) 1f else DISABLED_ALPHA
+                isEnabled = canAssist
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { startAssistant() }
+                pressFeedback()
+            }
+            add(btn, LinearLayout.LayoutParams(context.dp(MINI_CHIP_DP), context.dp(MINI_CHIP_DP)))
+        }
+        refreshTime()
+    }
+
+    private fun miniLastChip(r: PhoneRecent): View {
+        val name = r.name.orEmpty().trim()
+        val time = sahneText(context, C_CAPTION_SP - 1f, Sahne.INK_3, 400).apply { maxLines = 1 }
+        miniTime = time
+        return LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = rounded(context, Sahne.SOFT_FILL, Sahne.SQUARE_RADIUS_DP, Sahne.HAIR_2)
+            val pad = context.dp(8)
+            setPadding(pad, pad, pad, pad)
+            clipChildren = false
+            addView(PhoneAvatarView(context, MINI_AVATAR_DP, C_FAV_INITIALS_SP - 4f).apply { bind(shownLastPhoto, PhoneText.initials(name)) },
+                LinearLayout.LayoutParams(context.dp(MINI_AVATAR_DP), context.dp(MINI_AVATAR_DP)))
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(sahneText(context, MINI_NAME_SP, Sahne.INK, 600).apply {
+                    text = name
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                    includeFontPadding = false
+                })
+                addView(LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    addView(ImageView(context).apply {
+                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                        setImageResource(recentGlyph(r.type))
+                        imageTintList = ColorStateList.valueOf(if (r.type == RecentType.MISSED) Sahne.ALERT else Sahne.INK_3)
+                    }, LinearLayout.LayoutParams(context.dp(18), context.dp(18)))
+                    addView(time, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = context.dp(5) })
+                }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = context.dp(2) })
+            }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = context.dp(10); marginEnd = context.dp(6) })
+            addView(ImageView(context).apply {
+                setImageResource(R.drawable.ic_sahne_call)
+                imageTintList = ColorStateList.valueOf(Sahne.CALL_ACCEPT)
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }, LinearLayout.LayoutParams(context.dp(28), context.dp(28)))
+            contentDescription = context.getString(R.string.phone_call_back) + ", " + name
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { lastNumber?.let { dial(it) } }
+            pressFeedback()
+        }
+    }
+
+    private fun miniCell(label: String, avatar: View): LinearLayout = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER
+        clipChildren = false
+        addView(avatar, LinearLayout.LayoutParams(context.dp(MINI_AVATAR_DP), context.dp(MINI_AVATAR_DP)))
+        addView(nameText(label, MINI_LABEL_SP), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = context.dp(2) })
+        isClickable = true
+        isFocusable = true
+        pressFeedback()
+    }
+
+    /** EXPANDED: favorilerin altında "Son arama" kartındakinden sonraki en çok 2 arama (dokun: ara). */
+    private fun rebuildRecents() {
+        val s = snap
+        val rows = if (s == null || state != PhoneUiLogic.PanelState.CONTENT) emptyList()
+        else PhoneFormLogic.extraRecents(form, s.recents, shownLast)
+        if (rows == recentsKey) return
+        recentsKey = rows
+        recentsBox.removeAllViews()
+        val times = ArrayList<Pair<TextView, Long>>()
+        rows.forEachIndexed { i, r ->
+            val time = sahneText(context, CAPTION_SP, Sahne.INK_3, 400).apply { maxLines = 1 }
+            times.add(time to r.timeMs)
+            val row = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = rounded(context, Sahne.SOFT_FILL, Sahne.SQUARE_RADIUS_DP, Sahne.HAIR_2)
+                setPadding(context.dp(14), 0, context.dp(14), 0)
+                addView(ImageView(context).apply {
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                    setImageResource(recentGlyph(r.type))
+                    imageTintList = ColorStateList.valueOf(if (r.type == RecentType.MISSED) Sahne.ALERT else Sahne.INK_3)
+                }, LinearLayout.LayoutParams(context.dp(20), context.dp(20)))
+                addView(sahneText(context, RECENT_NAME_SP, Sahne.INK, 500).apply {
+                    text = r.label
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = context.dp(12); marginEnd = context.dp(8) })
+                addView(time)
+                contentDescription = context.getString(R.string.launcher_phone_call_cd, r.label)
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { dial(r.number) }
+                pressFeedback()
+            }
+            recentsBox.addView(row, LinearLayout.LayoutParams(MATCH, context.dp(RECENT_ROW_DP)).apply { if (i > 0) topMargin = context.dp(6) })
+        }
+        recentTimes = times
+        recentsBox.visibility = if (rows.isEmpty()) View.GONE else View.VISIBLE
+        refreshTime()
     }
 
     // --- Asistansız düzen ---
@@ -499,7 +741,7 @@ internal class PhonePanel(
      * hücreler [PhoneUiLogic.compactGrid]'den. Veri ya da ölçü değişmedikçe hiçbir şey yapmaz.
      */
     private fun rebuildCompact() {
-        if (showAssistant || state != PhoneUiLogic.PanelState.CONTENT || compactBodyDp <= 0) return
+        if (showAssistant || form == CardForm.COMPACT || state != PhoneUiLogic.PanelState.CONTENT || compactBodyDp <= 0) return
         val s = snap ?: return
         val last = shownLast
         val grid = PhoneUiLogic.compactGrid(s.favorites, compactBodyDp, last != null, exclude = last)
@@ -764,6 +1006,14 @@ internal class PhonePanel(
         const val C_FAV_INITIALS_SP = 24f
         const val C_NAME_SP = 17f
         const val MINUTE_MS = 60_000L
+        // COMPACT satırı / EXPANDED ek satırları.
+        const val MINI_AVATAR_DP = 48
+        const val MINI_CHIP_DP = 72
+        const val MINI_CELL_DP = 76
+        const val MINI_NAME_SP = 19f
+        const val MINI_LABEL_SP = 14f
+        const val RECENT_NAME_SP = 17f
+        const val RECENT_ROW_DP = 46
     }
 }
 

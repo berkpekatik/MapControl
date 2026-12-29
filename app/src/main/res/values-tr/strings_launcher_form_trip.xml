@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="launcher_trip_form_pages">Yolculuk sayfaları</string>
+    <string name="launcher_trip_form_page_a">A</string>
+    <string name="launcher_trip_form_page_b">B</string>
+</resources>

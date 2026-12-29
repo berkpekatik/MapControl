@@ -31,6 +31,7 @@ import com.desaysv.ivi.extra.project.carinfo.proxy.CarInfoProxy;
 import com.desaysv.ivi.vdb.event.id.carinfo.VDEventCarInfo;
 import com.mapcontrol.R;
 import com.mapcontrol.ui.theme.UiStyles;
+import com.mapcontrol.vehicle.DriveModeMemory;
 import com.mapcontrol.vehicle.DriveModeStyle;
 
 public class DriveModeTabBuilder {
@@ -377,7 +378,7 @@ public class DriveModeTabBuilder {
             }
 
             if (selectedIndex >= 0) {
-                prefs.edit().putInt("driveModeSetting", selectedMode).apply();
+                DriveModeMemory.select(prefs.edit(), selectedMode).apply();
                 callback.onModeSelected(selectedMode);
                 clearSelection.setVisibility(selectedMode == -1 ? View.GONE : View.VISIBLE);
 

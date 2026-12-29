@@ -541,6 +541,8 @@ internal object LauncherDemo {
     @Volatile var recirc: Boolean = false
     /** Demo SYNC (HVAC 3 yerine). */
     @Volatile var sync: Boolean = false
+    /** Demo AUTO (HVAC 4 yerine). */
+    @Volatile var auto: Boolean = false
     val DRIVER_VENT_LEVEL get() = seatLevel(vent = true, driver = true)
     val PASSENGER_VENT_LEVEL get() = seatLevel(vent = true, driver = false)
 
@@ -597,7 +599,7 @@ internal object LauncherDemo {
     }
 
     private fun tripBase(): TripData = TripData(
-        connected = true, moving = true, instantL100 = 6.8, driveAvgL100 = 7.4, tripKm = 53.8,
+        connected = true, moving = true, instantL100 = 6.8, driveAvgL100 = 7.4, runKm = 12.6, runAvgSpeedKmh = 38, tripKm = 53.8,
         avgL100 = 7.9, avgSpeedKmh = 45, batteryV = 14.1, coolantCode = CoolantStatus.NORMAL, lowFuel = false,
         serviceKm = 3978, serviceDays = 155, pm25In = 1, pm25Out = 4, outsideC = 17.0,
         totalKm = 18_420, totalFuelL = 1_284.6, drivingRunMin = 47, drivingResetMin = 3_552,

@@ -15,16 +15,27 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.drawable.Drawable
+import android.graphics.drawable.TransitionDrawable
 import android.view.View
 import java.lang.ref.WeakReference
+import java.util.Collections
+import java.util.WeakHashMap
+
+/** Çizimin arka planı olduğu görünüm; katmanlı çizimde (LayerDrawable, TransitionDrawable) dıştaki çizim üzerinden bulunur. */
+internal fun Drawable.hostView(): View? {
+    var cb: Any? = callback
+    while (cb is Drawable) cb = cb.callback
+    return cb as? View
+}
 
 /**
  * Ana ekran zemininin bulanık kopyası (Cam kart stili). Android 10/11'de `RenderEffect` olmadığından gerçek arka plan
  * bulanıklığı yapılamaz; bunun yerine zemin ([SahneGround]) her kurulduğunda bir kez 1/8 boyuta çizilir ve
  * bulanıklaştırılır. Zemin statik olduğundan kare başına bulanıklık hesabı yoktur.
  *
- * Kopya yalnız ana ekranın kök zemini tarafından yayımlanır; kartlar kökün zemini hâlâ o zeminse kullanır (Spor
- * zemini ya da geçiş sırasında klasik görünüme düşerler).
+ * Kopya yalnız ana ekranın kök zemini tarafından yayımlanır; kartlar kökün zemini o zeminse ya da o zemine geçiliyorsa
+ * (karşılama, Spor'dan çıkış) kullanır, yoksa (Spor zemini) klasik görünüme düşerler. Kartların çizim listesi kendiliğinden
+ * yenilenmediğinden, zemin her çizildiğinde geçerli kopyayla çizilmemiş kartlar yeniden çizdirilir.
  */
 internal object GlassBackdrop {
     private var bitmap: Bitmap? = null
@@ -32,6 +43,9 @@ internal object GlassBackdrop {
     private var root: WeakReference<View>? = null
     private var rootW = 0
     private var rootH = 0
+    /** Yaşayan cam yüzeyler (zayıf): kopya değişince ya da zemin geri gelince yeniden çizdirilir. */
+    private val surfaces: MutableSet<FrostedGlassDrawable> = Collections.newSetFromMap(WeakHashMap())
+    private var refreshPosted = false
     /** Zemin küçük kopyaya çizilirken renk doygunluğu artırılır: bulanık renkler camın arkasında soluk kalmasın. */
     private val saturate = Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG).apply {
         colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(1.35f) })
@@ -43,6 +57,7 @@ internal object GlassBackdrop {
      * kare daha tutabilir; küçük olduğundan çöp toplayıcıya bırakılır.
      */
     fun publish(ground: Drawable, rootView: View, w: Int, h: Int, drawGround: (Canvas) -> Unit) {
+        refreshStale(rootView)
         if (owner?.get() === ground && root?.get() === rootView && bitmap != null && rootW == w && rootH == h) return
         val bw = maxOf(1, w / GlassMath.DOWNSCALE)
         val bh = maxOf(1, h / GlassMath.DOWNSCALE)
@@ -72,6 +87,23 @@ internal object GlassBackdrop {
         rootW = w
         rootH = h
     }
+
+    fun register(surface: FrostedGlassDrawable) { surfaces.add(surface) }
+
+    /** Geçerli kopyayla çizilmemiş kartları bu çizim bittikten sonra yeniden çizdirir (çizim sırasında invalidate yutulur). */
+    private fun refreshStale(rootView: View) {
+        if (refreshPosted) return
+        refreshPosted = rootView.post {
+            refreshPosted = false
+            for (s in surfaces.toList()) {
+                val host = s.hostView() ?: continue
+                if (s.drawnCopy !== copyFor(host)) s.invalidateSelf()
+            }
+        }
+    }
+
+    /** [host] için şu an geçerli bulanık kopya; yoksa null (kart klasik çizilir). */
+    fun copyFor(host: View): Bitmap? = bitmap?.takeIf { locate(host) }
 
     fun clear() {
         bitmap = null
@@ -103,10 +135,17 @@ internal object GlassBackdrop {
 
     private val offset = FloatArray(2)
 
+    /** Kökün zemini kopyanın sahibi mi, ya da ona mı geçiliyor (geçişin son katmanı). */
+    private fun showsOwner(background: Drawable?): Boolean {
+        val ground = owner?.get() ?: return false
+        return background === ground ||
+            (background is TransitionDrawable && background.getDrawable(background.numberOfLayers - 1) === ground)
+    }
+
     /** [host]'un kök zemin koordinatındaki sol üst köşesi [offset]'e yazılır; kopya geçersizse ya da host kökün altında değilse false. */
     private fun locate(host: View): Boolean {
         val rootView = root?.get() ?: return false
-        if (rootView.background !== owner?.get()) return false
+        if (!showsOwner(rootView.background)) return false
         var x = 0f
         var y = 0f
         var v: View = host
@@ -149,12 +188,14 @@ internal class FrostedGlassDrawable(
     private var radius = 0f
     private var shadowOn = false
     private var watchedHost: WeakReference<View>? = null
-    /** Kart yerleşimde yer değiştirirse (düzenleme modu) çizim listesi eski kırpıntıyı tutmasın diye yeniden çizilir. */
-    private val layoutWatcher = View.OnLayoutChangeListener { _, l, t, _, _, ol, ot, _, _ ->
-        if (l != ol || t != ot) invalidateSelf()
-    }
+    /** Son çizimde geçerli olan bulanık kopya (klasik çizildiyse null); bkz. [GlassBackdrop.publish]. */
+    var drawnCopy: Bitmap? = null
+        private set
 
-    init { refresh() }
+    init {
+        refresh()
+        GlassBackdrop.register(this)
+    }
 
     fun refresh() {
         classic.refresh()
@@ -200,21 +241,14 @@ internal class FrostedGlassDrawable(
             floatArrayOf(0f, if (control) 0.35f else 0f, 1f), Shader.TileMode.CLAMP)
     }
 
-    /** Arka planı olduğu görünüm (katmanlı çizimde [android.graphics.drawable.LayerDrawable] üzerinden). */
-    private fun hostView(): View? {
-        var cb: Any? = callback
-        while (cb is Drawable) cb = cb.callback
-        return cb as? View
-    }
-
     override fun draw(canvas: Canvas) {
         val host = hostView()
         if (host != null && watchedHost?.get() !== host) {
-            watchedHost?.get()?.removeOnLayoutChangeListener(layoutWatcher)
-            host.addOnLayoutChangeListener(layoutWatcher)
+            host.addOnLayoutChangeListener(MOVE_WATCHER)
             watchedHost = WeakReference(host)
         }
         // Bulanık kopya yoksa (Spor zemini, geçiş, ilk kare) birebir klasik cam.
+        drawnCopy = host?.let { GlassBackdrop.copyFor(it) }
         val bmp = if (host != null) GlassBackdrop.backdropFor(host, rect, backdropMatrix) else null
         if (bmp == null) {
             classic.draw(canvas)
@@ -241,4 +275,14 @@ internal class FrostedGlassDrawable(
     override fun setColorFilter(colorFilter: ColorFilter?) {}
     @Deprecated("Deprecated in Java")
     override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+
+    private companion object {
+        /**
+         * Kart yerleşimde yer değiştirirse (düzenleme modu) çizim listesi eski kırpıntıyı tutmasın diye yeniden çizilir.
+         * Tek ortak dinleyici: görünüm aynı dinleyiciyi ikinci kez eklemez, arka planı değişen görünümde eski çizim tutulmaz.
+         */
+        val MOVE_WATCHER = View.OnLayoutChangeListener { v, l, t, _, _, ol, ot, _, _ ->
+            if (l != ol || t != ot) v.invalidate()
+        }
+    }
 }

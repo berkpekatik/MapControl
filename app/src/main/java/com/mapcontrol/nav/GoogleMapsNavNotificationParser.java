@@ -54,7 +54,7 @@ public final class GoogleMapsNavNotificationParser {
                 extraText(extras, Notification.EXTRA_TITLE),
                 extraText(extras, Notification.EXTRA_TEXT),
                 extraText(extras, Notification.EXTRA_SUB_TEXT),
-                notification.getLargeIcon() != null);
+                notification.getLargeIcon() != null, sbn.getKey(), sbn.getPostTime());
     }
 
     /**
@@ -86,6 +86,11 @@ public final class GoogleMapsNavNotificationParser {
             @Nullable String text,
             @Nullable String subText,
             boolean hadIcon) {
+        return parseFields(title, text, subText, hadIcon, null, 0L);
+    }
+
+    private static GoogleMapsNavSnapshot parseFields(@Nullable String title, @Nullable String text,
+            @Nullable String subText, boolean hadIcon, @Nullable String key, long postedAt) {
         if (subText == null || !looksLikeNavigation(title, text, subText)) {
             return GoogleMapsNavSnapshot.inactive();
         }
@@ -94,7 +99,7 @@ public final class GoogleMapsNavNotificationParser {
                 maneuverFrom(text),
                 toMetric(stripClockLabels(title)),
                 toMetric(stripClockLabels(subText)),
-                hadIcon);
+                hadIcon, key, postedAt);
     }
 
     static boolean looksLikeNavigation(

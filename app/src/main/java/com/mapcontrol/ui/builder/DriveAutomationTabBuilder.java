@@ -113,6 +113,7 @@ public class DriveAutomationTabBuilder implements DriveAutomationEngine.Listener
         root.addView(keys, matchWrap(dp(18)));
         root.addView(buildBottomRow(), matchWrap(dp(18)));
         root.addView(buildNoticePosRow(), matchWrap(dp(14)));
+        root.addView(buildCloseOemRow(), matchWrap(dp(14)));
 
         Profile active = DriveAutomationStore.getActiveProfile(context);
         load(active);
@@ -606,6 +607,40 @@ public class DriveAutomationTabBuilder implements DriveAutomationEngine.Listener
         row.addView(statusView, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
         row.addView(chip(context.getString(R.string.drive_auto_delete_profile), false, v -> deleteProfile()));
+        return row;
+    }
+
+    // ---- Aracın sürüş modu penceresini kapat (DriveModeWindowDismisser) ----
+
+    private View buildCloseOemRow() {
+        LinearLayout row = new LinearLayout(context);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(20), dp(14), dp(20), dp(14));
+        row.setBackground(cardBackground());
+
+        LinearLayout text = new LinearLayout(context);
+        text.setOrientation(LinearLayout.VERTICAL);
+        TextView label = new TextView(context);
+        label.setText(R.string.drive_auto_close_oem);
+        label.setTextColor(UiStyles.color(context, R.color.textPrimary));
+        UiStyles.setTextSize(label, R.dimen.text_size_medium);
+        UiStyles.setFontStyle(label, Typeface.BOLD);
+        text.addView(label);
+        TextView hint = new TextView(context);
+        hint.setText(R.string.drive_auto_close_oem_hint);
+        hint.setTextColor(UiStyles.color(context, R.color.textSecondaryCool));
+        UiStyles.setTextSize(hint, R.dimen.text_size_small);
+        text.addView(hint);
+        row.addView(text, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        CompoundButton sw = UiStyles.createLargeSwitch(context);
+        sw.setChecked(DriveAutomationStore.isCloseOemDialog(context));
+        sw.setOnCheckedChangeListener((b, on) -> {
+            DriveAutomationStore.setCloseOemDialog(context, on);
+            callback.log("Aracın sürüş modu ekranını kapat: " + (on ? "Açık" : "Kapalı"));
+        });
+        row.addView(sw);
         return row;
     }
 

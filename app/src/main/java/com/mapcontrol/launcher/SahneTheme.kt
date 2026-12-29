@@ -360,7 +360,7 @@ class SahneGround(
         val cached = cache?.takeIf { it.width == (b.width() + 1) / CACHE_DIV && it.height == (b.height() + 1) / CACHE_DIV }
             ?: buildCache().also { cache?.recycle(); cache = it }
         if (cached == null) { drawDirect(canvas) } else canvas.drawBitmap(cached, null, b, blit)
-        if (glass) (callback as? android.view.View)?.let { root ->
+        if (glass) hostView()?.let { root ->
             GlassBackdrop.publish(this, root, b.width(), b.height()) { c ->
                 c.translate(-b.left.toFloat(), -b.top.toFloat())
                 drawDirect(c)

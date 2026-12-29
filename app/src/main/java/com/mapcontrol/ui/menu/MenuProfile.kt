@@ -1,6 +1,7 @@
 package com.mapcontrol.ui.menu
 
 import android.content.Context
+import android.content.SharedPreferences
 import com.mapcontrol.trip.AppBackup
 
 /** Yan menü sekme kimlikleri (MainActivity / SideRailBuilder ile aynı sayılar). */
@@ -24,26 +25,32 @@ object MenuTabs {
     const val FILE_BROWSER = 19
     const val ABOUT = 20
     const val DRIVE_AUTOMATION = 21
+    const val EXTRA = 22
 }
 
 /**
- * Kurulum anketindeki kartlar: kullanıcı seçtiği kartların menülerini görür. Sıra ankette gösterilen sıradır.
+ * Menü tercihleri kurulum ve Ayarlar tarafından paylaşılır.
  * Kart adı prefs'e yazılır; yeniden adlandırılırsa eski seçim kaybolur.
  */
-enum class MenuCard(val tabs: Set<Int>, val beta: Boolean = false) {
+enum class MenuCard(val tabs: Set<Int>) {
     LAUNCHER(setOf(MenuTabs.HOME_SCREEN)),
     /** Yalnız duvar kağıdını destekleyen ekranlarda sorulur (bkz. WallpaperThemeCatalog.isSupportedScreen). */
     WALLPAPER(setOf(MenuTabs.WALLPAPER)),
-    MAP(setOf(MenuTabs.PROJECTION, MenuTabs.SPLIT_SCREEN)),
+    // MAP eskiden göstergeyi de içeriyordu. Gösterge artık sabit.
+    MAP(setOf(MenuTabs.SPLIT_SCREEN)),
     SOUND(setOf(MenuTabs.EQUALIZER)),
     WELCOME(setOf(MenuTabs.WELCOME_SOUND)),
-    AUTOMATION(setOf(MenuTabs.CLIMATE_AUTOMATION, MenuTabs.SUNROOF_AUTOMATION, MenuTabs.DRIVE_AUTOMATION)),
+    AUTOMATION(setOf(MenuTabs.CLIMATE_AUTOMATION)),
+    SUNROOF(setOf(MenuTabs.SUNROOF_AUTOMATION)),
+    DRIVE_AUTOMATION(setOf(MenuTabs.DRIVE_AUTOMATION)),
     MEMORY(setOf(MenuTabs.DRIVE_MODE)),
     FILES(setOf(MenuTabs.FILE_BROWSER)),
     /** Eskiden yüz tanımayla tek karttı; ad korunur ki kayıtlı seçim 360° kamerada kalsın. */
-    CAMERA(setOf(MenuTabs.CAMERA_360), beta = true),
-    FACE(setOf(MenuTabs.FACE_RECOGNITION), beta = true),
+    CAMERA(setOf(MenuTabs.CAMERA_360)),
+    FACE(setOf(MenuTabs.FACE_RECOGNITION)),
     TECH(setOf(MenuTabs.VEHICLE_INFO)),
+    ABOUT(setOf(MenuTabs.ABOUT)),
+    EXTRA(setOf(MenuTabs.EXTRA)),
 }
 
 /**
@@ -62,7 +69,12 @@ object MenuProfile {
 
     /** Ankete bakılmaksızın her zaman görünen menüler. */
     @JvmField
-    val ALWAYS: Set<Int> = setOf(MenuTabs.WIFI, MenuTabs.APPS, MenuTabs.FILE, MenuTabs.SETTINGS, MenuTabs.ABOUT)
+    val ALWAYS: Set<Int> = setOf(MenuTabs.WIFI, MenuTabs.APPS, MenuTabs.FILE, MenuTabs.PROJECTION,
+        MenuTabs.DRIVE_MODE, MenuTabs.HOME_SCREEN, MenuTabs.SETTINGS)
+
+    // Keep the original card keys in saved profiles for compatibility with earlier versions.
+    val fixedCards = MenuCard.values().filterTo(linkedSetOf()) { ALWAYS.containsAll(it.tabs) }
+    val optionalCards = MenuCard.values().toSet() - fixedCards
 
     /** [cards] null: hepsi. Hiçbir karta ait olmayan sekmeler (ör. günlük) her zaman görünür. */
     @JvmStatic
@@ -82,7 +94,7 @@ object MenuProfile {
 
     /**
      * Bilinmeyen adlar (eski/yeni sürüm) yok sayılır. Kayıt anında olmayan kartlar ([known] dışında) seçili sayılır;
-     * yalnız [MenuCard.FACE] eskiden CAMERA kartının parçası olduğundan onun seçimini devralır.
+     * Ayrılan menüler eski grubun seçimini devralır.
      * [known] null: [KEY_CARDS_KNOWN] öncesi kayıt.
      */
     @JvmStatic
@@ -94,6 +106,7 @@ object MenuProfile {
             when {
                 card.name in seen -> card.name in raw
                 card == MenuCard.FACE -> MenuCard.CAMERA.name in raw
+                card == MenuCard.SUNROOF || card == MenuCard.DRIVE_AUTOMATION -> MenuCard.AUTOMATION.name in raw
                 else -> true
             }
         }
@@ -107,15 +120,18 @@ object MenuProfile {
 
     @JvmStatic
     fun save(context: Context, cards: Set<MenuCard>?) {
-        val normalized = normalize(cards)
-        val edit = prefs(context).edit()
+        write(prefs(context).edit(), cards).apply()
+    }
+
+    fun write(edit: SharedPreferences.Editor, cards: Set<MenuCard>?): SharedPreferences.Editor {
+        val normalized = normalize(cards?.plus(fixedCards))
         if (normalized == null) {
             edit.remove(KEY_CARDS).remove(KEY_CARDS_KNOWN)
         } else {
             edit.putStringSet(KEY_CARDS, encode(normalized))
                 .putStringSet(KEY_CARDS_KNOWN, encode(MenuCard.values().toSet()))
         }
-        edit.apply()
+        return edit
     }
 
     @JvmStatic

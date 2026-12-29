@@ -81,6 +81,7 @@ internal class SahneWelcome(private val root: View, private val stage: SahneStag
             isCrossFadeEnabled = true
         }
         root.background = fade
+        g?.callback = fade // setBackground eski zeminin bağını siler; geçişte çizilirken kökünü bulabilsin (GlassBackdrop)
         others.forEach { it.animate().cancel(); it.alpha = 0f }
         stage.welcomePrepare()
     }

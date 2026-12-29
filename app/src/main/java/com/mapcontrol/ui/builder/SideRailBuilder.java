@@ -36,6 +36,7 @@ public class SideRailBuilder {
         default void onBackPressedRequested() {}
     }
 
+    private static final String CAMERA_WARNING = "camera360PerformanceWarningSeen";
     private static final int TAB_WIFI = 0;
     private static final int TAB_FILE = 1;
     private static final int TAB_PROJECTION = 3;
@@ -378,20 +379,17 @@ public class SideRailBuilder {
                 }));
 
         menuCamera360.setOnClickListener(v -> openEarlyAccessMenu(
-                "camera360BetaWarningSeen",
+                CAMERA_WARNING,
                 t(R.string.camera360_title),
                 () -> {
                     callback.onTabSelected(TAB_CAMERA_360, t(R.string.camera360_title));
                     updateMenuSelection(menuCamera360);
                 }));
 
-        menuSplitScreen.setOnClickListener(v -> openEarlyAccessMenu(
-                "splitScreenBetaWarningSeen",
-                t(R.string.side_rail_split_screen),
-                () -> {
-                    callback.onTabSelected(TAB_SPLIT_SCREEN, t(R.string.side_rail_split_screen));
-                    updateMenuSelection(menuSplitScreen);
-                }));
+        menuSplitScreen.setOnClickListener(v -> DialogHelper.withSplitScreenConsent(context, () -> {
+            callback.onTabSelected(TAB_SPLIT_SCREEN, t(R.string.side_rail_split_screen));
+            updateMenuSelection(menuSplitScreen);
+        }));
         menuWallpaperThemes.setOnClickListener(v -> {
             callback.onTabSelected(TAB_WALLPAPER_THEMES, t(R.string.side_rail_wallpaper_themes));
             updateMenuSelection(menuWallpaperThemes);
@@ -450,13 +448,14 @@ public class SideRailBuilder {
         showRow(menuVehicleInfo, MenuTabs.VEHICLE_INFO, cards);
         showRow(menuSettings, MenuTabs.SETTINGS, cards);
         showRow(menuAbout, MenuTabs.ABOUT, cards);
+        showRow(menuExtra, MenuTabs.EXTRA, cards);
         showRow(menuHomeScreen, MenuTabs.HOME_SCREEN, cards);
         // Tiggo 7 (1920×720) ana ekranı özel duvar kağıdını desteklemez: menü o çözünürlükte, seçimden bağımsız gizli.
         showRow(menuWallpaperThemes, MenuTabs.WALLPAPER, cards);
         if (menuWallpaperThemes != null && !com.mapcontrol.wallpaper.WallpaperThemeCatalog.isSupportedScreen(context)) {
             menuWallpaperThemes.setVisibility(View.GONE);
         }
-        // Alt dokdaki "Hafıza" kısayolu da Hafıza modu kartına bağlı.
+        // Alt dokta da Sürüş Hafızası her zaman görünür.
         showRow(btnDockDrive, MenuTabs.DRIVE_MODE, cards);
     }
 
@@ -891,7 +890,8 @@ public class SideRailBuilder {
             open.run();
             return;
         }
-        DialogHelper.showEarlyAccessDisclaimer(context, title, () -> {
+        boolean camera = CAMERA_WARNING.equals(seenKey);
+        DialogHelper.showEarlyAccessDisclaimer(context, title, camera, () -> {
             prefs.edit().putBoolean(seenKey, true).apply();
             open.run();
         }, () -> {});

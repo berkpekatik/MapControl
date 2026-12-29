@@ -46,6 +46,6 @@
     <string name="menu_setup_start">Başla</string>
 
     <string name="settings_menu_setup_title">Menüyü düzenle</string>
-    <string name="settings_menu_setup_desc">Yan menüde hangi bölümlerin görüneceğini kısa bir soruyla yeniden seç.</string>
+    <string name="settings_menu_setup_desc">Sabit menüleri görün ve diğer bölümleri tek tek gösterin veya gizleyin.</string>
     <string name="settings_menu_setup_button">Menüyü düzenle</string>
 </resources>

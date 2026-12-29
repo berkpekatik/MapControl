@@ -140,6 +140,8 @@ public final class WebServerHost {
             main.postDelayed(this, WATCHDOG_MS);
         }
     };
+    // Durum ekranı, mDNS kaydının yenilenmesini beklemeden bağlantı değişikliğini görsün.
+    private final Runnable refreshAddress = this::notifyState;
     private final Runnable networkChanged = () -> {
         refreshForNetwork();
         check("ağ");
@@ -160,6 +162,10 @@ public final class WebServerHost {
 
     public boolean isRunning() {
         return manager.isRunning();
+    }
+
+    public String lastError() {
+        return lastError;
     }
 
     /** Telefonun bağlanacağı güncel adres (hotspot sunucudan sonra açılmış olabilir). */
@@ -414,6 +420,10 @@ public final class WebServerHost {
     // ---- ağ ve kontak tetikleyicileri -----------------------------------
 
     private void scheduleNetworkChanged() {
+        if (manager.isRunning()) {
+            main.removeCallbacks(refreshAddress);
+            main.postDelayed(refreshAddress, 150L);
+        }
         main.removeCallbacks(networkChanged);
         main.postDelayed(networkChanged, NETWORK_DEBOUNCE_MS);
     }

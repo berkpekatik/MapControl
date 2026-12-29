@@ -55,13 +55,24 @@ public class DialogHelper {
     }
 
     /** Kamera 360, Otomasyon ve Yüz Tanıma için tek seferlik erken erişim onayı. */
-    public static void showEarlyAccessDisclaimer(Context context, String title, Runnable onAccept, Runnable onDecline) {
-        showResponsibilityDialog(
-                context,
-                title,
-                context.getString(R.string.dialog_early_access_disclaimer),
-                onAccept,
-                onDecline);
+    public static void showEarlyAccessDisclaimer(Context context, String title, boolean camera, Runnable onAccept, Runnable onDecline) {
+        String message = context.getString(R.string.dialog_early_access_disclaimer);
+        if (camera) message = context.getString(R.string.setup_camera_warning) + "\n\n" + message;
+        showResponsibilityDialog(context, title, message, onAccept, onDecline);
+    }
+
+    /** Yan menü ve launcher, bölünmüş ekranın tek seferlik uyarısını paylaşır. */
+    public static void withSplitScreenConsent(Context context, Runnable open) {
+        String key = "splitScreenBetaWarningSeen";
+        android.content.SharedPreferences prefs = TargetPackageStore.prefs(context);
+        if (prefs.getBoolean(key, false)) {
+            open.run();
+            return;
+        }
+        showEarlyAccessDisclaimer(context, context.getString(R.string.side_rail_split_screen), false, () -> {
+            prefs.edit().putBoolean(key, true).apply();
+            open.run();
+        }, () -> {});
     }
 
     /** Dosya gezgininde serbest gezinmeyi açmadan önce her seferinde gösterilen sorumluluk reddi. */
@@ -594,16 +605,13 @@ public class DialogHelper {
         dialog.setOnShowListener(dialogInterface -> {
             android.widget.Button positiveButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
             if (positiveButton != null) {
-                positiveButton.setTextColor(danger ? 0xFFFFFFFF : UiStyles.color(dialog.getContext(), R.color.textPrimary));
+                positiveButton.setTextColor(android.graphics.Color.WHITE);
                 positiveButton.setTextSize(16);
                 UiStyles.setFontStyle(positiveButton, android.graphics.Typeface.BOLD);
                 android.graphics.drawable.GradientDrawable positiveBg = new android.graphics.drawable.GradientDrawable();
                 positiveBg.setColor(UiStyles.color(dialog.getContext(), danger ? R.color.statusError : R.color.buttonPrimary));
-                if (danger) {
-                    // Material teması düğmeyi kendi rengiyle boyar (tint); kırmızı görünsün diye tint de kırmızı.
-                    positiveButton.setBackgroundTintList(android.content.res.ColorStateList.valueOf(
-                            UiStyles.color(dialog.getContext(), R.color.statusError)));
-                }
+                // Keep the app's blue/red button colour instead of the system's Material tint.
+                positiveButton.setBackgroundTintList(null);
                 positiveBg.setCornerRadius(12);
                 positiveButton.setBackground(positiveBg);
             }

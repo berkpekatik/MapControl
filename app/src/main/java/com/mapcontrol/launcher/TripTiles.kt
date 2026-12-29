@@ -129,6 +129,18 @@ internal object TripDecode {
         else -> null
     }
 
+    /**
+     * TripA (çalıştırmadan beri) mesafe (49 `ID_GRAND_TOTAL_KM_AFTER_RUNNING`): TripB'nin 40'ıyla aynı ölçek (ham/10 km)
+     * varsayıldı. Doğrulanmadı: göstergenin TripA sayfasıyla karşılaştırılmadı ([TripSource] ham değeri loglar).
+     */
+    fun runKm(raw: Int?): Double? = tripKm(raw)
+
+    /** TripA ortalama tüketim (53 `ID_AVERAGE_FUEL_CONS_AFTER_RUNNING`): ham/10 L/100 km varsayıldı. Araçta [0,0] okunmuştu; doğrulanmadı. */
+    fun runAvgL100(raw: Int?): Double? = avgL100(raw)
+
+    /** TripA ortalama hız (51 `ID_GAVERAGE_SPEED_AFTER_RUNNING`): 41 gibi ham/10 varsayıldı. Doğrulanmadı. */
+    fun runAvgSpeedKmh(raw: Int?): Int? = avgSpeedKmh(raw)
+
     /** Sıfırlamadan beri ortalama hız (sinyal 41): ham/10, gösterge gibi tam sayıya yuvarlanmadan kırpılır (456 -> 45). */
     fun avgSpeedKmh(raw: Int?): Int? = raw?.takeIf { it in 1..3000 }?.let { it / 10 }
 
@@ -164,7 +176,11 @@ internal data class TripData(
     /** Gösterge hızı (km/sa); anlık tüketimin düşük hızda gösterilmemesi için. */
     val speedKmh: Int? = null,
     val instantL100: Double? = null,
+    /** TripA (çalıştırmadan beri) ortalama tüketim (53). Doğrulanmadı. */
     val driveAvgL100: Double? = null,
+    /** TripA (çalıştırmadan beri) mesafe km (49) ve ortalama hız (51). Doğrulanmadı, bkz. [TripDecode.runKm]. */
+    val runKm: Double? = null,
+    val runAvgSpeedKmh: Int? = null,
     val tripKm: Double? = null,
     val avgL100: Double? = null,
     val avgSpeedKmh: Int? = null,
@@ -284,6 +300,19 @@ internal object TripSource {
         }
     }
 
+    private var lastTripARaw: Triple<Int?, Int?, Int?>? = null
+
+    /**
+     * TripA ham değerleri (49 km, 53 tüketim, 51 hız) değiştikçe loglanır: çevrimler doğrulanmadı, göstergenin TripA
+     * sayfasıyla karşılaştırmak için (`adb logcat -s TripSource`).
+     */
+    private fun logTripA(km: Int?, cons: Int?, speed: Int?) {
+        val raw = Triple(km, cons, speed)
+        if (raw == lastTripARaw) return
+        lastTripARaw = raw
+        Log.i("TripSource", "TripA ham: km49=$km tuketim53=$cons hiz51=$speed")
+    }
+
     /** Süresi dolan katmanları okur, gerisi son turdan kalır. Okunacak bir şey yoksa null. */
     private fun readDue(): TripData? {
         val prev = last
@@ -314,8 +343,14 @@ internal object TripSource {
         }
         if (mask and T_TRIP != 0) {
             rpmRaw = ro(ReadOnlyID.ID_ENGINE_RPM)
+            val runKmRaw = ro(ReadOnlyID.ID_GRAND_TOTAL_KM_AFTER_RUNNING)
+            val runConsRaw = ro(ReadOnlyID.ID_AVERAGE_FUEL_CONS_AFTER_RUNNING)
+            val runSpeedRaw = ro(ReadOnlyID.ID_GAVERAGE_SPEED_AFTER_RUNNING)
+            logTripA(runKmRaw, runConsRaw, runSpeedRaw)
             d = d.copy(
-                driveAvgL100 = ro(ReadOnlyID.ID_AVERAGE_FUEL_CONS_AFTER_RUNNING)?.takeIf { it in 1..999 }?.let { it / 10.0 },
+                driveAvgL100 = TripDecode.runAvgL100(runConsRaw),
+                runKm = TripDecode.runKm(runKmRaw),
+                runAvgSpeedKmh = TripDecode.runAvgSpeedKmh(runSpeedRaw),
                 tripKm = TripDecode.tripKm(ro(ReadOnlyID.ID_GRAND_TOTAL_KM_AFTER_CLEAR)),
                 avgL100 = TripDecode.avgL100(ro(ReadOnlyID.ID_AVERAGE_OIL_CONSUMPTION_AFTER_CLEAR)),
                 avgSpeedKmh = TripDecode.avgSpeedKmh(ro(ReadOnlyID.ID_AVERAGE_SPEED_AFTER_CLEAR)),
@@ -750,31 +785,34 @@ internal class ConsumptionHistory {
 }
 
 /**
- * Yolculuk: gösterge TripB sayfası gibi "Sıfırlamadan beri". 2×2'de başlık, büyük mesafe ve alt başlık;
+ * Yolculuk: varsayılan [page] B, gösterge TripB sayfası gibi "Sıfırlamadan beri"; "Yolculuk A" widget'ında ([WidgetType.TRIP_A])
+ * A, "Çalıştırmadan beri" (doğrulanmadı). 2×2'de başlık, büyük mesafe ve alt başlık;
  * 3×2'de mesafe solda, sağda ortalama tüketim ve ortalama hız; 4×4'te ayrıca "Toplam" bölümü
  * (ömür boyu km, toplam yakıt, sürüş süresi). Ana değer her boyutta sıfırlamadan beri km'dir.
  * Toplam sinyalleri (150-153) eski yazılımlı araçta olmayabilir: eksik satırlar düşer, hiç yoksa bölüm gizlenir.
  */
-internal class TripComputerTile(context: Context) :
-    TripCard(context, R.drawable.ic_mdi_road_variant, R.string.launcher_widget_trip) {
+internal class TripComputerTile(context: Context, private val page: TripPage = TripPage.B) :
+    TripCard(context, R.drawable.ic_mdi_road_variant, if (page == TripPage.A) R.string.launcher_widget_trip_a else R.string.launcher_widget_trip) {
 
     override fun bind() {
-        val km = data.tripKm
+        val f = TripPages.figures(data, page)
+        val km = f.km
         if (!data.connected || km == null) {
             showMissing()
             return
         }
+        val since = context.getString(TripPages.since(page))
         val distance = context.getString(R.string.launcher_km_value, one(km))
         setValue(distance, LauncherTheme.TEXT)
-        setSubtitle(context.getString(R.string.launcher_trip_since_reset))
+        setSubtitle(since)
         val entries = listOfNotNull(
-            data.avgL100?.let { context.getString(R.string.launcher_trip_avg_cons_label) to context.getString(R.string.launcher_l100_value, one(it)) },
-            data.avgSpeedKmh?.let { context.getString(R.string.launcher_trip_avg_speed_label) to context.getString(R.string.launcher_kmh_value, it) },
+            f.avgL100?.let { context.getString(R.string.launcher_trip_avg_cons_label) to context.getString(R.string.launcher_l100_value, one(it)) },
+            f.avgSpeedKmh?.let { context.getString(R.string.launcher_trip_avg_speed_label) to context.getString(R.string.launcher_kmh_value, it) },
         )
         val totals = if (large) totalsRows() else emptyList()
         showRows(entries, section = if (totals.isEmpty()) null else Section(context.getString(R.string.launcher_widget_trip_totals), totals))
         val spoken = (entries.map { "${it.first} ${it.second}" } + totals.map { "${it.first} ${it.second}" }).toTypedArray()
-        describe(context.getString(R.string.launcher_trip_since_reset), distance, *spoken)
+        describe(since, distance, *spoken)
     }
 
     /** "Toplam" bölümünün satırları: ömür boyu km, toplam yakıt, sürüş süresi (okunabilenler). */

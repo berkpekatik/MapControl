@@ -112,13 +112,15 @@ internal object WidgetWritePolicy {
         // yazmadan önceki otomatik 1 de buradan geçer (o yol CLIMATE_WRITE_VERIFIED ile kapalı; dock yolunda gönderilmez).
         Entry("ClimatePower", HV, HvacID.ID_AC_WORKING, setOf(ClimateMath.POWER_ON, ClimateMath.POWER_OFF),
             listOf(sig("hvac18_power", HV, HvacID.ID_AC_WORKING)), verified = ClimateWriter.CLIMATE_POWER_WRITE_VERIFIED),
-        // A/C (1) ve otomatik (4): launcher bunları yazmaz (klima gücü yalnız 18, OEM gibi); doğrulanmadı, kapalı.
+        // A/C (1): launcher yazmaz (klima gücü yalnız 18, OEM gibi); doğrulanmadı, kapalı.
         // Eski not: MapControl sırası açmada 18 ← 1'den ~150 ms sonra A/C 1 ← 1 ve otomatik 4 ← 1;
         // kapatmada üçü de 2. 0 yazılmaz (aracın klima paneliyle aynı sıra).
         Entry("ClimateAc", HV, HvacID.ID_AC_STATE, setOf(ClimateMath.AC_ON, ClimateMath.AC_OFF),
             listOf(sig("hvac1_ac_state", HV, HvacID.ID_AC_STATE), sig("hvac18_power", HV, HvacID.ID_AC_WORKING)), verified = false),
-        Entry("ClimateAuto", HV, HvacID.ID_AC_AUTO_STATE, setOf(ClimateMath.AC_ON, ClimateMath.AC_OFF),
-            listOf(sig("hvac4_auto_state", HV, HvacID.ID_AC_AUTO_STATE), sig("hvac12_blow_speed", HV, HvacID.ID_AC_BLOW_SPEED_LEVEL)), verified = false),
+        // AUTO tuşu (4): OEM gibi her basışta yalnız 1. Araçta bu tuştan denenmedi; hava düğmeleriyle aynı kapı.
+        Entry("ClimateAuto", HV, HvacID.ID_AC_AUTO_STATE, setOf(ClimateMath.AUTO_PRESS),
+            listOf(sig("hvac4_auto_state", HV, HvacID.ID_AC_AUTO_STATE), sig("hvac12_blow_speed", HV, HvacID.ID_AC_BLOW_SPEED_LEVEL), PANEL_ACTIVE),
+            verified = ClimateWriter.AIR_WRITE_VERIFIED),
         Entry("ClimateFan", HV, HvacID.ID_AC_BLOW_SPEED_LEVEL, (1..10).toSet(),
             listOf(sig("hvac12_blow_speed", HV, HvacID.ID_AC_BLOW_SPEED_LEVEL), PANEL_ACTIVE), verified = false),
         // Klima, "fabrika paneli: Gizle": OEM alt dock'unun kimlikleri, aynı ham değerler (bizim

@@ -31,10 +31,12 @@ class AirButtonsPolicyTest {
         assertEquals(ClimateBarSize.FULL, ClimateBarSize.forBar(VehicleProfile.TIGGO7, true))
     }
 
-    /** Dikey ekran ~1275 dp: sabit parçalar ve hava düğmeleri sonrası her sıcaklık hücresine en az 150 dp kalmalı. */
+    /** Dikey ekran ~1275 dp: altı düğmeden (AUTO ve SYNC dahil) sonra sıcaklık hücresi SYNC'li hâlinden (128 dp) daralmamalı. */
     @Test fun compactBarLeavesRoomForTemperatures() {
         val s = ClimateBarSize.COMPACT
-        val fixed = 16 + (3 * 88 + 2 * 6) + 4 * 21 + s.fanDp + 4 * s.airButtonDp + (2 * 88 + 6)
-        assertTrue((1275 - fixed) / 2 >= 150)
+        val fixed = 16 + (3 * 88 + 2 * 6) + 4 * 21 + s.fanDp + AirButton.values().size * s.airButtonDp + (2 * 88 + 6)
+        assertEquals(6, AirButton.values().size)
+        assertTrue((1275 - fixed) / 2 >= 128)
+        assertTrue("dokunma alanı", s.airButtonDp >= 48)
     }
 }

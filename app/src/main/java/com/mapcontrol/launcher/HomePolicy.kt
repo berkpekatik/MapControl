@@ -4,9 +4,12 @@ import android.accessibilityservice.AccessibilityService
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import android.view.accessibility.AccessibilityWindowInfo
+import java.util.concurrent.Executors
 
 /**
  * Ana ekran tuşu ve açılış ekranı (MapControl launcher modu açıkken; kapalıyken hiçbir şey değişmez). Kural bilerek dar tutuldu:
@@ -200,6 +203,21 @@ object HomeKey {
     /** Sistem varsayılan ana ekranı en çok bu kadar süre önbellekte tutulur (olaylar sık gelir; PackageManager sorgusu Binder). */
     private const val HOME_CACHE_MS = 60_000L
 
+    // Android, iki serbest pencere açılırken getWindows() çağrısını saniyelerce bekletebiliyor.
+    // Sorgular sırayla çalışır. Bu sırada yeni bir HOME olayı geldiyse eski sonuç uygulanmaz.
+    private val windowReader = Executors.newSingleThreadExecutor { Thread(it, "home-windows").apply { isDaemon = true } }
+    private val main by lazy { Handler(Looper.getMainLooper()) }
+    @Volatile private var windowGeneration = 0L
+
+    private fun <T> readWindow(query: () -> T, consume: (T) -> Unit) {
+        val generation = windowGeneration
+        windowReader.execute {
+            if (generation != windowGeneration) return@execute
+            val result = query()
+            main.post { if (generation == windowGeneration) consume(result) }
+        }
+    }
+
     private var tracker: HomeKeyTracker? = null
     @Volatile private var oemHome: String? = null
     @Volatile private var oemHomeClass: String? = null
@@ -211,6 +229,7 @@ object HomeKey {
     /** Ana ekranımız en üstteki etkin pencere oldu / olmaktan çıktı (`onTopResumedActivityChanged`, ana iş parçacığı). */
     @JvmStatic
     fun onLauncherTop(context: Context, top: Boolean) {
+        if (top) windowGeneration++
         tracker(context).onLauncherTop(top)
     }
 
@@ -222,13 +241,20 @@ object HomeKey {
     @JvmStatic
     fun onWindowStateChanged(service: AccessibilityService, pkg: CharSequence?, className: CharSequence?, windowId: Int) {
         val name = pkg?.toString() ?: return
-        // "Home tuşu: Araç" seçiliyse hiç yönlendirilmez; öndeki uygulama takibi yine sürer.
-        val modeOn = LauncherEdition.launcherModeOn(service) && HomeScreenPrefs.homeKeyMapControl(service)
+        val cls = className?.toString()
+        if (HomePolicy.isTransient(name, cls, service.packageName)) return
         val oem = oemHomePackage(service)
-        val appWindow = name == service.packageName || name == oem || isAppWindow(service, windowId)
-        val action = tracker(service).onWindow(
-            name, className?.toString(), SystemClock.uptimeMillis(), oem, modeOn, appWindow, oemHomeClass,
-        )
+        val now = SystemClock.uptimeMillis()
+        if (name != service.packageName && name != oem && oem != null && windowId >= 0) {
+            // Başka uygulamalar yönlendirme başlatmaz. Yalnızca ön plan bilgisini günceller.
+            readWindow({ isAppWindow(service, windowId) }) { appWindow ->
+                tracker(service).onWindow(name, cls, now, oem, false, appWindow)
+            }
+            return
+        }
+        windowGeneration++
+        val modeOn = LauncherEdition.launcherModeOn(service) && HomeScreenPrefs.homeKeyMapControl(service)
+        val action = tracker(service).onWindow(name, cls, now, oem, modeOn, oemHomeClass = oemHomeClass)
         when (action) {
             HomeAction.REDIRECT_TO_LAUNCHER -> {
                 Log.i(TAG, "home key -> launcher")
@@ -245,14 +271,17 @@ object HomeKey {
      */
     @JvmStatic
     fun onServiceConnected(service: AccessibilityService) {
-        val pkg = foregroundPackage(service)
-        Log.i(TAG, "service connected, front=$pkg")
-        tracker(service).onServiceConnected(pkg, oemHomePackage(service))
+        windowGeneration++
+        val oem = oemHomePackage(service)
+        readWindow({ foregroundPackage(service) }) { pkg ->
+            tracker(service).onServiceConnected(pkg, oem)
+        }
     }
 
     /** Erişilebilirlik hizmeti kapanınca: öndeki uygulama bilinmez olur (aradaki olaylar kaçar). */
     @JvmStatic
     fun onServiceDisconnected(context: Context) {
+        windowGeneration++
         tracker(context).onServiceDisconnected()
     }
 
@@ -261,7 +290,6 @@ object HomeKey {
      * penceresi sayılır: önceki davranış korunur.
      */
     private fun isAppWindow(service: AccessibilityService, windowId: Int): Boolean {
-        if (windowId < 0) return true
         return try {
             val win = service.windows.firstOrNull { it.id == windowId } ?: return true
             win.type == AccessibilityWindowInfo.TYPE_APPLICATION

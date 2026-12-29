@@ -25,7 +25,7 @@ Launcher, sürüş hafızası, otomasyon, gösterge ekranı ve daha fazlası, te
 
 | | |
 |---|---|
-| 🏠 **Launcher** | Tam ekran ana sayfa: saat, hava durumu, araç ölçümleri, müzik, kısayollar; Tiggo 7, Tiggo 7 Pro Max, Tiggo 8 ve Tiggo 8 Pro Max'te platform üzerinde döndürülebilir 3D araç (isteğe bağlı 2D), plaka ve arka plan rengi; 15 Aralık - 2 Ocak arasında isteğe bağlı kar efekti |
+| 🏠 **Launcher** | Tam ekran ana sayfa: saat, hava durumu, araç ölçümleri, müzik, kısayollar; Tiggo 7, Tiggo 7 Pro Max, Tiggo 8 ve Tiggo 8 Pro Max'te platform üzerinde döndürülebilir 3D araç (isteğe bağlı 2D), plaka ve arka plan rengi; ızgara yerleşimi, isteğe bağlı "Cam" kart stili (zemin rengi ve saydamlık seçilebilir); 15 Aralık - 2 Ocak arasında isteğe bağlı kar efekti |
 | ❄️ **Alt bar klima tuşları** | Tiggo 7 ve Jaecoo dikey ekran alt barına isteğe bağlı klima/hava akışı tuşları |
 | 🚗 **Sürüş hafızası** | Eco, Normal, Sport, Snow, Mud, Offroad, Sand ve sürücü yardımları araç açılınca otomatik uygulanır |
 | 🏁 **Sürüş otomasyonu** | Hız aralığına göre Eco / Normal / Sport (ya da "Serbest": dokunma) profilleri; geçiş başına geri dönüş hızı veya "geri dönme", isteğe bağlı geri sayımlı mini halka bildirim (orta ekran ya da gösterge, 9 konum), elle mod değişince o sürüş için duraklar |
@@ -41,7 +41,7 @@ Launcher, sürüş hafızası, otomasyon, gösterge ekranı ve daha fazlası, te
 | 🖼️ **Duvar kağıtları** | Hesaptaki görseller ve üyelerin paylaştığı herkese açık duvar kağıtları (beğeni ile sıralama) |
 | 📦 **Uygulamalar, Wi-Fi ve Bluetooth** | Mağaza / Topluluk / Kurulu sekmeli, ekran genişliğine göre kart ızgarası; güncellemeler en üstte, test edilmemiş uygulamalar için uyarılı topluluk listesi ve uygulama izinlerini araç ekranından açıp kapatma, ağ tarama ve bağlanma, araç çalışınca son telefona otomatik bağlanma |
 | 🔙 **Yüzen menü** | Başka uygulama öndeyken sürüklenebilir geri tuşu; göstergeye yansıtma ve açık uygulamaları kapatma |
-| 🧩 **Menü kurulumu** | İlk açılışta hangi özelliklerin menüde görüneceğini seçtiren kurulum sihirbazı *(beta)* |
+| 🧩 **Kurulum Asistanı** | İlk açılışta araç, Wi-Fi, harita uygulaması, gösterge, klima otomasyonu, ana ekran ve menü tercihlerini adım adım ayarlar; Ayarlar'dan yeniden başlatılabilir |
 | 📱 **Telefon eşleme** | Yolculuk ve araç verisini telefon uygulamasına aktarır *(şu an yalnızca test kullanıcılarına açık)* |
 | 🛠️ **Ana ekran ikon onarımı** | Jaecoo launcher'ında çoğalan MapControl ikonlarını tek tuşla temizler |
 | 🧰 **Servis modu** | Servise giderken sonradan yüklenen uygulamaları silmeden gizler; `mapcontrol-unlock.txt` şifre dosyalı USB bellek takılınca geri getirir |

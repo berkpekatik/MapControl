@@ -44,6 +44,8 @@ internal data class ClimateReadout(
     val recirc: Boolean? = null,
     /** SYNC açık mı (HVAC 3 == 0); okunamadıysa null. */
     val sync: Boolean? = null,
+    /** AUTO açık mı (HVAC 4 == 1); okunamadıysa null. */
+    val auto: Boolean? = null,
 )
 
 /**
@@ -70,12 +72,12 @@ class OurBottomBar(
 
     // --- Klima ---
     /**
-     * Fanın iki yanında hava yönü (yüz · ayak | cam), devridaim ve SYNC düğmeleri: Tiggo 8'de her zaman, Tiggo 7 ve dikey ekranda
+     * Fanın solunda hava yönü (yüz · ayak · cam), sağında AUTO · devridaim · SYNC düğmeleri: Tiggo 8'de her zaman, Tiggo 7 ve dikey ekranda
      * (Jaecoo) "Klima hava tuşları" açıksa (varsayılan kapalı).
      */
     private val showAirButtons = VehicleProfile.active.showsAirButtons(HomeScreenPrefs.t7AirButtons(context))
     /**
-     * Dikey ekran (~1275 dp) dört hava düğmesini tam ölçüde taşımaz: sıcaklıklara yer kalsın diye fan ve düğmeler daralır
+     * Dikey ekran (~1275 dp) altı hava düğmesini tam ölçüde taşımaz: sıcaklıklara yer kalsın diye fan ve düğmeler daralır
      * ([ClimateBarSize]).
      */
     private val barSize = ClimateBarSize.forBar(VehicleProfile.active, showAirButtons)
@@ -110,10 +112,11 @@ class OurBottomBar(
         if (showAirButtons) {
             addView(climateControl.airView(AirButton.FACE), airLp())
             addView(climateControl.airView(AirButton.FOOT), airLp())
+            addView(climateControl.airView(AirButton.WINDOW), airLp())
         }
         addView(climateControl.fanView, LinearLayout.LayoutParams(context.dp(barSize.fanDp), context.dp(80)))
         if (showAirButtons) {
-            addView(climateControl.airView(AirButton.WINDOW), airLp())
+            addView(climateControl.airView(AirButton.AUTO), airLp())
             addView(climateControl.airView(AirButton.RECIRC), airLp())
             addView(climateControl.airView(AirButton.SYNC), airLp())
         }
@@ -261,7 +264,8 @@ class OurBottomBar(
     /** Araçtan salt-okur: sürücü/yolcu sıcaklığı (HVAC 10/13), fan kademesi (HVAC 12) ve klima gücü (HVAC 18). Yazma yok. */
     private fun readClimate(): ClimateReadout {
         if (LauncherDemo.enabled) return ClimateReadout(true, LauncherDemo.DRIVER_TEMP, LauncherDemo.PASSENGER_TEMP, LauncherDemo.FAN_LEVEL,
-            power = LauncherDemo.climateOn, airFlow = LauncherDemo.airFlow, recirc = LauncherDemo.recirc, sync = LauncherDemo.sync)
+            power = LauncherDemo.climateOn, airFlow = LauncherDemo.airFlow, recirc = LauncherDemo.recirc, sync = LauncherDemo.sync,
+            auto = LauncherDemo.auto)
         val proxy = CarInfoProxy.getInstance()
         if (!proxy.isServiceConnnected) return ClimateReadout()
         return try {
@@ -276,6 +280,7 @@ class OurBottomBar(
                 airFlow = if (showAirButtons) ClimateMath.airFlowFromRead(first(HvacID.ID_AC_MODE_ADJUST)) else null,
                 recirc = if (showAirButtons) ClimateMath.recircOn(first(HvacID.ID_AC_CIRCULATION_MODE)) else null,
                 sync = if (showAirButtons) ClimateMath.syncOn(first(HvacID.ID_AC_DUAL_MODE)) else null,
+                auto = if (showAirButtons) ClimateMath.autoOn(first(HvacID.ID_AC_AUTO_STATE)) else null,
             )
         } catch (e: RuntimeException) {
             ClimateReadout()

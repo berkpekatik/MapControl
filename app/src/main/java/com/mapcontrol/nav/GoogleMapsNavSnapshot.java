@@ -22,6 +22,9 @@ public final class GoogleMapsNavSnapshot {
     @Nullable public final String distanceTitle;
     @Nullable public final String routeSummary;
     public final boolean hadIcon;
+    // Metin aynı kalsa bile yeni gönderinin oku değişebilir. UI yayını için contentEquals yalnız içeriği karşılaştırır.
+    @Nullable final String notificationKey;
+    final long postedAt;
 
     public GoogleMapsNavSnapshot(
             boolean active,
@@ -29,6 +32,13 @@ public final class GoogleMapsNavSnapshot {
             @Nullable String distanceTitle,
             @Nullable String routeSummary,
             boolean hadIcon) {
+        this(active, maneuverHint, distanceTitle, routeSummary, hadIcon, null, 0L);
+    }
+
+    GoogleMapsNavSnapshot(boolean active, @Nullable String maneuverHint, @Nullable String distanceTitle,
+            @Nullable String routeSummary, boolean hadIcon, @Nullable String notificationKey, long postedAt) {
+        this.notificationKey = notificationKey;
+        this.postedAt = postedAt;
         this.active = active;
         this.maneuverHint = emptyToNull(maneuverHint);
         this.distanceTitle = emptyToNull(distanceTitle);

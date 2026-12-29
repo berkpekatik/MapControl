@@ -35,8 +35,8 @@ internal object LauncherEdition {
     @Suppress("UNUSED_PARAMETER")
     fun init(context: Context) = Unit
 
-    /** Ana ekran göründü: açılışta (MapControlService) istenen arayüz açılmış sayılır ve yeniden başlatılmaz. */
-    fun onLauncherShown(context: Context) = com.mapcontrol.util.BootSession.markUiLaunched(context)
+    /** Ana ekran öne geldi: açılışta (MapControlService) istenen arayüz önde kalınca onaylanır ([com.mapcontrol.util.UiLaunchConfirm]). */
+    fun onLauncherShown(activity: android.app.Activity) = com.mapcontrol.util.UiLaunchConfirm.onResumed(activity)
 
     /** Ayarlar (MapControl ana ekranı) bu derlemede var mı. */
     const val HAS_SETTINGS = true

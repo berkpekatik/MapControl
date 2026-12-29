@@ -48,7 +48,11 @@ internal object GoogleManeuverIcon {
         "turn_slight_left", "turn_slight_right", "u_turn_left", "u_turn_right",
     ).map { "maneuver_$it" }
 
-    private class Loaded(val version: Long, val templates: List<ManeuverMask.Template>)
+    private class Loaded(
+        val version: Long,
+        val templates: List<ManeuverMask.Template>,
+        val glassTemplates: List<ManeuverMask.Template>,
+    )
 
     @Volatile private var loaded: Loaded? = null
 
@@ -57,7 +61,7 @@ internal object GoogleManeuverIcon {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, Result>?) = size > 32
     }
 
-    class Result(val hash: Int, val match: ManeuverMask.Match?)
+    class Result(val hash: Int, val match: ManeuverMask.Match?, val glassMatch: ManeuverMask.Match?)
 
     class Pixels(val px: IntArray, val w: Int, val h: Int, val hash: Int)
 
@@ -72,25 +76,28 @@ internal object GoogleManeuverIcon {
     @Synchronized
     fun classify(context: Context, p: Pixels): Result {
         cache[p.hash]?.let { return it }
-        val match = try {
-            val templates = templates(context)
-            ManeuverMask.fromArgb(p.px, p.w, p.h)?.let { ManeuverMask.match(it, templates) }
+        val result = try {
+            val loaded = templates(context)
+            val mask = ManeuverMask.fromArgb(p.px, p.w, p.h)
+            val match = mask?.let { ManeuverMask.match(it, loaded.templates) }
+            val glass = mask?.let { ManeuverMask.match(it, loaded.glassTemplates) }
+            Result(p.hash, match, glass?.takeIf { match == null || match.maneuver == it.maneuver })
         } catch (e: Exception) {
-            null
+            Result(p.hash, null, null)
         }
-        val result = Result(p.hash, match)
         cache[p.hash] = result
-        if (BuildConfig.DEBUG) debugDump(context, p, match)
+        if (BuildConfig.DEBUG) debugDump(context, p, result.match)
         return result
     }
 
-    private fun templates(context: Context): List<ManeuverMask.Template> {
+    private fun templates(context: Context): Loaded {
         val pm = context.packageManager
         @Suppress("DEPRECATION")
         val version = try { pm.getPackageInfo(PKG, 0).longVersionCode } catch (e: Exception) { -1L }
-        loaded?.takeIf { it.version == version }?.let { return it.templates }
+        loaded?.takeIf { it.version == version }?.let { return it }
         val res = try { pm.getResourcesForApplication(PKG) } catch (e: Exception) { null }
         val list = mutableListOf<ManeuverMask.Template>()
+        val native = mutableListOf<ManeuverMask.Template>()
         if (res != null) {
             for (name in NAMES) {
                 val maneuver = ManeuverMask.maneuverFromGoogleName(name) ?: continue
@@ -99,15 +106,21 @@ internal object GoogleManeuverIcon {
                 try {
                     @Suppress("DEPRECATION")
                     val d = res.getDrawable(id, null) ?: continue
+                    // 120 dpi ekranda doğal simge 18 px. Yalnız 96 px ile kıyaslamak
+                    // kenarları kaydırır. Cam kartın eşiğini düşürmeden özgün boyutu da dene.
+                    toPixels(d.mutate())?.let { original ->
+                        ManeuverMask.fromArgb(original.px, original.w, original.h)?.let {
+                            native += ManeuverMask.Template(name, maneuver, it)
+                        }
+                    }
                     val p = render(d, TEMPLATE_PX, TEMPLATE_PX)
                     ManeuverMask.fromArgb(p.px, p.w, p.h)?.let { list += ManeuverMask.Template(name, maneuver, it) }
                 } catch (e: Exception) {
                 }
             }
         }
-        loaded = Loaded(version, list)
         cache.clear()
-        return list
+        return Loaded(version, list, list + native).also { loaded = it }
     }
 
     private fun toPixels(d: Drawable): Pixels? {

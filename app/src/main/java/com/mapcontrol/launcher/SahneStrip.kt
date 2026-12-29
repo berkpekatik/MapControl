@@ -417,23 +417,35 @@ internal class StripItemView(
 }
 
 /**
- * Şeritte iki uygulama kısayolu yan yana (taslakta YouTube Music · Maps). Her yarı bir [AppShortcutTile]'dır; seçim ve
- * açma onun kodundadır (uzun basış uygulama seçici). Burada yalnızca ikon + ad yatay çizilir.
+ * Uygulama kısayolları yan yana (şeritte iki: taslakta YouTube Music · Maps; ızgarada boya göre daha çok, [columns] sütunlu
+ * sıralar halinde). Her biri bir [AppShortcutTile]'dır; seçim ve açma onun kodundadır (uzun basış uygulama seçici). Burada
+ * yalnızca ikon + ad çizilir.
  */
 @SuppressLint("ViewConstructor")
-internal class AppPairStripView(context: Context, private val tiles: List<AppShortcutTile>) : LinearLayout(context) {
+internal class AppPairStripView(
+    context: Context,
+    private val tiles: List<AppShortcutTile>,
+    columns: Int = tiles.size,
+) : LinearLayout(context) {
 
     private val buttons = tiles.map { tile ->
         AppButton(context, onClick = { tile.stripTap(0) }, onLong = { tile.stripLongPress() })
     }
 
     init {
-        orientation = HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        setPadding(context.dp(8), 0, context.dp(8), 0)
-        // İki uygulama tek yuvada eşit paylı; her biri ikon üstte, ad altta tek satır (sığmazsa küçülür).
-        buttons.forEachIndexed { i, b ->
-            addView(b, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f).apply { if (i > 0) marginStart = context.dp(8) })
+        orientation = VERTICAL
+        gravity = Gravity.CENTER
+        setPadding(context.dp(8), context.dp(if (tiles.size > columns) 8 else 0), context.dp(8), context.dp(if (tiles.size > columns) 8 else 0))
+        // Her sıra eşit yükseklikte; sırada uygulamalar eşit paylı, her biri ikon üstte, ad altta tek satır (sığmazsa küçülür).
+        buttons.chunked(maxOf(1, columns)).forEachIndexed { r, rowButtons ->
+            val row = LinearLayout(context).apply {
+                orientation = HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            rowButtons.forEachIndexed { i, b ->
+                row.addView(b, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f).apply { if (i > 0) marginStart = context.dp(8) })
+            }
+            addView(row, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f).apply { if (r > 0) topMargin = context.dp(8) })
         }
         tiles.forEachIndexed { i, t ->
             t.onStripChanged = { t.stripState()?.let { buttons[i].bind(it) } }

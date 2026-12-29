@@ -13,8 +13,6 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-import androidx.core.content.ContextCompat;
-
 import com.google.zxing.BarcodeFormat;
 import com.google.zxing.EncodeHintType;
 import com.google.zxing.WriterException;
@@ -26,13 +24,22 @@ import com.mapcontrol.gps.GpsLinkManager;
 import com.mapcontrol.gps.LinkState;
 import com.mapcontrol.gps.LinkStatus;
 import com.mapcontrol.gps.Wire;
+import com.mapcontrol.launcher.MapControlWidgetMath;
 import com.mapcontrol.manager.WebServerHost;
 import com.mapcontrol.trip.PairingUri;
 import com.mapcontrol.trip.PhoneAccess;
 import com.mapcontrol.trip.TripRecorder;
 import com.mapcontrol.ui.theme.UiStyles;
 
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+
 public class FileUploadTabBuilder {
+    private static final ExecutorService QR_WORKER = Executors.newSingleThreadExecutor(r -> new Thread(r, "transfer-qr"));
+    private Future<?> qrWork;
+    private int qrGeneration;
+    private String qrContent;
     /** Açıksa web sunucusu uygulama açılınca ve kontak açılınca (güç modu 1/2) kendiliğinden başlar. */
     public static final String KEY_WEB_SERVER_AUTO_START = "webServerAutoStart";
 
@@ -40,7 +47,7 @@ public class FileUploadTabBuilder {
     private final WebServerHost webServerHost;
 
     private ScrollView scrollView;
-    private LinearLayout fileUploadTabContent;
+    private final WebServerHost.StateListener serverState = this::renderServerState;
     private Button btnWebServerToggle;
     private TextView webServerStatusText;
     private ImageView qrCodeImageView;
@@ -64,11 +71,11 @@ public class FileUploadTabBuilder {
             handler.postDelayed(this, 1000);
         }
     };
-    /** Sunucu çalışırken adresi; eşleşme QR'ı buradan ana makine ve portu alır. */
-    private String serverUrl;
+    private TextView pairKey;
     private final Handler handler = new Handler(Looper.getMainLooper());
 
-    public FileUploadTabBuilder(Context context, WebServerHost webServerHost) {
+    public FileUploadTabBuilder(Context context, WebServerHost webServerHost, boolean pairPageShown) {
+        this.pairPageShown = pairPageShown;
         this.context = context;
         this.webServerHost = webServerHost;
         build();
@@ -85,7 +92,7 @@ public class FileUploadTabBuilder {
         int margin = UiStyles.dimenPx(context, R.dimen.oem_card_margin);
         outer.setPadding(margin, margin, margin, margin);
 
-        fileUploadTabContent = new LinearLayout(context);
+        LinearLayout fileUploadTabContent = new LinearLayout(context);
         fileUploadTabContent.setOrientation(LinearLayout.VERTICAL);
         int inner = UiStyles.dimenPx(context, R.dimen.oem_card_inner_padding);
         fileUploadTabContent.setPadding(inner, inner, inner, inner);
@@ -238,7 +245,7 @@ public class FileUploadTabBuilder {
         pairKeyLabel.setPadding(0, dp(12), 0, dp(4));
         pairLeft.addView(pairKeyLabel);
 
-        TextView pairKey = new TextView(context);
+        pairKey = new TextView(context);
         pairKey.setText(PhoneAccess.token(context));
         UiStyles.setTextSize(pairKey, R.dimen.text_size_normal);
         pairKey.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
@@ -258,7 +265,7 @@ public class FileUploadTabBuilder {
             pairKey.setText(PhoneAccess.regenerate(context));
             // GPS Link anahtarı eşleşme anahtarından türetilir: eski anahtarla çalışan alıcı kapanıp yenisi açılır.
             new Thread(() -> GpsLinkManager.get(context).restart(), "MapControlGPS-rekey").start();
-            renderPairQr();
+            renderServerState();
         });
         LinearLayout.LayoutParams regenerateParams = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -372,30 +379,38 @@ public class FileUploadTabBuilder {
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT));
 
-        if (serverUrl != null) {
-            generateQRCode(serverUrl);
-        }
+        // İki etkinlik de aynı sunucuyu izler. Komut dinleyicisinin sahibi WebServerHost'ta değişmez.
+        scrollView.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override public void onViewAttachedToWindow(View v) {
+                webServerHost.start();
+                webServerHost.addStateListener(serverState);
+                if (pairPageShown) handler.post(gpsRefresh);
+            }
+
+            @Override public void onViewDetachedFromWindow(View v) {
+                webServerHost.removeStateListener(serverState);
+                cancelQr();
+                handler.removeCallbacks(gpsRefresh);
+            }
+        });
         return scrollView;
     }
 
-    /** Telefon eşleme sayfasına ilk geçişte bir kez: uygulamanın deneme aşamasında olduğunu söyler. */
+    public boolean isPairPageShown() {
+        return pairPageShown;
+    }
+
     private void showPairPage(boolean pair) {
         pairPageShown = pair;
         handler.removeCallbacks(gpsRefresh);
-        if (pair && pairQrImageView != null) {
-            renderPairQr();
-        }
-        if (pair) {
-            handler.post(gpsRefresh);
+        if (scrollView.isAttachedToWindow()) {
+            if (pair) handler.post(gpsRefresh);
+            renderServerState();
         }
         webPanelView.setVisibility(pair ? View.GONE : View.VISIBLE);
         pairPanel.setVisibility(pair ? View.VISIBLE : View.GONE);
         UiStyles.styleOemButton(btnSegmentWeb, UiStyles.color(context, pair ? R.color.buttonSecondaryMuted : R.color.buttonPrimary));
         UiStyles.styleOemButton(btnSegmentPair, UiStyles.color(context, pair ? R.color.buttonPrimary : R.color.buttonSecondaryMuted));
-    }
-
-    public LinearLayout getFileUploadTabContent() {
-        return fileUploadTabContent;
     }
 
     /** Numaralı kısa adımlar (1, 2, 3…): yuvarlak numara + tek satırlık açıklama. */
@@ -443,65 +458,50 @@ public class FileUploadTabBuilder {
         return scrollView;
     }
 
-    public Button getToggleButton() {
-        return btnWebServerToggle;
-    }
-
-    public TextView getStatusText() {
-        return webServerStatusText;
-    }
-
-    public ImageView getQrImageView() {
-        return qrCodeImageView;
-    }
-
-    public void generateQRCode(String url) {
-        serverUrl = url;
-        renderQr(url, qrCodeImageView);
-        renderPairQr();
-    }
-
-    /** Sunucu durunca eski adresli QR ekranda kalmasın. */
-    public void hidePairQr() {
-        serverUrl = null;
-        showPairQrOff();
-    }
-
-    /** QR yok: görsel gizlenir; sunucu kapalıysa başlatma düğmesi, açık ama ağ yoksa ağ uyarısı görünür. */
-    private void showPairQrOff() {
-        boolean serverOn = serverUrl != null;
-        if (pairQrImageView != null) {
-            pairQrImageView.setVisibility(View.GONE);
-        }
-        if (pairStatusText != null) {
-            pairStatusText.setText(serverOn ? R.string.transfer_app_no_network : R.string.transfer_app_server_off);
-        }
-        if (pairStartButton != null) {
-            pairStartButton.setVisibility(serverOn ? View.GONE : View.VISIBLE);
-        }
-    }
-
-    /** Telefonun okuyacağı eşleşme QR'ı; sunucu çalışmıyorsa adres yoktur, gizli kalır. */
-    private void renderPairQr() {
-        String[] hostPort = serverUrl == null ? null : PairingUri.hostAndPort(serverUrl);
-        if (hostPort == null) {
-            showPairQrOff();
+    private void renderServerState() {
+        boolean running = webServerHost.isRunning();
+        btnWebServerToggle.setText(running ? R.string.web_server_stop : R.string.web_server_start);
+        String host = running ? webServerHost.currentHost() : null;
+        int port = webServerHost.manager().getPort();
+        String url = MapControlWidgetMath.webUrl(host, port);
+        if (url == null) {
+            cancelQr();
+            String error = webServerHost.lastError();
+            if (running) webServerStatusText.setText(R.string.transfer_app_no_network);
+            else if (error == null) webServerStatusText.setText(R.string.web_server_stopped);
+            else webServerStatusText.setText(context.getString(R.string.common_error_prefix, error));
+            webServerStatusText.setTextColor(UiStyles.color(context,
+                    running || error == null ? R.color.textDialogButtonSecondary : R.color.statusErrorBright));
+            pairStatusText.setText(running ? R.string.transfer_app_no_network : R.string.transfer_app_server_off);
+            pairStartButton.setVisibility(running ? View.GONE : View.VISIBLE);
             return;
         }
-        // Adres sunucu açıldığından beri değişmiş olabilir (hotspot sonradan açıldı); QR her çizimde güncel adresi alır.
-        String host = webServerHost.currentHost();
-        if (host.startsWith("127.")) {
-            showPairQrOff();
-            return;
-        }
-        pairStatusText.setText(R.string.transfer_app_scan);
-        if (pairStartButton != null) {
+        webServerStatusText.setText(url);
+        webServerStatusText.setTextColor(UiStyles.color(context, R.color.accentHighlight));
+        if (pairPageShown) {
+            pairStatusText.setText(R.string.transfer_app_scan);
             pairStartButton.setVisibility(View.GONE);
+            String token = PhoneAccess.token(context);
+            pairKey.setText(token);
+            renderQr(PairingUri.build(host, port, token, TripRecorder.get(context).vinOrEmpty(),
+                    Wire.PORT, PhoneAccess.carId(context)), pairQrImageView);
+        } else {
+            renderQr(url, qrCodeImageView);
         }
-        String uri = PairingUri.build(host, Integer.parseInt(hostPort[1]),
-                PhoneAccess.token(context), TripRecorder.get(context).vinOrEmpty(),
-                Wire.PORT, PhoneAccess.carId(context));
-        renderQr(uri, pairQrImageView);
+    }
+
+    private void cancelQr() {
+        qrGeneration++;
+        qrContent = null;
+        if (qrWork != null) qrWork.cancel(false);
+        qrWork = null;
+        clearQr(qrCodeImageView);
+        clearQr(pairQrImageView);
+    }
+
+    private void clearQr(ImageView target) {
+        target.setImageDrawable(null);
+        target.setVisibility(View.GONE);
     }
 
     /** GPS Link durumunu ve nedenini gösterir; canlıyken son konumun yaşı ve doğruluğu eklenir. */
@@ -536,32 +536,37 @@ public class FileUploadTabBuilder {
     }
 
     private void renderQr(String content, ImageView target) {
-        new Thread(() -> {
+        // Hızlı sekme geçişlerinde yalnızca son isteğin sonucu ekrana gelebilir.
+        if (content.equals(qrContent)) return;
+        cancelQr();
+        qrContent = content;
+        int generation = qrGeneration;
+        qrWork = QR_WORKER.submit(() -> {
             try {
-                QRCodeWriter qrCodeWriter = new QRCodeWriter();
                 java.util.Map<EncodeHintType, Object> hints = new java.util.HashMap<>();
                 hints.put(EncodeHintType.ERROR_CORRECTION, ErrorCorrectionLevel.H);
                 hints.put(EncodeHintType.CHARACTER_SET, "UTF-8");
-                hints.put(EncodeHintType.MARGIN, 1);
-
-                int size = 1024;
-                BitMatrix bitMatrix = qrCodeWriter.encode(content, BarcodeFormat.QR_CODE, size, size, hints);
-
-                Bitmap bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.RGB_565);
-                for (int x = 0; x < size; x++) {
-                    for (int y = 0; y < size; y++) {
-                        bitmap.setPixel(x, y, bitMatrix.get(x, y) ? Color.BLACK : Color.WHITE);
+                hints.put(EncodeHintType.MARGIN, 4);
+                BitMatrix matrix = new QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, 0, 0, hints);
+                int size = matrix.getWidth();
+                int[] pixels = new int[size * size];
+                for (int y = 0; y < size; y++) {
+                    for (int x = 0; x < size; x++) {
+                        pixels[y * size + x] = matrix.get(x, y) ? Color.BLACK : Color.WHITE;
                     }
                 }
-
+                Bitmap bitmap = Bitmap.createBitmap(pixels, size, size, Bitmap.Config.RGB_565);
                 handler.post(() -> {
-                    if (target != null) {
-                        target.setImageBitmap(bitmap);
-                        target.setVisibility(View.VISIBLE);
-                    }
+                    if (generation != qrGeneration || !target.isAttachedToWindow()) return;
+                    target.setImageBitmap(bitmap);
+                    target.getDrawable().setFilterBitmap(false);
+                    target.setVisibility(View.VISIBLE);
                 });
             } catch (WriterException ignored) {
+                handler.post(() -> {
+                    if (generation == qrGeneration) qrContent = null;
+                });
             }
-        }).start();
+        });
     }
 }

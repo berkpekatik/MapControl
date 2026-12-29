@@ -95,27 +95,7 @@ public class AssistTabBuilder {
                 LinearLayout.LayoutParams.WRAP_CONTENT);
         gridParams.setMargins(0, 0, 0, 16);
 
-        Object[][] assistCards = {
-                {R.string.assist_card_iss, R.drawable.ic_mdi_restart, 0, -1, "issSetting", "ISS"},
-                {R.string.assist_card_spd_limit, R.drawable.ic_mdi_speedometer, 2, -1, "spdLimitSetting", "Hız Limit Uyarısı"},
-                {R.string.assist_card_ldw, R.drawable.ic_mdi_road_variant, 2, -1, "ldwSetting", "LDW"},
-                {R.string.assist_card_ldp, R.drawable.ic_mdi_shield_car, 2, -1, "ldpSetting", "LDP"},
-                {R.string.assist_card_fcw, R.drawable.ic_mdi_car_brake_alert, 2, -1, "fcwSetting", "FCW"},
-                {R.string.assist_card_aeb, R.drawable.ic_mdi_car_brake_abs, 2, -1, "aebSetting", "AEB"},
-                {R.string.assist_card_cpd, R.drawable.ic_mdi_car_seat, 2, -1, "cpdSetting", "CPD"},
-                {R.string.assist_card_child_lock, R.drawable.ic_vehicle_lock, 1, -1, "childLockSetting", "Çocuk Kilidi"}
-        };
-
-        int[] savedValues = {
-                prefs.getInt("issSetting", -1),
-                prefs.getInt("spdLimitSetting", -1),
-                prefs.getInt("ldwSetting", -1),
-                prefs.getInt("ldpSetting", -1),
-                prefs.getInt("fcwSetting", -1),
-                prefs.getInt("aebSetting", -1),
-                prefs.getInt("cpdSetting", -1),
-                prefs.getInt("childLockSetting", prefs.getBoolean("childWindowLockAutoEnable", false) ? 1 : -1)
-        };
+        StartupFeature[] assistCards = StartupFeature.values();
 
         final LinearLayout[] cardContainers = new LinearLayout[assistCards.length];
         final AppCompatImageView[] iconViews = new AppCompatImageView[assistCards.length];
@@ -128,12 +108,11 @@ public class AssistTabBuilder {
 
         for (int i = 0; i < assistCards.length; i++) {
             final int cardIndex = i;
-            final int cardTitleRes = (Integer) assistCards[i][0];
-            final int cardIconRes = (Integer) assistCards[i][1];
-            final int activeValue = (Integer) assistCards[i][2];
-            final int passiveValue = (Integer) assistCards[i][3];
-            final String settingKey = (String) assistCards[i][4];
-            final String logPrefix = (String) assistCards[i][5];
+            final StartupFeature feature = assistCards[i];
+            final int cardTitleRes = feature.title;
+            final int cardIconRes = feature.icon;
+            final String settingKey = feature.key;
+            final String logPrefix = context.getString(cardTitleRes);
 
             FrameLayout cardFrame = new FrameLayout(context);
             cardFrames[cardIndex] = cardFrame;
@@ -148,7 +127,7 @@ public class AssistTabBuilder {
             card.setTag("assist_card_" + settingKey);
             cardContainers[cardIndex] = card;
 
-            final boolean[] isActiveRef = {savedValues[cardIndex] == activeValue};
+            final boolean[] isActiveRef = {feature.isSelected(prefs)};
 
             android.graphics.drawable.GradientDrawable cardBg = new android.graphics.drawable.GradientDrawable();
             if (isActiveRef[0]) {
@@ -191,7 +170,7 @@ public class AssistTabBuilder {
             labels.addView(titleView);
 
             TextView statusView = new TextView(context);
-            statusView.setText(getStatusText(settingKey, isActiveRef[0]));
+            statusView.setText(feature.statusText(isActiveRef[0]));
             UiStyles.setTextSize(statusView, R.dimen.text_size_small);
             statusView.setGravity(android.view.Gravity.START);
             statusView.setTextColor(UiStyles.color(context, R.color.textSecondaryCool));
@@ -224,35 +203,21 @@ public class AssistTabBuilder {
 
             card.setOnClickListener(v -> {
                 boolean newActive = !isActiveRef[0];
-                int newValue = newActive ? activeValue : passiveValue;
-
-                if ((settingKey.equals("fcwSetting") || settingKey.equals("aebSetting")) && newActive) {
-                    callback.onSafetyWarningRequired(settingKey, newValue, () -> {
-                        prefs.edit().putInt(settingKey, newValue).apply();
-                        callback.onSettingChanged(settingKey, newValue);
-                        savedValues[cardIndex] = newValue;
-                        callback.log(logPrefix + ": Aktif");
-                        trySendCarInfoValue(settingKey, true, logPrefix);
-                        isActiveRef[0] = true;
-                        updateCardUI(cardIndex, true, settingKey, cardContainers, iconViews, titleViews, statusViews, onChips, density);
-                    });
-                    return;
-                }
-
-                prefs.edit().putInt(settingKey, newValue).apply();
-                callback.onSettingChanged(settingKey, newValue);
-                savedValues[cardIndex] = newValue;
-
-                if (newActive) {
-                    callback.log(logPrefix + ": Aktif");
-                    trySendCarInfoValue(settingKey, true, logPrefix);
+                int newValue = feature.value(newActive);
+                Runnable apply = () -> {
+                    feature.write(prefs.edit(), newActive).apply();
+                    callback.onSettingChanged(settingKey, newValue);
+                    callback.log(logPrefix + (newActive ? ": Aktif" : ": Pasif (Hiçbiri)"));
+                    trySendCarInfoValue(settingKey, newActive, logPrefix);
+                    isActiveRef[0] = newActive;
+                    updateCardUI(cardIndex, newActive, feature, cardContainers, iconViews, titleViews,
+                            statusViews, onChips, density);
+                };
+                if (feature.needsConfirmation(newActive)) {
+                    callback.onSafetyWarningRequired(settingKey, newValue, apply);
                 } else {
-                    callback.log(logPrefix + ": Pasif (Hiçbiri)");
-                    trySendCarInfoValue(settingKey, false, logPrefix);
+                    apply.run();
                 }
-
-                isActiveRef[0] = newActive;
-                updateCardUI(cardIndex, isActiveRef[0], settingKey, cardContainers, iconViews, titleViews, statusViews, onChips, density);
             });
         }
 
@@ -273,7 +238,7 @@ public class AssistTabBuilder {
         return scrollView;
     }
 
-    private void updateCardUI(int cardIndex, boolean isActive, String settingKey,
+    private void updateCardUI(int cardIndex, boolean isActive, StartupFeature feature,
                               LinearLayout[] cardContainers, AppCompatImageView[] iconViews, TextView[] titleViews,
                               TextView[] statusViews, TextView[] onChips, float density) {
         android.graphics.drawable.GradientDrawable newBg = new android.graphics.drawable.GradientDrawable();
@@ -290,25 +255,8 @@ public class AssistTabBuilder {
         iconViews[cardIndex].setImageTintList(ColorStateList.valueOf(UiStyles.color(context,
                 isActive ? R.color.textPrimary : R.color.textPrimary70)));
         UiStyles.setFontStyle(titleViews[cardIndex], isActive ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
-        statusViews[cardIndex].setText(getStatusText(settingKey, isActive));
+        statusViews[cardIndex].setText(feature.statusText(isActive));
         ((android.widget.CompoundButton) onChips[cardIndex]).setChecked(isActive);
-    }
-
-    private String getStatusText(String settingKey, boolean isActive) {
-        if (!isActive) {
-            return context.getString(R.string.assist_status_not_set);
-        }
-        switch (settingKey) {
-            case "issSetting": return context.getString(R.string.assist_status_iss);
-            case "spdLimitSetting": return context.getString(R.string.assist_status_spd);
-            case "ldwSetting": return context.getString(R.string.assist_status_ldw);
-            case "ldpSetting": return context.getString(R.string.assist_status_ldp);
-            case "fcwSetting": return context.getString(R.string.assist_status_fcw);
-            case "aebSetting": return context.getString(R.string.assist_status_aeb);
-            case "cpdSetting": return context.getString(R.string.assist_status_cpd);
-            case "childLockSetting": return context.getString(R.string.assist_status_child_lock);
-            default: return context.getString(R.string.assist_status_active);
-        }
     }
 
     private void trySendCarInfoValue(String settingKey, boolean disable, String logPrefix) {

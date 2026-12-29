@@ -16,6 +16,8 @@ public final class DriveAutomationStore {
     public static final String KEY_ACTIVE_PROFILE = "drive_auto_active_profile";
     public static final String KEY_PROFILES_JSON = "drive_auto_profiles_json";
     public static final String KEY_NOTICE_POS = "drive_auto_notice_pos";
+    /** Aracın sürüş modu penceresini her mod değişiminde kapat ({@link DriveModeWindowDismisser}); varsayılan kapalı. */
+    public static final String KEY_CLOSE_OEM_DIALOG = "drive_auto_close_oem_dialog";
 
     public static final int DEFAULT_COUNTDOWN_SEC = 3;
     public static final int MAX_COUNTDOWN_SEC = 10;
@@ -52,6 +54,14 @@ public final class DriveAutomationStore {
 
     public static void setNoticePos(Context c, int pos) {
         prefs(c).edit().putInt(KEY_NOTICE_POS, DriveAutomationProfiles.clampNoticePos(pos)).apply();
+    }
+
+    public static boolean isCloseOemDialog(Context c) {
+        return prefs(c).getBoolean(KEY_CLOSE_OEM_DIALOG, false);
+    }
+
+    public static void setCloseOemDialog(Context c, boolean on) {
+        prefs(c).edit().putBoolean(KEY_CLOSE_OEM_DIALOG, on).apply();
     }
 
     public static List<Profile> getProfiles(Context c) {

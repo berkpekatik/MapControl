@@ -53,7 +53,7 @@ class SahneSlotsTest {
             WidgetType.CLUSTER_MIRROR, WidgetType.STEER_HEAT, WidgetType.USB_RECORD,
         )
         // Telefon yalnız dört panelde (Tiggo 8) ayrı panel; Tiggo 7'de medya kartının arka yüzü (6-7 Kasım).
-        val panel = setOf(WidgetType.MEDIA, WidgetType.TRIP, WidgetType.CONSUMPTION, WidgetType.NAVIGATION, WidgetType.PHONE)
+        val panel = setOf(WidgetType.MEDIA, WidgetType.TRIP, WidgetType.TRIP_A, WidgetType.CONSUMPTION, WidgetType.NAVIGATION, WidgetType.PHONE)
         assertEquals(strip, SahneForm.STRIP_TYPES.toSet())
         assertEquals(panel, SahneForm.PANEL_TYPES.toSet())
         assertEquals(SahneForm.STRIP_TYPES.size, strip.size) // yinelenen yok

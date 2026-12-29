@@ -55,6 +55,17 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
         private const val DEFAULT_YAW = 38f
         private const val DEFAULT_PITCH = 11.0f
         private const val DEFAULT_DIST = 6.05f
+        /**
+         * Jaecoo 7 (jaecoo_j7.glb): eski 3D katmanı ([Car3DLayer]) gibi dar açı (28°) ve uzaktan bakış. Ortak 45° ile yaklaşınca
+         * perspektif bozuluyor (burun şişiyor); boy, 6,05/45° görünümünün ~1,76 katı (araçtaki ekran görüntüsünden ölçüldü).
+         */
+        // Araç boyu buradan ayarlanır (küçük = büyük araç). Uzaklık, dikey payı 0,24 olan kutunun yüksekliğine göredir; ana ekranda
+        // görünüm sahneye yayılınca [distScale] ile aynı boy korunur. 6,94 ≈ araçta onaylanan 6,0/0,14 boyu; 6,3 ondan ~%10 büyük.
+        private const val JAECOO7_DIST = 6.3f
+        private const val JAECOO7_FOV = 28.0
+        private const val JAECOO7_PAD_X = 0.22f
+        /** Platformun ön kavisi altta kesiliyordu; dikey pay büyük, uzaklık buna göre artırıldı (araç boyu değişmez). */
+        private const val JAECOO7_PAD_Y = 0.24f
         private const val VERTICAL_FOV = 45.0
         private val WINDOW_SIDES = arrayOf("FL", "FR", "RL", "RR")
         private val GAZE_TARGET = floatArrayOf(0f, .74f, 0f)
@@ -86,13 +97,16 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
         else -> "models/tiggo8_3d.glb"
     }
     private val geo = model.geometry
+    private val fovDeg = if (model == CarModel.JAECOO7) JAECOO7_FOV else VERTICAL_FOV
 
     // Dış 3D tuval çerçevesini simetrik genişletir (+%16 yatay, +%28 dikey); böylece 3D standın alt kavisi ve
     // far hüzmeleri görünüm kenarından kesilmeden şeffaf sahneye tam sığar (FOV orantılı artırıldığı için araç boyutu değişmez).
     private fun baseWidthFor(carW: Int): Int = (carW * (CarAnimSpec.BASE_W + geo.padLeft + geo.padRight) / CarAnimSpec.BASE_W).toInt()
     private fun baseHeightFor(carW: Int): Int = (carW * (CarAnimSpec.BASE_H + geo.padTop + geo.padBottom) / CarAnimSpec.BASE_W).toInt()
-    private fun extraPadX(carW: Int): Int = (baseWidthFor(carW) * 0.08f).toInt()
-    private fun extraPadY(carW: Int): Int = (baseHeightFor(carW) * 0.14f).toInt()
+    // Jaecoo 7: far/sis hüzmeleri burnun ~1,8 birim ilerisine uzanır ve araç büyük çizilir; yatay pay geniş tutulur. Dikey FOV sabit olduğundan
+    // yalnız genişlik artar, araç boyutu değişmez (yalnız kesilme azalır).
+    private fun extraPadX(carW: Int): Int = (baseWidthFor(carW) * (if (model == CarModel.JAECOO7) JAECOO7_PAD_X else 0.08f)).toInt()
+    private fun extraPadY(carW: Int): Int = (baseHeightFor(carW) * (if (model == CarModel.JAECOO7) JAECOO7_PAD_Y else 0.14f)).toInt()
 
     fun widthFor(carW: Int): Int = baseWidthFor(carW) + extraPadX(carW) * 2
     fun heightFor(carW: Int): Int = baseHeightFor(carW) + extraPadY(carW) * 2
@@ -139,6 +153,38 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
     private val hiddenSceneEntities = HashSet<Int>()
     private var transformsDirty = true
     private var cameraDirty = true
+
+    // Tam sahne düzeni ([setStageFrame]; yalnız ana ekran Jaecoo 7): görünüm sahne boyunca büyür, araç boyu ve yeri eski kutuyla aynı kalır.
+    private var stageRefHeight = 0
+    private var stageShiftX = 0f
+    private var stageShiftY = 0f
+    private var touchBox: android.graphics.Rect? = null
+    /** Kamera uzaklığı çarpanı: dikey FOV sabit olduğundan araç boyu görünüm yüksekliğiyle büyür; eski kutu yüksekliğine oranla geri alınır. */
+    private val distScale: Float get() = if (stageRefHeight > 0 && height > 0) height.toFloat() / stageRefHeight else 1f
+
+    /**
+     * Görünüm sahnenin tamamını kaplarken araç, [refHeight] yüksekliğindeki eski kutudaki boyunda çizilir; görüntü merkezi
+     * ([shiftX], [shiftY] px) eski kutunun merkezine kaydırılır. Dokunuş yalnız [touch] (görünüm koordinatı) içinde alınır,
+     * dışındaki dokunuşlar alttaki öğelere geçer. Sınırsız kalırsa (0) eski davranış.
+     */
+    internal fun setStageFrame(refHeight: Int, shiftX: Float, shiftY: Float, touch: android.graphics.Rect?) {
+        if (refHeight == stageRefHeight && shiftX == stageShiftX && shiftY == stageShiftY && touch == touchBox) return
+        stageRefHeight = refHeight
+        stageShiftX = shiftX
+        stageShiftY = shiftY
+        touchBox = touch
+        applyProjection(width, height)
+        cameraDirty = true
+        requestRender(4)
+    }
+
+    private fun applyProjection(w: Int, h: Int) {
+        val cam = camera ?: return
+        val aspect = if (h > 0) w.toDouble() / h.toDouble() else 1.0
+        cam.setProjection(fovDeg, aspect, 0.1, 50.0, Camera.Fov.VERTICAL)
+        // NDC'de kaydırma: 1 = görünümün yarısı; y yukarı pozitif.
+        cam.setShift(if (w > 0) 2.0 * stageShiftX / w else 0.0, if (h > 0) -2.0 * stageShiftY / h else 0.0)
+    }
     private var sunroofEntity: Int = 0
     private var sunroofDeflectorEntity: Int = 0
     private var sunroofDeflectorMeshEntity: Int = 0
@@ -213,7 +259,7 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
     // Camera spherical orbit state (strictly user-controlled)
     private var camYaw = DEFAULT_YAW
     private var camPitch = DEFAULT_PITCH
-    private var camDist = DEFAULT_DIST
+    private var camDist = if (model == CarModel.JAECOO7) JAECOO7_DIST else DEFAULT_DIST
 
     // Touch orbit tracking
     private var downX = 0f
@@ -425,8 +471,8 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
                     if (destroyed) return
                     val v = filamentView ?: return
                     v.viewport = Viewport(0, 0, width, height)
-                    val aspect = if (height > 0) width.toDouble() / height.toDouble() else 1.0
-                    camera?.setProjection(VERTICAL_FOV, aspect, 0.1, 50.0, Camera.Fov.VERTICAL)
+                    applyProjection(width, height)
+                    cameraDirty = true
                     requestRender(4)
                 }
             }
@@ -1200,8 +1246,9 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
     private fun cameraEye(): FloatArray {
         val yaw = Math.toRadians(camYaw.toDouble())
         val pitch = Math.toRadians(camPitch.toDouble())
-        val horizontal = camDist * cos(pitch)
-        return floatArrayOf((horizontal * cos(yaw)).toFloat(), (.76 + camDist * sin(pitch)).toFloat(),
+        val dist = camDist * distScale
+        val horizontal = dist * cos(pitch)
+        return floatArrayOf((horizontal * cos(yaw)).toFloat(), (.76 + dist * sin(pitch)).toFloat(),
             (horizontal * sin(yaw)).toFloat())
     }
 
@@ -1209,7 +1256,7 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
         val listener = onGlassTap ?: return false
         val tm = engine?.transformManager ?: return false
         if (width == 0 || height == 0 || glassTapOutlines.isEmpty()) return false
-        val projection = CarTapProjection.Camera(cameraEye(), GAZE_TARGET, VERTICAL_FOV, width, height)
+        val projection = CarTapProjection.Camera(cameraEye(), GAZE_TARGET, fovDeg, width, height)
         val faces = ArrayList<CarTapProjection.Face>(5)
         val world = FloatArray(16)
         fun addFace(name: String, entity: Int, target: GlassTarget, normal: FloatArray) {
@@ -2056,6 +2103,8 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                // Tam sahnede aracın kutusu dışı alttaki öğelere kalır.
+                touchBox?.let { if (!it.contains(event.x.toInt(), event.y.toInt())) return false }
                 // Screen coordinates keep orbit axes stable when the launcher rotates this view.
                 downX = event.rawX
                 downY = event.rawY
@@ -2085,7 +2134,7 @@ class Car3DStageView(context: Context) : FrameLayout(context) {
             MotionEvent.ACTION_UP -> {
                 parent?.requestDisallowInterceptTouchEvent(false)
                 if (!dragging) {
-                    if (!dispatchGlassTap(event.x, event.y)) performClick()
+                    if (!dispatchGlassTap(event.x - stageShiftX, event.y - stageShiftY)) performClick()
                 } else {
 
                     requestRender(2)

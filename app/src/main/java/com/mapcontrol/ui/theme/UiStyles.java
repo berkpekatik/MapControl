@@ -31,6 +31,12 @@ import java.util.function.Consumer;
  */
 public final class UiStyles {
 
+    /** Launcher kendi gündüz/gece seçimini kullanır. Uygulamanın genel temasını değiştirmez. */
+    public interface LocalTheme {
+        int nightModeBits();
+        void onThemePreferenceChanged();
+    }
+
     /** Activity onConfigurationChanged'den gelen güncel uiMode (sticky AppCompat bypass). */
     @Nullable
     private static volatile Configuration uiModeOverride;
@@ -63,6 +69,9 @@ public final class UiStyles {
     public static Context uiModeContext(Context context) {
         if (context == null) {
             return null;
+        }
+        if (context instanceof LocalTheme) {
+            return cachedUiModeContext(context, ((LocalTheme) context).nightModeBits());
         }
         Configuration override = uiModeOverride;
         if (override != null) {

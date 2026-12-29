@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="launcher_nav_stat_arrival">Arrival</string>
+    <string name="launcher_nav_stat_distance">Remaining</string>
+    <string name="launcher_nav_stat_duration">Time left</string>
+</resources>

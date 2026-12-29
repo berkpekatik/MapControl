@@ -83,6 +83,10 @@ internal class LauncherCarView(context: Context) : FrameLayout(context) {
     var flatAlpha: Boolean = false
         set(value) { field = value; art?.flatAlpha = value }
     override fun hasOverlappingRendering(): Boolean = !flatAlpha
+    /** Ana ekranda tam sahneye yayılan 3D (yalnız Jaecoo 7, [Car3DStageView.setStageFrame]); kenarlarda kesilme olmaz. */
+    val isStage3d: Boolean get() = scene?.model == CarModel.JAECOO7
+    fun setStageFrame(refHeight: Int, shiftX: Float, shiftY: Float, touch: android.graphics.Rect?) =
+        scene?.setStageFrame(refHeight, shiftX, shiftY, touch)
     fun widthFor(w: Int) = scene?.widthFor(w) ?: art!!.widthFor(w)
     fun heightFor(w: Int) = scene?.heightFor(w) ?: art!!.heightFor(w)
     fun carLeft(w: Int) = scene?.carLeft(w) ?: art!!.carLeft(w)

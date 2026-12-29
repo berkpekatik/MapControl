@@ -1339,6 +1339,8 @@
     <string name="drive_auto_countdown_value">%1$d s</string>
     <string name="drive_auto_notice_pos">Notice card position</string>
     <string name="drive_auto_notice_pos_hint">Tap a spot to preview the card for 3 s</string>
+    <string name="drive_auto_close_oem">Close the car\'s drive mode screen</string>
+    <string name="drive_auto_close_oem_hint">Closes the full-screen mode animation the car opens on every mode change. It may flash briefly.</string>
     <string name="drive_auto_return_none">No return</string>
     <string name="drive_auto_return_none_short">↓ no return</string>
     <string name="drive_auto_mode_keep">Free</string>

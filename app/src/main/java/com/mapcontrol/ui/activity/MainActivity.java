@@ -23,7 +23,6 @@ import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import com.desaysv.ivi.extra.project.carinfo.proxy.CarInfoProxy;
-import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -100,15 +99,14 @@ import com.mapcontrol.ui.builder.WallpaperThemesTabBuilder;
 import com.mapcontrol.ui.builder.WelcomeSoundTabBuilder;
 import com.mapcontrol.ui.builder.WifiTabBuilder;
 import com.mapcontrol.util.DialogHelper;
-import com.mapcontrol.util.OnboardingHelper;
+import com.mapcontrol.ui.setup.SetupAssistant;
 import com.mapcontrol.util.DisplayHelper;
 import com.mapcontrol.nav.GoogleMapsNavNotificationCoordinator;
 import com.mapcontrol.util.ClusterNavigationState;
 import com.mapcontrol.util.ImmersiveFullscreenHelper;
 import com.mapcontrol.util.LauncherModeManager;
-import com.mapcontrol.ui.menu.MenuCard;
-import com.mapcontrol.ui.menu.MenuProfile;
-import com.mapcontrol.ui.menu.MenuSetupWizard;
+import com.mapcontrol.ui.menu.MenuTabs;
+import com.mapcontrol.ui.setup.SetupMenu;
 import com.mapcontrol.launcher.HomeLauncherActivity;
 import com.mapcontrol.util.TargetPackageStore;
 import com.mapcontrol.vehicle.VehicleMetricsRepository;
@@ -183,9 +181,9 @@ public class MainActivity extends AppCompatActivity {
     private AppsTabBuilder appsTabBuilder;
     private LinearLayout driveModeTabContent; // Hafıza Modu tab içeriği
     private ScrollView driveModeScrollView; // Hafıza Modu tab ScrollView
-    private LinearLayout fileUploadTabContent; // Web Yönetimi tab içeriği
-    private ScrollView fileUploadScrollView; // Web Yönetimi tab ScrollView
     private FileUploadTabBuilder fileUploadTabBuilder;
+    private static final String STATE_PAIR_PAGE = "transferPairPage";
+    private boolean restorePairPage;
     private WelcomeSoundTabBuilder welcomeSoundTabBuilder;
     private final ActivityResultLauncher<Intent> welcomeAudioPicker =
             registerForActivityResult(
@@ -220,10 +218,6 @@ public class MainActivity extends AppCompatActivity {
     private WebServerManager webServerManager; // HTTP Server Manager (sahibi WebServerHost; activity kapanınca kapanmaz)
     private WebServerHost webServerHost;
     private WebServerManager.WebServerListener webServerListener;
-    private Button btnWebServerToggle; // Web Server aç/kapat butonu
-    private TextView webServerStatusText; // Web Server durum metni
-    private android.widget.ImageView qrCodeImageView;
-    private String currentServerUrl; // QR kod görseli
     private ServiceInitializer serviceInitializer;
     private SideRailBuilder sideRailBuilder;
     /** {@link ClusterVDBusTestActivity} bench — yalnızca görünürken; {@link #onResume()} atanır. */
@@ -236,7 +230,11 @@ public class MainActivity extends AppCompatActivity {
     private FrameLayout mainRootContainer;
     /** Gece/gündüz uiMode — Activity recreate etmeden soft tema yenilemek için. */
     private int lastNightModeUiBits = -1;
-    private final boolean[] tabNeedsUiModeRebuild = new boolean[TAB_ABOUT + 1];
+    private final boolean[] tabNeedsRebuild = new boolean[TAB_ABOUT + 1];
+    // İki görev aynı süreçte, tüm sekme geçişleri ana iş parçacığında. Arka plandaki tam
+    // arayüz, launcher'da açılmış sekmelerin eski görünümlerini ilk kullanımda yeniler.
+    private static final int[] launcherTabVisits = new int[TAB_ABOUT + 1];
+    private final int[] seenLauncherVisits = launcherTabVisits.clone();
     /** Son uygulanan yön; configChanges orientation activity'yi yeniden kurmaz. */
     private int lastOrientation = -1;
     /** Son yerleşimin genişliği; {@link #mountShell} içerik genişliğini piksel olarak sabitler. */
@@ -311,6 +309,9 @@ public class MainActivity extends AppCompatActivity {
         }
     };
 
+    private static final String SETUP_STATE = "setupAssistant";
+    private SetupAssistant setup;
+    private boolean replaySetup;
     private View launchSplashRoot;
     private ApkSessionInstaller.Listener apkSessionListener;
 
@@ -334,19 +335,28 @@ public class MainActivity extends AppCompatActivity {
             deferredOpenProjectionTargetPicker = true;
             getIntent().removeExtra(EXTRA_OPEN_PROJECTION_TARGET_PICKER);
         }
-        ApkSessionInstaller.handleSessionResultIntent(this, getIntent());
+        if (savedInstanceState == null) handleInstallResult(getIntent());
 
-        SharedPreferences prefs = getSharedPreferences("MapControlPrefs", MODE_PRIVATE);
-        boolean disclaimerAccepted = prefs.getBoolean("disclaimerAccepted", false);
+        restorePairPage = savedInstanceState != null && savedInstanceState.getBoolean(STATE_PAIR_PAGE);
+        createSettingsUi(savedInstanceState);
+    }
 
+    protected final boolean requiresSetup(Bundle restored) {
+        SharedPreferences prefs = TargetPackageStore.prefs(this);
+        return !prefs.getBoolean("disclaimerAccepted", false)
+                || !prefs.getBoolean(SetupAssistant.COMPLETED, false) || restored != null;
+    }
+
+    /** Launcher aynı sekmeleri kendi sayfasına yerleştirir, tam arayüzü kurmaz. */
+    protected void createSettingsUi(Bundle savedInstanceState) {
         // Cold start: önce splash boyansın — initializeApp uzun sürer, siyah frame olmasın
         launchSplashRoot = DisplayHelper.createAppLaunchSplashView(this);
         setContentView(launchSplashRoot);
 
-        if (!disclaimerAccepted) {
-            handler.post(this::showLegalDisclaimer);
-        } else if (!prefs.getBoolean(OnboardingHelper.PREF_KEY_COMPLETED, false)) {
-            handler.post(this::showOnboarding);
+        Bundle restored = savedInstanceState == null ? SetupAssistant.pendingInstall(this)
+                : savedInstanceState.getBundle(SETUP_STATE);
+        if (requiresSetup(restored)) {
+            handler.post(() -> showAssistant(restored));
         } else {
             handler.post(this::initializeApp);
         }
@@ -354,92 +364,64 @@ public class MainActivity extends AppCompatActivity {
 
     private boolean vdbusBridgeAcquired;
 
-    private void showOnboarding() {
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        if (currentTab == MenuTabs.FILE && fileUploadTabBuilder != null) {
+            outState.putBoolean(STATE_PAIR_PAGE, fileUploadTabBuilder.isPairPageShown());
+        }
+        if (setup != null) outState.putBundle(SETUP_STATE, setup.save());
+        else if (replaySetup) outState.putBundle(SETUP_STATE, new Bundle());
+    }
+
+    private void showAssistant(Bundle restored) {
+        if (isFinishing() || isDestroyed()) return;
         DisplayHelper.stopAppLaunchSplashAnimations();
-        launchSplashRoot = OnboardingHelper.createView(this, () -> {
-            getSharedPreferences("MapControlPrefs", MODE_PRIVATE).edit()
-                    .putBoolean(OnboardingHelper.PREF_KEY_COMPLETED, true).apply();
-            showFirstRunMenuSetup();
+        applyThemedWindowBackground();
+        int previousInputMode = getWindow().getAttributes().softInputMode;
+        getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        setup = new SetupAssistant(this, restored, new SetupAssistant.Host() {
+            @Override public AppsTabBuilder store() {
+                ensureAppsBuilder();
+                return appsTabBuilder;
+            }
+
+            @Override public void project(String pkg) {
+                saveTargetPackage(pkg);
+                ensureClusterManager();
+                acquireKeyBridge();
+                clusterDisplayManager.openClusterDisplay();
+            }
+
+            @Override public void complete(Boolean launcher, boolean manualProjection) {
+                setup.close();
+                getWindow().setSoftInputMode(previousInputMode);
+                setup = null;
+                initializeApp();
+                if (launcher == null) {
+                    switchTab(TAB_SETTINGS);
+                    return;
+                }
+                if (manualProjection) switchTab(MenuTabs.PROJECTION);
+                if (launcher != LauncherModeManager.isEnabled(MainActivity.this)) {
+                    if (launcher) enterLauncherMode();
+                    else exitLauncherMode();
+                }
+                if (launcher && !manualProjection && LauncherModeManager.isDefaultHome(MainActivity.this)) {
+                    openHomeLauncher();
+                }
+            }
         });
+        launchSplashRoot = setup.getRoot();
         setContentView(launchSplashRoot);
     }
 
-    /**
-     * Yalnız ilk kurulumda (karşılamanın hemen ardından): "Neleri kullanmak istersin?" anketi. Güncellemeyle
-     * gelen kullanıcı karşılamayı zaten geçtiği için buraya gelmez; menüsü olduğu gibi (hepsi açık) kalır.
-     */
-    private void showFirstRunMenuSetup() {
-        launchSplashRoot = MenuSetupWizard.create(this, null, LauncherModeManager.isEnabled(this), true,
-                new MenuSetupWizard.Listener() {
-                    @Override
-                    public void onFinished(java.util.Set<MenuCard> cards, Boolean launcher) {
-                        MenuProfile.save(MainActivity.this, cards);
-                        initializeApp();
-                        log("Menü kurulumu: " + (cards == null ? "hepsi" : cards) + ", launcher=" + launcher);
-                        if (Boolean.TRUE.equals(launcher)) {
-                            handler.postDelayed(() -> {
-                                if (!isFinishing() && !isDestroyed() && !LauncherModeManager.isEnabled(MainActivity.this)) {
-                                    enterLauncherMode();
-                                }
-                            }, 400L);
-                        }
-                    }
-
-                    @Override
-                    public void onSkipped() {
-                        MenuProfile.save(MainActivity.this, null);
-                        initializeApp();
-                    }
-                });
-        setContentView(launchSplashRoot);
-    }
-
-    /** Ayarlar > "Menüyü düzenle": anket tam ekran açılır, mevcut seçim işaretli gelir. */
     private void showMenuSetupDialog() {
-        android.app.Dialog dialog = new android.app.Dialog(this, android.R.style.Theme_Material_NoActionBar_Fullscreen);
-        boolean launcherOn = LauncherModeManager.isEnabled(this);
-        dialog.setContentView(MenuSetupWizard.create(this, MenuProfile.cards(this), launcherOn, false,
-                new MenuSetupWizard.Listener() {
-                    @Override
-                    public void onFinished(java.util.Set<MenuCard> cards, Boolean launcher) {
-                        dialog.dismiss();
-                        MenuProfile.save(MainActivity.this, cards);
-                        log("Menü düzenlendi: " + (cards == null ? "hepsi" : cards) + ", launcher=" + launcher);
-                        if (sideRailBuilder != null) {
-                            sideRailBuilder.applyMenuProfile();
-                        }
-                        // Launcher sorusu yalnız kart seçiliyse sorulur; açık cevap verildiyse ona uyulur.
-                        if (Boolean.TRUE.equals(launcher) && !LauncherModeManager.isEnabled(MainActivity.this)) {
-                            enterLauncherMode();
-                        } else if (Boolean.FALSE.equals(launcher) && LauncherModeManager.isEnabled(MainActivity.this)) {
-                            exitLauncherMode();
-                        }
-                    }
-
-                    @Override
-                    public void onSkipped() {
-                        dialog.dismiss();
-                    }
-                }));
-        dialog.show();
+        SetupMenu.edit(this, () -> {
+            if (sideRailBuilder != null) sideRailBuilder.applyMenuProfile();
+        });
     }
 
-    /**
-     * Yasal uyarı ve onay ekranını gösterir
-     */
-    private void showLegalDisclaimer() {
-        DialogHelper.showLegalDisclaimer(this, () -> {
-            SharedPreferences prefs = getSharedPreferences("MapControlPrefs", MODE_PRIVATE);
-            SharedPreferences.Editor editor = prefs.edit();
-            editor.putBoolean("disclaimerAccepted", true);
-            editor.apply();
-            showOnboarding();
-        }, this::finish);
-    }
-
-    /**
-     * Uygulama Yönetimi için yasal uyarı ve onay ekranını gösterir
-     */
     /**
      * Dosyalar sekmesinden APK: Uygulamalar sekmesiyle aynı kurulum akışı. Uygulama yönetimi
      * sorumluluk reddi daha önce kabul edilmediyse önce o gösterilir.
@@ -448,39 +430,35 @@ public class MainActivity extends AppCompatActivity {
         if (appsTabBuilder == null) {
             return;
         }
-        SharedPreferences prefs = getSharedPreferences("MapControlPrefs", MODE_PRIVATE);
-        if (prefs.getBoolean("appManagementDisclaimerAccepted", false)) {
-            appsTabBuilder.installApkFile(apk);
-            return;
-        }
-        DialogHelper.showAppManagementDisclaimer(this, () -> {
-            prefs.edit().putBoolean("appManagementDisclaimerAccepted", true).apply();
-            appsTabBuilder.installApkFile(apk);
-        }, () -> {});
+        withAppManagementConsent(() -> appsTabBuilder.installApkFile(apk));
     }
 
     private void showAppManagementDisclaimer() {
-        DialogHelper.showAppManagementDisclaimer(this, () -> {
-            SharedPreferences prefs = getSharedPreferences("MapControlPrefs", MODE_PRIVATE);
-            prefs.edit().putBoolean("appManagementDisclaimerAccepted", true).apply();
+        withAppManagementConsent(() -> {
             switchTab(5);
             if (sideRailBuilder != null) {
                 sideRailBuilder.setSelectionForTabIndex(5);
             }
+        });
+    }
+
+    protected final void withAppManagementConsent(Runnable open) {
+        SharedPreferences prefs = TargetPackageStore.prefs(this);
+        if (prefs.getBoolean("appManagementDisclaimerAccepted", false)) {
+            open.run();
+            return;
+        }
+        DialogHelper.showAppManagementDisclaimer(this, () -> {
+            prefs.edit().putBoolean("appManagementDisclaimerAccepted", true).apply();
+            open.run();
         }, () -> {});
     }
 
     /**
-     * Uygulamayı başlatır (onCreate'in geri kalanı)
+     * Kurulumda seçilen uygulamayı ana arayüzü kurmadan yansıtmak için de kullanılır.
      */
-    private void initializeApp() {
-        // SharedPreferences (tüm bölümler için ortak)
-        SharedPreferences prefs = getSharedPreferences("MapControlPrefs", MODE_PRIVATE);
-        
-        
-        // SharedPreferences'tan targetPackage'ı yükle
-        loadTargetPackage();
-
+    private void ensureClusterManager() {
+        if (clusterDisplayManager != null) return;
         clusterDisplayManager = new ClusterDisplayManager(this,
                 new ClusterDisplayManager.ClusterCallback() {
                     @Override
@@ -503,6 +481,220 @@ public class MainActivity extends AppCompatActivity {
                         MainActivity.this.log(message);
                     }
                 });
+    }
+
+    private void acquireKeyBridge() {
+        if (!vdbusBridgeAcquired) {
+            vdbusBridgeAcquired = true;
+            MapControlVDBusKeyBridge.acquire(this);
+        }
+    }
+
+    private void ensureAppsBuilder() {
+        if (appsTabBuilder != null) return;
+        appsTabBuilder = new AppsTabBuilder(this, new AppsTabBuilder.AppsCallback() {
+            @Override
+            public boolean isSystemOrPrivApp(ApplicationInfo appInfo) {
+                return MainActivity.this.isSystemOrPrivApp(appInfo);
+            }
+
+            @Override
+            public boolean isSystemOrPrivApp(String packageName) {
+                return MainActivity.this.isSystemOrPrivApp(packageName);
+            }
+
+            @Override
+            public void log(String msg) {
+                MainActivity.this.log(msg);
+            }
+        });
+        appsTabContent = MainActivity.this.appsTabBuilder.getTabContent();
+        apkSessionListener = (status, message) -> handler.post(() -> onApkSessionStatus(status, message));
+        ApkSessionInstaller.setListener(apkSessionListener);
+    }
+
+    private void createProjectionTab(SharedPreferences prefs) {
+        // Yansıtma tab içeriği (Builder)
+        projectionTabBuilder = new ProjectionTabBuilder(this, prefs,
+                new ProjectionTabBuilder.ProjectionCallback() {
+                    @Override
+                    public void onOpenCluster() {
+                        clusterDisplayManager.openClusterDisplay();
+                    }
+
+                    @Override
+                    public void onCloseCluster() {
+                        clusterDisplayManager.closeClusterDisplay(true);
+                    }
+
+                    @Override
+                    public void onSavePowerMode(int mode) {
+                        savePrefInt("powerModeSetting", mode);
+                    }
+
+                    @Override
+                    public void onStartKeyEventListener() {
+                        MapControlVDBusKeyBridge.start();
+                    }
+
+                    @Override
+                    public void onStopKeyEventListener() {
+                        MapControlVDBusKeyBridge.stop();
+                    }
+
+                    @Override
+                    public String getTargetPackage() {
+                        return targetPackage;
+                    }
+
+                    @Override
+                    public void onTargetPackageSelected(String packageName) {
+                        saveTargetPackage(packageName);
+                        updateTargetLabel();
+                        log("Seçilen uygulama: " + targetPackage);
+                    }
+
+                    @Override
+                    public boolean isSystemOrPrivApp(ApplicationInfo appInfo) {
+                        return MainActivity.this.isSystemOrPrivApp(appInfo);
+                    }
+
+                    @Override
+                    public void log(String msg) {
+                        MainActivity.this.log(msg);
+                    }
+
+                    @Override
+                    public void onBringToMainDisplayCheckClusterSplash() {
+                        if (clusterDisplayManager != null) {
+                            clusterDisplayManager.showBootSplashOnClusterIfNoForegroundApp();
+                        }
+                    }
+                });
+        projectionScrollView = projectionTabBuilder.getScrollView();
+        projectionTabContent = projectionTabBuilder.getProjectionTabContent();
+        targetAppLabel = projectionTabBuilder.getTargetAppLabel();
+        tryConsumeDeferredProjectionTargetPicker();
+    }
+
+    private void createDriveModeTab(SharedPreferences prefs) {
+        // === HAFIZA MODU TAB İÇERİĞİ ===
+        driveModeTabBuilder = new DriveModeTabBuilder(this, prefs,
+                new DriveModeTabBuilder.DriveModeCallback() {
+                    @Override
+                    public void onModeSelected(int modeValue) {
+                        savePrefInt("driveModeSetting", modeValue);
+                        if (sideRailBuilder != null) sideRailBuilder.refreshDriveMemoryColor();
+                        log("Hafıza modu kaydedildi: " + modeValue);
+                        if (headerStatusMonitor != null) {
+                            headerStatusMonitor.refresh();
+                        }
+                    }
+
+                    @Override
+                    public void log(String msg) {
+                        MainActivity.this.log(msg);
+                    }
+                });
+        driveModeScrollView = driveModeTabBuilder.getScrollView();
+        driveModeTabContent = driveModeTabBuilder.getTabContent();
+
+        assistTabBuilder = new AssistTabBuilder(this, prefs,
+                new AssistTabBuilder.AssistCallback() {
+                    @Override
+                    public void onSettingChanged(String key, int value) {
+                        saveAssistSetting(key, value);
+                    }
+
+                    @Override
+                    public void onSafetyWarningRequired(String key, int value, Runnable onUserConfirmed) {
+                        DialogHelper.showSafetyWarningDialog(MainActivity.this, key, value, onUserConfirmed);
+                    }
+
+                    @Override
+                    public void log(String message) {
+                        MainActivity.this.log(message);
+                    }
+                });
+        driveModeTabContent.addView(assistTabBuilder.build(), new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
+    }
+
+    private void createWifiTab() {
+        wifiTabBuilder = new WifiTabBuilder(this, msg -> MainActivity.this.log(msg));
+        wifiTabContent = wifiTabBuilder.getTabContent();
+    }
+
+    private void createHomeScreenTab() {
+        homeScreenTabBuilder = new HomeScreenTabBuilder(this, new HomeScreenTabBuilder.Callback() {
+            @Override
+            public void log(String msg) {
+                MainActivity.this.log(msg);
+            }
+
+            @Override
+            public void onLauncherModeChanged(boolean enabled) {
+                if (enabled) {
+                    enterLauncherMode();
+                } else {
+                    exitLauncherMode();
+                }
+            }
+        });
+    }
+
+    /** Yalnız açılan sayfayı kur. Özellikle Wi-Fi taraması ve mağaza isteği çarka basınca başlamasın. */
+    protected final void showLauncherTab(FrameLayout parent, int tab) {
+        SharedPreferences prefs = TargetPackageStore.prefs(this);
+        if (currentTab == MenuTabs.APPS && appsTabBuilder != null) appsTabBuilder.onTabHidden();
+        switch (tab) {
+            case MenuTabs.HOME_SCREEN:
+            case MenuTabs.FILE:
+            case MenuTabs.EQUALIZER:
+            case MenuTabs.SPLIT_SCREEN:
+                break; // attachTabContent oluşturur veya günceller.
+            case MenuTabs.WIFI:
+                if (wifiTabBuilder == null) createWifiTab();
+                else wifiTabBuilder.updateWifiStatus();
+                break;
+            case MenuTabs.PROJECTION:
+                if (projectionTabBuilder == null) {
+                    loadTargetPackage();
+                    ensureClusterManager();
+                    acquireKeyBridge();
+                    createProjectionTab(prefs);
+                    autoSelectPreferredApp();
+                }
+                projectionTabBuilder.refreshProjectionStatusUi();
+                projectionTabBuilder.updateGoogleMapsNavSummary(GoogleMapsNavNotificationCoordinator.getLastSnapshot());
+                break;
+            case MenuTabs.DRIVE_MODE:
+                if (driveModeTabBuilder == null) createDriveModeTab(prefs);
+                break;
+            case MenuTabs.APPS:
+                if (appsTabBuilder == null) {
+                    ensureAppsBuilder();
+                    appsTabBuilder.loadAppsFromServer();
+                }
+                appsTabBuilder.onTabVisible();
+                break;
+            default:
+                throw new IllegalArgumentException("Launcher sekmesi: " + tab);
+        }
+        launcherTabVisits[tab]++;
+        currentTab = tab;
+        parent.removeAllViews();
+        attachTabContent(parent, tab);
+    }
+
+    private void initializeApp() {
+        // SharedPreferences (tüm bölümler için ortak)
+        SharedPreferences prefs = getSharedPreferences("MapControlPrefs", MODE_PRIVATE);
+        // SharedPreferences'tan targetPackage'ı yükle
+        loadTargetPackage();
+
+        ensureClusterManager();
         isNavigationOpen = ClusterNavigationState.getLastKnownOpen();
 
         // Servisleri başlat ve log alıcıyı kaydet
@@ -615,16 +807,6 @@ public class MainActivity extends AppCompatActivity {
             public void onServerStarted(int port, String localIp) {
                 handler.post(() -> {
                     String serverUrl = "http://" + localIp + ":" + port;
-                    currentServerUrl = serverUrl;
-                    if (webServerStatusText != null) {
-                        webServerStatusText.setText(serverUrl);
-                        webServerStatusText.setTextColor(UiStyles.color(MainActivity.this, R.color.accentHighlight));
-                    }
-                    if (btnWebServerToggle != null) {
-                        btnWebServerToggle.setText(R.string.web_server_stop);
-                    }
-                    // QR kod oluştur
-                    if (fileUploadTabBuilder != null) fileUploadTabBuilder.generateQRCode(serverUrl);
                     if (headerStatusMonitor != null) headerStatusMonitor.refresh();
                     log("Web Server başlatıldı: " + serverUrl);
                 });
@@ -633,19 +815,7 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public void onServerStopped() {
                 handler.post(() -> {
-                    if (webServerStatusText != null) {
-                        webServerStatusText.setText(R.string.web_server_stopped);
-                        webServerStatusText.setTextColor(UiStyles.color(MainActivity.this, R.color.textDialogButtonSecondary));
-                    }
-                    if (qrCodeImageView != null) {
-                        qrCodeImageView.setVisibility(android.view.View.GONE);
-                    }
-                    if (fileUploadTabBuilder != null) fileUploadTabBuilder.hidePairQr();
-                    if (btnWebServerToggle != null) {
-                        btnWebServerToggle.setText(R.string.web_server_start);
-                    }
                     if (headerStatusMonitor != null) headerStatusMonitor.refresh();
-                    currentServerUrl = null;
                     log("Web Server durduruldu");
                 });
             }
@@ -653,10 +823,6 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public void onError(String error) {
                 handler.post(() -> {
-                    if (webServerStatusText != null) {
-                        webServerStatusText.setText(getString(R.string.common_error_prefix, error));
-                        webServerStatusText.setTextColor(UiStyles.color(MainActivity.this, R.color.statusErrorBright));
-                    }
                     if (headerStatusMonitor != null) headerStatusMonitor.refresh();
                     log("Web Server hatası: " + error);
                 });
@@ -721,121 +887,9 @@ public class MainActivity extends AppCompatActivity {
             }
         };
 
-        // Web Yönetimi tab içeriği
-        fileUploadTabBuilder = new FileUploadTabBuilder(this, webServerHost);
-        fileUploadScrollView = fileUploadTabBuilder.getScrollView();
-        btnWebServerToggle = fileUploadTabBuilder.getToggleButton();
-        webServerStatusText = fileUploadTabBuilder.getStatusText();
-        qrCodeImageView = fileUploadTabBuilder.getQrImageView();
-        fileUploadTabContent = fileUploadTabBuilder.getFileUploadTabContent();
-
-        // Yansıtma tab içeriği (Builder)
-        projectionTabBuilder = new ProjectionTabBuilder(this, prefs,
-                new ProjectionTabBuilder.ProjectionCallback() {
-                    @Override
-                    public void onOpenCluster() {
-                        clusterDisplayManager.openClusterDisplay();
-                    }
-
-                    @Override
-                    public void onCloseCluster() {
-                        clusterDisplayManager.closeClusterDisplay(true);
-                    }
-
-                    @Override
-                    public void onSavePowerMode(int mode) {
-                        savePrefInt("powerModeSetting", mode);
-                    }
-
-                    @Override
-                    public void onStartKeyEventListener() {
-                        MapControlVDBusKeyBridge.start();
-                    }
-
-                    @Override
-                    public void onStopKeyEventListener() {
-                        MapControlVDBusKeyBridge.stop();
-                    }
-
-                    @Override
-                    public String getTargetPackage() {
-                        return targetPackage;
-                    }
-
-                    @Override
-                    public void onTargetPackageSelected(String packageName) {
-                        saveTargetPackage(packageName);
-                        updateTargetLabel();
-                        log("Seçilen uygulama: " + targetPackage);
-                    }
-
-                    @Override
-                    public boolean isSystemOrPrivApp(ApplicationInfo appInfo) {
-                        return MainActivity.this.isSystemOrPrivApp(appInfo);
-                    }
-
-                    @Override
-                    public void log(String msg) {
-                        MainActivity.this.log(msg);
-                    }
-
-                    @Override
-                    public void onBringToMainDisplayCheckClusterSplash() {
-                        if (clusterDisplayManager != null) {
-                            clusterDisplayManager.showBootSplashOnClusterIfNoForegroundApp();
-                        }
-                    }
-                });
-        projectionScrollView = projectionTabBuilder.getScrollView();
-        projectionTabContent = projectionTabBuilder.getProjectionTabContent();
-        targetAppLabel = projectionTabBuilder.getTargetAppLabel();
-        tryConsumeDeferredProjectionTargetPicker();
-
-        // === HAFIZA MODU TAB İÇERİĞİ ===
-        driveModeTabBuilder = new DriveModeTabBuilder(this, prefs,
-                new DriveModeTabBuilder.DriveModeCallback() {
-                    @Override
-                    public void onModeSelected(int modeValue) {
-                        savePrefInt("driveModeSetting", modeValue);
-                        if (sideRailBuilder != null) sideRailBuilder.refreshDriveMemoryColor();
-                        log("Hafıza modu kaydedildi: " + modeValue);
-                        if (headerStatusMonitor != null) {
-                            headerStatusMonitor.refresh();
-                        }
-                    }
-
-                    @Override
-                    public void log(String msg) {
-                        MainActivity.this.log(msg);
-                    }
-                });
-        driveModeScrollView = driveModeTabBuilder.getScrollView();
-        driveModeTabContent = driveModeTabBuilder.getTabContent();
-
-        assistTabBuilder = new AssistTabBuilder(this, prefs,
-                new AssistTabBuilder.AssistCallback() {
-                    @Override
-                    public void onSettingChanged(String key, int value) {
-                        saveAssistSetting(key, value);
-                    }
-
-                    @Override
-                    public void onSafetyWarningRequired(String key, int value, Runnable onUserConfirmed) {
-                        DialogHelper.showSafetyWarningDialog(MainActivity.this, key, value, onUserConfirmed);
-                    }
-
-                    @Override
-                    public void log(String message) {
-                        MainActivity.this.log(message);
-                    }
-                });
-        driveModeTabContent.addView(assistTabBuilder.build(), new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT));
-
-
-        wifiTabBuilder = new WifiTabBuilder(this, msg -> MainActivity.this.log(msg));
-        wifiTabContent = wifiTabBuilder.getTabContent();
+        createProjectionTab(prefs);
+        createDriveModeTab(prefs);
+        createWifiTab();
 
         logTabBuilder = new LogTabBuilder(this, new LogTabBuilder.LogCallback() {
             @Override
@@ -885,7 +939,6 @@ public class MainActivity extends AppCompatActivity {
         scrollView = logTabBuilder.getScrollView();
 
         welcomeSoundTabBuilder = new WelcomeSoundTabBuilder(this, prefs, welcomeAudioPicker);
-        equalizerTabBuilder = new EqualizerTabBuilder(this);
         camera360TabBuilder = new Camera360TabBuilder(this);
         camera360TabContent = camera360TabBuilder.getTabContent();
         camera360TabBuilder.setWideListener(this::setContentWide);
@@ -900,7 +953,6 @@ public class MainActivity extends AppCompatActivity {
             }
         });
 
-        splitScreenTabBuilder = new SplitScreenTabBuilder(this, msg -> MainActivity.this.log(msg));
 
         climateAutomationTabBuilder = new ClimateAutomationTabBuilder(this, prefs,
                 msg -> MainActivity.this.log(msg));
@@ -958,25 +1010,7 @@ public class MainActivity extends AppCompatActivity {
                 msg -> MainActivity.this.log(msg));
         vehicleInfoScrollView = vehicleInfoTabBuilder.getScrollView();
 
-        appsTabBuilder = new AppsTabBuilder(this, new AppsTabBuilder.AppsCallback() {
-            @Override
-            public boolean isSystemOrPrivApp(ApplicationInfo appInfo) {
-                return MainActivity.this.isSystemOrPrivApp(appInfo);
-            }
-
-            @Override
-            public boolean isSystemOrPrivApp(String packageName) {
-                return MainActivity.this.isSystemOrPrivApp(packageName);
-            }
-
-            @Override
-            public void log(String msg) {
-                MainActivity.this.log(msg);
-            }
-        });
-        appsTabContent = MainActivity.this.appsTabBuilder.getTabContent();
-        apkSessionListener = (status, message) -> handler.post(() -> onApkSessionStatus(status, message));
-        ApkSessionInstaller.setListener(apkSessionListener);
+        ensureAppsBuilder();
 
         // Ayarlar tab içeriği (Builder) — initializeApp içinde bir kez oluşturulur
         settingsTabBuilder = new SettingsTabBuilder(this, prefs,
@@ -1008,6 +1042,12 @@ public class MainActivity extends AppCompatActivity {
                     @Override
                     public void onMenuSetupRequested() {
                         showMenuSetupDialog();
+                    }
+
+                    @Override
+                    public void onSetupRequested() {
+                        replaySetup = true;
+                        recreate();
                     }
 
                     @Override
@@ -1049,22 +1089,6 @@ public class MainActivity extends AppCompatActivity {
         settingsScrollView = settingsTabBuilder.getScrollView();
         settingsTabContent = settingsTabBuilder.getSettingsTabContent();
 
-        homeScreenTabBuilder = new HomeScreenTabBuilder(this, new HomeScreenTabBuilder.Callback() {
-            @Override
-            public void log(String msg) {
-                MainActivity.this.log(msg);
-            }
-
-            @Override
-            public void onLauncherModeChanged(boolean enabled) {
-                if (enabled) {
-                    enterLauncherMode();
-                } else {
-                    exitLauncherMode();
-                }
-            }
-        });
-
         lastOrientation = getResources().getConfiguration().orientation;
         lastScreenWidthDp = getResources().getConfiguration().screenWidthDp;
         lastNightModeUiBits = getResources().getConfiguration().uiMode
@@ -1079,10 +1103,7 @@ public class MainActivity extends AppCompatActivity {
         // Uygulamaları yükle
         if (appsTabBuilder != null) appsTabBuilder.loadAppsFromServer();
 
-        if (!vdbusBridgeAcquired) {
-            vdbusBridgeAcquired = true;
-            MapControlVDBusKeyBridge.acquire(this);
-        }
+        acquireKeyBridge();
 
         // Otomatik seçim modu: Uygulama açıldığında önerilen uygulamayı otomatik seç
         autoSelectPreferredApp();
@@ -1289,12 +1310,12 @@ public class MainActivity extends AppCompatActivity {
      * 0=Wi-Fi, 1=Web, 2=(boş; Profil kaldırıldı), 3=Yansıtma, 4=LOG, 5=Uygulamalar, 6=Hafıza, 7=Ayarlar, 8=Açılış Sesi, 9=Araç Bilgi, 11=Ekolayzer
      */
     private void switchTab(int tabIndex) {
-        if (tabIndex >= 0 && tabIndex < tabNeedsUiModeRebuild.length && tabNeedsUiModeRebuild[tabIndex]) {
-            rebuildTabForUiMode(tabIndex);
-            tabNeedsUiModeRebuild[tabIndex] = false;
+        if (tabIndex >= 0 && tabIndex < tabNeedsRebuild.length && tabNeedsRebuild[tabIndex]) {
+            rebuildTab(tabIndex);
+            tabNeedsRebuild[tabIndex] = false;
         }
 
-        if (tabContentArea == null || projectionTabContent == null || wifiTabContent == null || logTabContent == null || appsTabContent == null || driveModeTabContent == null || fileUploadTabContent == null || welcomeSoundTabBuilder == null || equalizerTabBuilder == null || vehicleInfoScrollView == null || camera360TabContent == null) {
+        if (tabContentArea == null || projectionTabContent == null || wifiTabContent == null || logTabContent == null || appsTabContent == null || driveModeTabContent == null || welcomeSoundTabBuilder == null || vehicleInfoScrollView == null || camera360TabContent == null) {
             return;
         }
 
@@ -1342,8 +1363,11 @@ public class MainActivity extends AppCompatActivity {
                 FrameLayout.LayoutParams.MATCH_PARENT);
         if (tabIndex == 0) {
             addTabChild(parent, wifiTabContent, matchParent);
-        } else if (tabIndex == 1) {
-            addTabChild(parent, fileUploadScrollView, matchParent);
+        } else if (tabIndex == MenuTabs.FILE) {
+            if (fileUploadTabBuilder == null) {
+                fileUploadTabBuilder = new FileUploadTabBuilder(this, WebServerHost.get(this), restorePairPage);
+            }
+            addTabChild(parent, fileUploadTabBuilder.getScrollView(), matchParent);
         } else if (tabIndex == 3) {
             addTabChild(parent, projectionScrollView, matchParent);
         } else if (tabIndex == 4) {
@@ -1360,6 +1384,7 @@ public class MainActivity extends AppCompatActivity {
         } else if (tabIndex == 9) {
             addTabChild(parent, vehicleInfoScrollView, matchParent);
         } else if (tabIndex == TAB_EQUALIZER) {
+            if (equalizerTabBuilder == null) equalizerTabBuilder = new EqualizerTabBuilder(this);
             addTabChild(parent, equalizerTabBuilder.getScrollView(), matchParent);
         } else if (tabIndex == TAB_CLIMATE_AUTOMATION) {
             rebuildClimateAutomationTab();
@@ -1378,13 +1403,13 @@ public class MainActivity extends AppCompatActivity {
         } else if (tabIndex == TAB_CAMERA_360) {
             addTabChild(parent, camera360TabContent, matchParent);
         } else if (tabIndex == TAB_SPLIT_SCREEN) {
-            if (splitScreenTabBuilder != null) {
-                addTabChild(parent, splitScreenTabBuilder.getScrollView(), matchParent);
-                splitScreenTabBuilder.onTabVisible();
-            }
-        } else if (tabIndex == TAB_HOME_SCREEN && homeScreenTabBuilder != null) {
-            // Değerler launcher'dan da değişebilir: her açılışta tercihlerden yeniden kurulur.
-            homeScreenTabBuilder.rebuild();
+            if (splitScreenTabBuilder == null) splitScreenTabBuilder = new SplitScreenTabBuilder(this, this::log);
+            addTabChild(parent, splitScreenTabBuilder.getScrollView(), matchParent);
+            splitScreenTabBuilder.onTabVisible();
+        } else if (tabIndex == TAB_HOME_SCREEN) {
+            seenLauncherVisits[tabIndex] = launcherTabVisits[tabIndex];
+            if (homeScreenTabBuilder == null) createHomeScreenTab();
+            else homeScreenTabBuilder.rebuild();
             addTabChild(parent, homeScreenTabBuilder.getScrollView(), matchParent);
         } else if (tabIndex == TAB_WALLPAPER_THEMES) {
             rebuildWallpaperThemesTab();
@@ -1775,15 +1800,21 @@ public class MainActivity extends AppCompatActivity {
         return new SimpleDateFormat("HH:mm:ss.SSS", Locale.getDefault()).format(new Date());
     }
 
-    // QR üretimi `FileUploadTabBuilder.generateQRCode()` içine taşındı.
+    private boolean handleInstallResult(Intent intent) {
+        if (intent == null || !ApkSessionInstaller.ACTION_SESSION_RESULT.equals(intent.getAction())) return false;
+        // İki ayar ekranı aynı süreçte yaşayabilir. Sonucu çağıranın dinleyicisine bağla.
+        // Soğuk başlangıçta dinleyici henüz yoksa ensureAppsBuilder kurulana kadar kuyrukta kalır.
+        ApkSessionInstaller.setListener(apkSessionListener);
+        return ApkSessionInstaller.handleSessionResultIntent(this, intent);
+    }
 
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        setIntent(intent);
-        if (ApkSessionInstaller.handleSessionResultIntent(this, intent)) {
+        if (handleInstallResult(intent)) {
             return;
         }
+        setIntent(intent);
         if (intent != null && intent.getBooleanExtra(EXTRA_OPEN_PROJECTION_TARGET_PICKER, false)) {
             intent.removeExtra(EXTRA_OPEN_PROJECTION_TARGET_PICKER);
             deferredOpenProjectionTargetPicker = true;
@@ -1818,6 +1849,10 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     public void onBackPressed() {
+        if (setup != null) {
+            setup.back();
+            return;
+        }
         if (currentTab == TAB_CAMERA_360 && camera360TabBuilder != null && camera360TabBuilder.handleBackPressed()) {
             return;
         }
@@ -1844,6 +1879,12 @@ public class MainActivity extends AppCompatActivity {
     @Override
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
+        if (setup != null) {
+            UiStyles.setUiModeOverride(newConfig);
+            applyThemedWindowBackground();
+            setup.refresh();
+            return;
+        }
         // -1: arayüz henüz kurulmadı (açılış/onboarding); kurulum o anki boyutu kendisi okur.
         if (lastOrientation != -1 && (newConfig.orientation != lastOrientation
                 || newConfig.screenWidthDp != lastScreenWidthDp)) {
@@ -1917,12 +1958,12 @@ public class MainActivity extends AppCompatActivity {
         rebuildTopBarForUiMode();
 
         // Diğer sekmeleri bayrakla, yalnızca o an açık olan sekmeyi hemen güncelle (anında geçiş)
-        java.util.Arrays.fill(tabNeedsUiModeRebuild, true);
+        java.util.Arrays.fill(tabNeedsRebuild, true);
 
         int tab = currentTab;
-        rebuildTabForUiMode(tab);
-        if (tab >= 0 && tab < tabNeedsUiModeRebuild.length) {
-            tabNeedsUiModeRebuild[tab] = false;
+        rebuildTab(tab);
+        if (tab >= 0 && tab < tabNeedsRebuild.length) {
+            tabNeedsRebuild[tab] = false;
         }
 
         applyLauncherChrome(LauncherModeManager.isEnabled(this));
@@ -2037,8 +2078,8 @@ public class MainActivity extends AppCompatActivity {
         setTopBarTitle(currentTab);
     }
 
-    /** Belirtilen sekmeyi yeni tema renkleriyle izole ve anında yeniden kurar (lazy theme loading). */
-    private void rebuildTabForUiMode(int tabIndex) {
+    /** Sekmeyi güncel tercihler ve tema renkleriyle yeniden kurar. */
+    private void rebuildTab(int tabIndex) {
         switch (tabIndex) {
             case TAB_ABOUT:
                 if (aboutTabBuilder != null) {
@@ -2055,24 +2096,8 @@ public class MainActivity extends AppCompatActivity {
                     wifiTabContent = wifiTabBuilder.build();
                 }
                 break;
-            case 1:
-                if (fileUploadTabBuilder != null) {
-                    fileUploadScrollView = fileUploadTabBuilder.build();
-                    fileUploadTabContent = fileUploadTabBuilder.getFileUploadTabContent();
-                    btnWebServerToggle = fileUploadTabBuilder.getToggleButton();
-                    webServerStatusText = fileUploadTabBuilder.getStatusText();
-                    qrCodeImageView = fileUploadTabBuilder.getQrImageView();
-                    if (webServerManager != null && webServerManager.isRunning()) {
-                        if (btnWebServerToggle != null) {
-                            btnWebServerToggle.setText(R.string.web_server_stop);
-                        }
-                        if (webServerStatusText != null) {
-                            webServerStatusText.setTextColor(UiStyles.color(this, R.color.accentHighlight));
-                            if (currentServerUrl != null) webServerStatusText.setText(currentServerUrl);
-                        }
-                        if (currentServerUrl != null) fileUploadTabBuilder.generateQRCode(currentServerUrl);
-                    }
-                }
+            case MenuTabs.FILE:
+                if (fileUploadTabBuilder != null) fileUploadTabBuilder.build();
                 break;
             case 3:
                 if (projectionTabBuilder != null) {
@@ -2175,11 +2200,6 @@ public class MainActivity extends AppCompatActivity {
                     rebuildDriveAutomationTab();
                 }
                 break;
-            case TAB_HOME_SCREEN:
-                if (homeScreenTabBuilder != null) {
-                    homeScreenTabBuilder.rebuild();
-                }
-                break;
             case TAB_WALLPAPER_THEMES:
                 if (wallpaperThemesTabBuilder != null) {
                     rebuildWallpaperThemesTab();
@@ -2246,6 +2266,7 @@ public class MainActivity extends AppCompatActivity {
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (setup != null && setup.permissionResult(requestCode, grantResults)) return;
         if (requestCode == WifiTabBuilder.LOCATION_PERMISSION_REQUEST && wifiTabBuilder != null) {
             wifiTabBuilder.onLocationPermissionResult(grantResults);
             return;
@@ -2271,10 +2292,25 @@ public class MainActivity extends AppCompatActivity {
         faceRecognitionStatusBroadcastRegistered = true;
     }
 
+    private void refreshSharedTabs() {
+        for (int tab = 0; tab < launcherTabVisits.length; tab++) {
+            if (seenLauncherVisits[tab] == launcherTabVisits[tab]) continue;
+            seenLauncherVisits[tab] = launcherTabVisits[tab];
+            if (tab == MenuTabs.DRIVE_MODE) sideRailBuilder.refreshDriveMemoryColor();
+            tabNeedsRebuild[tab] = true;
+        }
+        if (currentTab >= 0 && currentTab < tabNeedsRebuild.length && tabNeedsRebuild[currentTab]) {
+            switchTab(currentTab);
+        }
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
-        com.mapcontrol.util.BootSession.markUiLaunched(this);
+        if (setup != null) setup.resume();
+        if (tabContentArea != null) refreshSharedTabs();
+        // Açılış ekranı ancak 5 sn önde kalınca ya da kullanıcı dokununca onaylanır (UiLaunchConfirm).
+        com.mapcontrol.util.UiLaunchConfirm.onResumed(this);
         // Görev zaten varken am start onCreate'i çalıştırmaz; güncelleme sonrası launcher modunu her
         // öne gelişte eşitle (alias + cihaz sahibi sabitlemesi), rol düştüyse sürüm başına bir kez iste.
         android.content.SharedPreferences guardPrefs = getSharedPreferences(
@@ -2326,7 +2362,21 @@ public class MainActivity extends AppCompatActivity {
     }
 
     @Override
+    public void onUserInteraction() {
+        super.onUserInteraction();
+        com.mapcontrol.util.UiLaunchConfirm.onUserAction(this);
+    }
+
+    @Override
+    protected void onUserLeaveHint() {
+        com.mapcontrol.util.UiLaunchConfirm.onUserAction(this);
+        super.onUserLeaveHint();
+    }
+
+    @Override
     protected void onPause() {
+        if (setup != null) setup.pause();
+        com.mapcontrol.util.UiLaunchConfirm.onPaused(this);
         SunroofGestureOverlayManager.getInstance(this).onActivityPaused();
         unregisterTargetPackageBroadcastReceiver();
         unregisterNavigationClusterBroadcastReceiver();
@@ -2468,6 +2518,7 @@ public class MainActivity extends AppCompatActivity {
             log("APK kurulumu kullanıcı onayı bekliyor");
             return;
         }
+        if (appsTabBuilder != null) appsTabBuilder.onSetupSessionResult(status == PackageInstaller.STATUS_SUCCESS);
         if (status == PackageInstaller.STATUS_SUCCESS) {
             Toast.makeText(this, R.string.apps_installed_success, Toast.LENGTH_SHORT).show();
             log("APK kuruldu");
@@ -2488,10 +2539,12 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
+        if (setup != null) setup.close();
         if (headerStatusMonitor != null) {
             headerStatusMonitor.stop();
         }
         if (topBarBuilder != null) topBarBuilder.release();
+        if (appsTabBuilder != null) appsTabBuilder.onTabHidden();
         if (driveModeTabBuilder != null) driveModeTabBuilder.release();
         if (climateAutomationTabBuilder != null) climateAutomationTabBuilder.release();
         if (driveAutomationTabBuilder != null) driveAutomationTabBuilder.detach();

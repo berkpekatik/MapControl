@@ -9,6 +9,9 @@
     <string name="launcher_sahne_in_this_slot">Şu an</string>
     <string name="launcher_sahne_change">Değiştir</string>
     <string name="launcher_sahne_add_here">Widget ekle</string>
+    <string name="launcher_grid_no_room">Buraya sığmıyor</string>
+    <string name="launcher_grid_car">3D araç</string>
+    <string name="launcher_grid_helper">Taşımak için sürükle · köşeden boyutla · eklemek için boşluğa dokun</string>
     <string name="launcher_sahne_helper_park">Değiştirmek için bir alana dokun</string>
     <string name="launcher_sahne_helper_drive">Değiştirmek için bir alana dokun</string>
     <string name="launcher_car_color">Araç rengi</string>

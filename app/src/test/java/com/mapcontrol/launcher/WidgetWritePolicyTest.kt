@@ -138,7 +138,7 @@ class WidgetWritePolicyTest {
         assertFalse(WidgetWritePolicy.gate(true, false))
         val unverified = WidgetWritePolicy.ENTRIES.filter { !it.verified }.map { it.widget }.toSet()
         // ClimatePower (HVAC 18) araç testi için açıldı (ClimateWriter.CLIMATE_POWER_WRITE_VERIFIED, OEM güç düğmesiyle aynı yazma).
-        assertEquals(setOf("ClimateTempDriver", "ClimateTempPassenger", "ClimateAc", "ClimateAuto", "ClimateFan",
+        assertEquals(setOf("ClimateTempDriver", "ClimateTempPassenger", "ClimateAc", "ClimateFan",
             "RearSpeaker", "SportAmbient"), unverified)
         // Park halinde bile geçmez.
         for (e in WidgetWritePolicy.ENTRIES.filter { !it.verified }) {

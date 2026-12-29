@@ -31,17 +31,24 @@ object CarColorSwatches {
         swatchDp: Int,
         onPick: Runnable?,
     ): LinearLayout {
-        val supports3DPaint = HomeScreenPrefs.is3dActive(context)
-        val model = CarModel.compute(context)
-        val saved = CarColorPrefs.get(context)
-        val current = saved
+        return picker(context, ring, label, outline, labelSp, swatchDp, CarModel.compute(context),
+            HomeScreenPrefs.is3dActive(context), CarColorPrefs.get(context)) { color ->
+            if (color != CarColorPrefs.get(context)) CarColorPrefs.set(context, color)
+            onPick?.run()
+        }
+    }
+
+    internal fun picker(
+        context: Context, ring: Int, label: Int, outline: Int, labelSp: Float, swatchDp: Int,
+        model: CarModel, supports3DPaint: Boolean, current: CarColor, pick: (CarColor) -> Unit,
+    ): LinearLayout {
         val paintModel = if (model == CarModel.JAECOO7 && !supports3DPaint) null else model
         val palette = CarPaintPalette.colors(model, supports3DPaint)
         fun labelFor(color: CarColor) = paintModel?.let { CarPaintPalette.label(it, color) } ?: color.label
         val group = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
         }
-        val rows = if (model.usesTiggo7Rig || model == CarModel.OMODA5 || model == CarModel.JAECOO7) palette.chunked(4) else listOf(palette)
+        val rows = if (palette.size > 6 || model.usesTiggo7Rig || model == CarModel.OMODA5 || model == CarModel.JAECOO7) palette.chunked(4) else listOf(palette)
         for (colors in rows) {
             val row = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -74,10 +81,7 @@ object CarColorSwatches {
                     isFocusable = true
                     isSelected = selected
                     contentDescription = context.getString(com.mapcontrol.R.string.launcher_car_color) + ": " + context.getString(labelFor(color))
-                    setOnClickListener {
-                        if (color != CarColorPrefs.get(context)) CarColorPrefs.set(context, color)
-                        onPick?.run()
-                    }
+                    setOnClickListener { pick(color) }
                     pressFeedback()
                 }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             }

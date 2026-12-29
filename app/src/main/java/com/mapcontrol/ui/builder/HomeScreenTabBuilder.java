@@ -218,6 +218,9 @@ public class HomeScreenTabBuilder {
                 HomeScreenPrefs.themeIndex(context),
                 index -> {
                     HomeScreenPrefs.setThemeIndex(context, index);
+                    if (context instanceof UiStyles.LocalTheme) {
+                        ((UiStyles.LocalTheme) context).onThemePreferenceChanged();
+                    }
                     callback.log("Ana ekran teması: " + index);
                 });
     }

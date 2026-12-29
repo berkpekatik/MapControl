@@ -473,4 +473,23 @@ public class AppBackupTest {
         appOnly.main().edit().putInt("powerModeSetting", 1).commit();
         assertFalse(AutomationBackup.isPristine(appOnly.main(), new AutomationBackupTest.FakePrefs(), appOnly));
     }
+
+    /** Cam kart stili ve iki alt ayarı profil başına yedeklenir; bilinmeyen değer hiçbir şey yazmaz. */
+    @Test
+    public void cardStyleTravelsPerProfile() throws Exception {
+        car.prefs(AppBackup.FILE_LAUNCHER).edit()
+                .putString("card_style", "classic")
+                .putString("card_style_p2", "glass").putString("glass_ground_p2", "colorful").putString("glass_level_p2", "high")
+                .commit();
+        AppBackup.Plan p = AppBackup.plan(AppBackup.export(car), other);
+        assertTrue(p.errors.toString(), p.ok());
+        p.commit();
+        SharedPreferences restored = other.prefs(AppBackup.FILE_LAUNCHER);
+        assertEquals("classic", restored.getString("card_style", null));
+        assertEquals("glass", restored.getString("card_style_p2", null));
+        assertEquals("colorful", restored.getString("glass_ground_p2", null));
+        assertEquals("high", restored.getString("glass_level_p2", null));
+        assertFalse(restored.contains("card_style_p3"));
+        assertFalse(plan("{\"profile1\":{\"cardStyle\":\"neon\"}}").ok());
+    }
 }

@@ -8,8 +8,14 @@ import android.text.SpannableStringBuilder
 import android.text.TextUtils
 import android.text.style.AbsoluteSizeSpan
 import android.text.style.ForegroundColorSpan
+import android.animation.ValueAnimator
+import android.annotation.SuppressLint
 import android.view.Gravity
+import android.view.MotionEvent
+import android.view.VelocityTracker
 import android.view.View
+import android.view.ViewConfiguration
+import android.view.animation.DecelerateInterpolator
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -30,6 +36,7 @@ internal object SahnePanelFactory {
         // Tiggo 8'in dört panelli biçimi) kart yalnız medyadır: sayfa simgesi ve kaydırma yok.
         WidgetType.MEDIA -> MediaPhoneFlip(activity, phonePage = !phonePanel)
         WidgetType.TRIP -> SahneTripPanel(activity)
+        WidgetType.TRIP_A -> SahneTripPanel(activity, fixed = TripPage.A)
         WidgetType.NAVIGATION -> NavigationPanel(activity)
         WidgetType.PHONE -> PhonePanel(activity)
         in VALUE_PANEL_TYPES -> {
@@ -51,7 +58,7 @@ internal object SahnePanelFactory {
 
     /** Özel Sahne düzeni olan türler kendi iç boşluğunu verir; diğerlerine panel bir pay ekler. */
     fun panelPaddingDp(type: WidgetType): Int = when (type) {
-        WidgetType.MEDIA, WidgetType.TRIP, WidgetType.NAVIGATION, WidgetType.PHONE -> 0
+        WidgetType.MEDIA, WidgetType.TRIP, WidgetType.TRIP_A, WidgetType.NAVIGATION, WidgetType.PHONE -> 0
         in VALUE_PANEL_TYPES -> 0
         else -> 12
     }
@@ -204,8 +211,17 @@ internal fun tripOne(v: Double): String = String.format(java.util.Locale.getDefa
  *
  * Öncü sayı hep yolculuk mesafesidir (sürüşte de); anlık tüketim bu kartta gösterilmez, isteyen ayrı tüketim
  * kutucuğunu ekler (7 Kasım kararı; karar notu: [TripHero]).
+ *
+ * İki sayfa ([TripPage]): B sıfırlamadan beri (varsayılan, göstergenin TripB'si), A çalıştırmadan beri (TripA; doğrulanmadı).
+ * [fixed] null ise kart kaydırmalıdır: yana kaydırınca ya da sağ üstteki sayfa simgesiyle ([PageButton]) öbür sayfaya geçer,
+ * son sayfa kalıcıdır ([TripPageStore]). İki sayfanın düzeni aynı olduğundan tek içerik kayar: eski sayfa parmak yönünde
+ * çıkar, veri değişir, yeni sayfa öbür yandan girer. [fixed] verilirse ("Yolculuk A" widget'ı) yalnız o sayfa, kaydırma yok.
  */
-internal class SahneTripPanel(private val context: Context) : SizedWidget, StripSource {
+internal class SahneTripPanel(private val context: Context, private val fixed: TripPage? = null) : SizedWidget, StripSource, FormAware {
+
+    private val swipeable = fixed == null
+    private val store = if (swipeable) TripPageStore(context) else null
+    private var page: TripPage = fixed ?: store!!.load()
 
     private var data = TripData()
     private val listener = TripSource.Listener {
@@ -217,7 +233,7 @@ internal class SahneTripPanel(private val context: Context) : SizedWidget, Strip
         setImageResource(R.drawable.ic_sahne_route)
         imageTintList = ColorStateList.valueOf(Sahne.INK_2)
     }
-    private val head = sahneText(context, SahneType.HEAD, Sahne.INK_2, 500).apply { setText(R.string.launcher_widget_trip) }
+    private val head = sahneText(context, SahneType.HEAD, Sahne.INK_2, 500).apply { setText(TripPages.title(page)) }
     private val big = sahneText(context, TRIP_HERO_SP, Sahne.NUMERAL, 300, -0.03f).apply { maxLines = 1 }
     private val bigUnit = sahneText(context, SahneType.HERO_UNIT.toFloat(), Sahne.INK_2, 400)
     private val sub = sahneText(context, SahneType.SUB, Sahne.INK_3, 400)
@@ -231,6 +247,11 @@ internal class SahneTripPanel(private val context: Context) : SizedWidget, Strip
     }
     private val totals = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     private val totalsDivider = View(context).apply { setBackgroundColor(Sahne.HAIR_2) }
+    /** EXPANDED: iki sayfanın (A/B) özet satırları. */
+    private val pages = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+    private val pagesDivider = View(context).apply { setBackgroundColor(Sahne.HAIR_2) }
+    private val pageRowViews = ArrayList<Pair<TextView, TextView>>()
+    private var form = CardForm.STANDARD
 
     /** Öncü sayı ve alt satırı. */
     private val heroBox = LinearLayout(context).apply {
@@ -247,7 +268,7 @@ internal class SahneTripPanel(private val context: Context) : SizedWidget, Strip
         addView(sub, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = context.dp(6) })
     }
 
-    private val root = LinearLayout(context).apply {
+    private val content = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(context.dp(30), context.dp(24), context.dp(30), context.dp(20))
         addView(LinearLayout(context).apply {
@@ -260,11 +281,37 @@ internal class SahneTripPanel(private val context: Context) : SizedWidget, Strip
         addView(statsRow, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, WRAP).apply { topMargin = context.dp(14) })
         addView(totalsDivider, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, context.dp(1)).apply { topMargin = context.dp(12) })
         addView(totals, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, WRAP).apply { topMargin = context.dp(10) })
+        addView(pagesDivider, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, context.dp(1)).apply { topMargin = context.dp(12) })
+        addView(pages, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, WRAP).apply { topMargin = context.dp(10) })
+    }
+
+    /** Sayfa simgesi (yalnız kaydırmalı kartta): öbür sayfaya geçer. */
+    private val button: PageButton? = if (!swipeable) null else PageButton(context).apply {
+        contentDescription = context.getString(TripPages.flipLabel(page))
+        setOnClickListener { flip(-1) }
+    }
+
+    private val root = SwipeFrame().apply {
+        addView(content, FrameLayout.LayoutParams(MATCH, MATCH))
+        button?.let { addView(it, FrameLayout.LayoutParams(context.dp(PageButton.TOUCH_DP), context.dp(PageButton.TOUCH_DP), Gravity.TOP or Gravity.END)) }
     }
 
     override val view: View get() = root
 
     override fun applySpan(span: Span) = Unit
+
+    // --- Kart biçimi (4×2 / 4×4 / 4×6) ---
+    override val supportedForms: Set<CardForm> = setOf(CardForm.COMPACT, CardForm.STANDARD, CardForm.EXPANDED)
+
+    /** Yalnız görünürlük ve boşluk değişir; veri dinleyicisi yeniden kurulmaz, sayfa/kaydırma durumu korunur. */
+    override fun applyForm(form: CardForm) {
+        if (form == this.form) return
+        this.form = form
+        val l = TripFormLogic.layers(form)
+        content.setPadding(context.dp(30), context.dp(l.topPadDp), context.dp(30), context.dp(l.bottomPadDp))
+        shown = null
+        bind()
+    }
 
     override fun onVisible() {
         TripSource.add(context, listener)
@@ -277,6 +324,186 @@ internal class SahneTripPanel(private val context: Context) : SizedWidget, Strip
 
     private fun stop() {
         TripSource.remove(listener)
+        root.abort()
+        finishFlip()
+    }
+
+    // --- Sayfa geçişi ---
+
+    /** Çıkış animasyonu sürerken geçilecek sayfa (bitince ya da kesilince uygulanır). */
+    private var pendingPage: TripPage? = null
+    private var flipAnim: ValueAnimator? = null
+
+    /**
+     * Öbür sayfaya geçer: içerik [dir] yönünde (−1 sola, +1 sağa) o anki konumdan çıkar, sayfa değişir, öbür yandan girer.
+     * Görünmüyorsa, ölçülmemişse ya da animasyonlar kapalıysa anında.
+     */
+    private fun flip(dir: Int) {
+        if (!swipeable) return
+        if (pendingPage != null) return
+        val target = TripPages.other(page)
+        val w = root.width.toFloat()
+        if (!root.isAttachedToWindow || w <= 0f || !ValueAnimator.areAnimatorsEnabled()) {
+            setPage(target)
+            setOffset(0f)
+            return
+        }
+        pendingPage = target
+        val from = content.translationX
+        val out = dir * w
+        flipAnim = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = FLIP_OUT_MS
+            addUpdateListener { setOffset(from + (out - from) * it.animatedFraction) }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                private var cancelled = false
+                override fun onAnimationCancel(animation: android.animation.Animator) { cancelled = true }
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    if (cancelled) return
+                    pendingPage?.let { setPage(it) }
+                    pendingPage = null
+                    // Yeni sayfa öbür yandan, kısa bir mesafeden girer.
+                    val enter = -dir * w * ENTER_FRACTION
+                    flipAnim = ValueAnimator.ofFloat(0f, 1f).apply {
+                        duration = FLIP_IN_MS
+                        interpolator = DecelerateInterpolator(1.5f)
+                        addUpdateListener { setOffset(enter * (1f - it.animatedFraction)) }
+                        start()
+                    }
+                }
+            })
+            start()
+        }
+    }
+
+    /** Süren geçiş kesilir: bekleyen sayfa uygulanır, içerik yerine oturur. */
+    private fun finishFlip() {
+        flipAnim?.cancel()
+        flipAnim = null
+        pendingPage?.let { setPage(it) }
+        pendingPage = null
+        setOffset(0f)
+    }
+
+    /** Parmak bıraktı, sayfa değişmiyor: içerik yerine kayar. */
+    private fun snapBack() {
+        val from = content.translationX
+        if (from == 0f || !ValueAnimator.areAnimatorsEnabled()) { setOffset(0f); return }
+        flipAnim = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = FLIP_IN_MS
+            interpolator = DecelerateInterpolator(1.5f)
+            addUpdateListener { setOffset(from * (1f - it.animatedFraction)) }
+            start()
+        }
+    }
+
+    /** İçeriğin yatay kayması; uzaklaştıkça söner. Köşe simgesi yerinde durur, kayarken söner. */
+    private fun setOffset(x: Float) {
+        content.translationX = x
+        val w = root.width.toFloat()
+        val f = if (w > 0f) kotlin.math.min(1f, kotlin.math.abs(x) / w) else 0f
+        content.alpha = 1f - f * FADE
+        button?.alpha = 1f - f
+    }
+
+    /** Sayfa değişti: kayda geçer, başlık ve içerik yeniden bağlanır. */
+    private fun setPage(p: TripPage) {
+        if (p == page) return
+        page = p
+        store?.save(p)
+        head.setText(TripPages.title(p))
+        button?.contentDescription = context.getString(TripPages.flipLabel(p))
+        shown = null
+        bind()
+    }
+
+    /**
+     * Kart kabı: yatay sürüklemeyi yakalar ([MediaFlipLogic.SwipeGesture]; dikey dokunuş ve tıklama alttaki görünümlere gider).
+     * İçerik parmağı izler; bırakınca [FLIP_FRACTION]'dan fazla sürüklendiyse ya da savrulduysa sayfa değişir, yoksa yerine döner.
+     */
+    private inner class SwipeFrame : FrameLayout(context) {
+        private val gesture = MediaFlipLogic.SwipeGesture(ViewConfiguration.get(context).scaledTouchSlop.toFloat())
+        private val flingPx = context.dpF(FLING_DP_S)
+        private var downX = 0f
+        private var downY = 0f
+        private var dragging = false
+        private var tracker: VelocityTracker? = null
+
+        private fun down(ev: MotionEvent) {
+            tracker?.recycle()
+            tracker = VelocityTracker.obtain().also { it.addMovement(ev) }
+            downX = ev.x
+            downY = ev.y
+            dragging = false
+            gesture.down(false)
+        }
+
+        private fun decide(ev: MotionEvent): Boolean {
+            if (dragging) return true
+            val enabled = swipeable && width > 0 && pendingPage == null
+            if (gesture.move(ev.x - downX, ev.y - downY, enabled) != MediaFlipLogic.Swipe.DRAG) return false
+            dragging = true
+            flipAnim?.cancel()
+            flipAnim = null
+            // Yakalama anındaki konumdan sürer (yerine dönen içerik zıplamaz).
+            downX = ev.x - content.translationX
+            parent?.requestDisallowInterceptTouchEvent(true)
+            return true
+        }
+
+        private fun drag(ev: MotionEvent) = setOffset(ev.x - downX)
+
+        private fun release(cancelled: Boolean) {
+            val t = tracker
+            tracker = null
+            if (dragging) {
+                dragging = false
+                var v = 0f
+                if (t != null && !cancelled) {
+                    t.computeCurrentVelocity(1000)
+                    v = t.xVelocity
+                }
+                val dx = content.translationX
+                val far = kotlin.math.abs(dx) > width * FLIP_FRACTION
+                val fling = kotlin.math.abs(v) >= flingPx && kotlin.math.sign(v) == kotlin.math.sign(dx)
+                if (!cancelled && (far || fling)) flip(if (dx < 0f) -1 else 1) else snapBack()
+            }
+            t?.recycle()
+        }
+
+        /** Görünmez olurken süren sürükleme kesilir (içerik [finishFlip] ile yerine oturur). */
+        fun abort() {
+            gesture.cancel()
+            dragging = false
+            tracker?.recycle()
+            tracker = null
+        }
+
+        override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> down(ev)
+                MotionEvent.ACTION_MOVE -> {
+                    tracker?.addMovement(ev)
+                    if (decide(ev)) { drag(ev); return true }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> release(cancelled = true)
+            }
+            return false
+        }
+
+        @SuppressLint("ClickableViewAccessibility")
+        override fun onTouchEvent(ev: MotionEvent): Boolean {
+            when (ev.actionMasked) {
+                // Boş yere basış: kaydırma izlenebilsin diye alınır (tıklama davranışı yok).
+                MotionEvent.ACTION_DOWN -> { down(ev); return swipeable }
+                MotionEvent.ACTION_MOVE -> {
+                    tracker?.addMovement(ev)
+                    if (decide(ev)) drag(ev)
+                }
+                MotionEvent.ACTION_UP -> { tracker?.addMovement(ev); release(cancelled = false) }
+                MotionEvent.ACTION_CANCEL -> release(cancelled = true)
+            }
+            return true
+        }
     }
 
     // --- Şerit ---
@@ -298,12 +525,15 @@ internal class SahneTripPanel(private val context: Context) : SizedWidget, Strip
     init { bind() }
 
     private fun bind() {
-        val km = data.tripKm
-        val content = TripHero.content(data.connected, km)
-        if (content == TripHero.Content.NO_DATA) {
+        val fig = TripPages.figures(data, page)
+        val km = fig.km
+        val since = context.getString(TripPages.since(page))
+        val title = context.getString(TripPages.title(page))
+        val heroContent = TripHero.content(data.connected, km)
+        if (heroContent == TripHero.Content.NO_DATA) {
             if (shown == NO_DATA) return
             shown = NO_DATA
-            shownContent = content
+            shownContent = heroContent
             // Veri yok: tire ve eksen çizgileri yerine tek sakin cümle (sahnedeki "Araç verisi bekleniyor" tekrarlanmaz).
             big.text = ""
             big.visibility = View.GONE
@@ -316,23 +546,35 @@ internal class SahneTripPanel(private val context: Context) : SizedWidget, Strip
             statsRow.visibility = View.GONE
             totals.visibility = View.GONE
             totalsDivider.visibility = View.GONE
+            pages.visibility = View.GONE
+            pagesDivider.visibility = View.GONE
             root.contentDescription = context.getString(R.string.launcher_waiting_data)
-            stripNow = StripState(context.getString(R.string.launcher_widget_trip), context.getString(R.string.launcher_unavailable),
+            stripNow = StripState(title, context.getString(R.string.launcher_unavailable),
                 R.drawable.ic_sahne_route, StripTone.MUTED)
             onStripChanged?.invoke()
             return
         }
         val stats = listOfNotNull(
-            data.avgL100?.let { context.getString(R.string.launcher_trip_avg_cons_label) to context.getString(R.string.launcher_l100_value, one(it)) },
-            data.avgSpeedKmh?.let { context.getString(R.string.launcher_trip_avg_speed_label) to context.getString(R.string.launcher_kmh_value, it) },
+            fig.avgL100?.let { context.getString(R.string.launcher_trip_avg_cons_label) to context.getString(R.string.launcher_l100_value, one(it)) },
+            fig.avgSpeedKmh?.let { context.getString(R.string.launcher_trip_avg_speed_label) to context.getString(R.string.launcher_kmh_value, it) },
         )
         val rows = totalsRows()
-        val hero = TripHeroLine(one(km!!), context.getString(R.string.launcher_sahne_km), context.getString(R.string.launcher_trip_since_reset), Sahne.NUMERAL)
-        val key = Triple(hero, stats, rows)
+        val layers = TripFormLogic.layers(form)
+        val heroSub = if (form != CardForm.COMPACT) since else {
+            val time = TripTotals.drivingMinutes(data.drivingRunMin, data.drivingResetMin, data.drivingAltMin, data.engineOnMin)
+            when (TripFormLogic.compactSub(fig.avgL100, time)) {
+                TripFormLogic.CompactSub.AVG_CONSUMPTION -> "${context.getString(R.string.launcher_trip_avg_cons_label)} ${context.getString(R.string.launcher_l100_value, one(fig.avgL100!!))}"
+                TripFormLogic.CompactSub.DRIVING_TIME -> "${context.getString(R.string.launcher_totals_short_time)} ${tripMinutesText(context, time!!)}"
+                TripFormLogic.CompactSub.SINCE -> since
+            }
+        }
+        val hero = TripHeroLine(one(km!!), context.getString(R.string.launcher_sahne_km), heroSub, Sahne.NUMERAL)
+        val pageRows = if (layers.showPages) pageSummaryRows() else emptyList()
+        val key = listOf(hero, stats, rows, pageRows, form)
         if (key == shown) return
         val from = shownContent
         shown = key
-        shownContent = content
+        shownContent = heroContent
         if (from == null || from == TripHero.Content.NO_DATA) {
             big.visibility = View.VISIBLE
             sub.textSize = SahneType.SUB
@@ -340,17 +582,19 @@ internal class SahneTripPanel(private val context: Context) : SizedWidget, Strip
         applyHero(hero)
         stat1.bind(stats.getOrNull(0))
         stat2.bind(stats.getOrNull(1))
-        statsRow.visibility = if (stats.isEmpty()) View.GONE else View.VISIBLE
+        statsRow.visibility = if (stats.isEmpty() || !layers.showStats) View.GONE else View.VISIBLE
         bindTotals(rows)
-        totals.visibility = if (rows.isEmpty()) View.GONE else View.VISIBLE
+        totals.visibility = if (rows.isEmpty() || !layers.showTotals) View.GONE else View.VISIBLE
         totalsDivider.visibility = totals.visibility
+        bindPages(pageRows)
+        pages.visibility = if (pageRows.isEmpty()) View.GONE else View.VISIBLE
+        pagesDivider.visibility = pages.visibility
         val distance = km?.let { context.getString(R.string.launcher_km_value, one(it)) }
-        val heroSpoken = listOf(context.getString(R.string.launcher_trip_since_reset), distance!!)
+        val heroSpoken = listOf(title, since, distance!!)
         root.contentDescription = (heroSpoken + stats.map { "${it.first} ${it.second}" } + rows.map { "${it.first} ${it.second}" }).joinToString(", ")
         // Şerit yolculuk özetini gösterir (anlık tüketimin kendi kutucuğu/paneli var).
-        stripNow = if (distance != null) StripState(context.getString(R.string.launcher_widget_trip), distance, R.drawable.ic_sahne_route,
-            detail = context.getString(R.string.launcher_trip_since_reset))
-        else StripState(context.getString(R.string.launcher_widget_trip), context.getString(R.string.launcher_unavailable),
+        stripNow = if (distance != null) StripState(title, distance, R.drawable.ic_sahne_route, detail = since)
+        else StripState(title, context.getString(R.string.launcher_unavailable),
             R.drawable.ic_sahne_route, StripTone.MUTED)
         onStripChanged?.invoke()
     }
@@ -390,6 +634,47 @@ internal class SahneTripPanel(private val context: Context) : SizedWidget, Strip
         rows.forEachIndexed { i, (label, value) ->
             totalRows[i].first.setTextSmooth(label, animate = false)
             totalRows[i].second.setTextSmooth(value, animate = false)
+        }
+    }
+
+    /** EXPANDED sayfa özeti: "A" → "53,8 km · 7,9 L/100 km · 45 km/sa" (okunamayan değer düşer). */
+    private fun pageSummaryRows(): List<Pair<String, String>> =
+        TripFormLogic.pageRows(TripPages.figures(data, TripPage.A), TripPages.figures(data, TripPage.B)).map { (p, f) ->
+            val label = context.getString(if (p == TripPage.A) R.string.launcher_trip_form_page_a else R.string.launcher_trip_form_page_b)
+            val parts = listOfNotNull(
+                f.km?.let { context.getString(R.string.launcher_km_value, one(it)) },
+                f.avgL100?.let { context.getString(R.string.launcher_l100_value, one(it)) },
+                f.avgSpeedKmh?.let { context.getString(R.string.launcher_kmh_value, it) },
+            )
+            label to parts.joinToString(" · ")
+        }
+
+    private fun bindPages(rows: List<Pair<String, String>>) {
+        if (rows.size != pageRowViews.size) {
+            pages.removeAllViews()
+            pageRowViews.clear()
+            if (rows.isNotEmpty()) {
+                pages.addView(sahneText(context, TOTALS_SP, Sahne.INK_3, 600).apply { setText(R.string.launcher_trip_form_pages) })
+                repeat(rows.size) {
+                    val label = sahneText(context, TOTALS_SP, Sahne.INK_3, 600)
+                    val value = sahneText(context, TOTALS_SP, Sahne.INK_3, 500).apply {
+                        maxLines = 1
+                        ellipsize = TextUtils.TruncateAt.END
+                        gravity = Gravity.END
+                    }
+                    pages.addView(LinearLayout(context).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        addView(label, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = context.dp(12) })
+                        addView(value, LinearLayout.LayoutParams(0, WRAP, 1f))
+                    }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, context.dp(TOTALS_ROW_DP)))
+                    pageRowViews += label to value
+                }
+            }
+        }
+        rows.forEachIndexed { i, (label, value) ->
+            pageRowViews[i].first.setTextSmooth(label, animate = false)
+            pageRowViews[i].second.setTextSmooth(value, animate = false)
         }
     }
 
@@ -436,6 +721,16 @@ internal class SahneTripPanel(private val context: Context) : SizedWidget, Strip
         const val TRIP_HERO_SP = 40f
         const val TOTALS_SP = 20f
         const val TOTALS_ROW_DP = 28
+        const val MATCH = FrameLayout.LayoutParams.MATCH_PARENT
+        /** Sayfa geçişi: eski sayfa çıkar (hızlanmadan), yenisi [ENTER_FRACTION] genişlikten yavaşlayarak girer. */
+        const val FLIP_OUT_MS = 120L
+        const val FLIP_IN_MS = 180L
+        const val ENTER_FRACTION = 0.25f
+        /** Sayfa değişimi için sürükleme payı (genişlik oranı) ve savurma eşiği (dp/s). */
+        const val FLIP_FRACTION = 0.3f
+        const val FLING_DP_S = 800f
+        /** Kaydıkça içeriğin sönme oranı (tam genişlikte). */
+        const val FADE = 0.7f
         /** Yolculuk ↔ canlı tüketim çapraz geçişinin her yarısı (toplam ~200 ms). */
         val NO_DATA = Any()
     }

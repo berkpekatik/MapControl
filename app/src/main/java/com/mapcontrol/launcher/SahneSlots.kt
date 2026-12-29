@@ -77,7 +77,7 @@ object SahneForm {
      * [SahneSlots.decode]'da yedeğe döner.
      */
     val PANEL_TYPES: List<WidgetType> =
-        listOf(WidgetType.MEDIA, WidgetType.TRIP, WidgetType.CONSUMPTION, WidgetType.NAVIGATION, WidgetType.PHONE)
+        listOf(WidgetType.MEDIA, WidgetType.TRIP, WidgetType.TRIP_A, WidgetType.CONSUMPTION, WidgetType.NAVIGATION, WidgetType.PHONE)
 
     /** Yalnız dört panelli biçimde (Tiggo 8) panel olabilen türler: telefon (Tiggo 7'de medya kartının arka yüzü). */
     val QUAD_ONLY_PANELS: Set<WidgetType> = setOf(WidgetType.PHONE)

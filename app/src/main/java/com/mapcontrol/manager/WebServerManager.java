@@ -38,7 +38,6 @@ import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.URL;
-import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -1802,7 +1801,7 @@ public class WebServerManager {
                 WifiInfo wifiInfo = wifiManager.getConnectionInfo();
                 int ipAddress = wifiInfo.getIpAddress();
                 if (ipAddress != 0) {
-                    return String.format("%d.%d.%d.%d",
+                    return String.format(java.util.Locale.ROOT, "%d.%d.%d.%d",
                             (ipAddress & 0xff),
                             (ipAddress >> 8 & 0xff),
                             (ipAddress >> 16 & 0xff),
@@ -1819,12 +1818,9 @@ public class WebServerManager {
             return fromInterfaces;
         }
 
-        // Fallback: localhost
-        try {
-            return InetAddress.getLocalHost().getHostAddress();
-        } catch (UnknownHostException e) {
-            return "127.0.0.1";
-        }
+        // Ağ kesildiğinde getLocalHost() DNS sorgusu yapabilir. Arayüzden de okunan bu
+        // değer yalnızca yerel erişimi belirtir, telefona gösterilecek bir adres değildir.
+        return "127.0.0.1";
     }
 
     /** Kablosuz/AP arayüzleri önce olmak üzere, loopback olmayan ilk özel IPv4 adresi; yoksa null. */

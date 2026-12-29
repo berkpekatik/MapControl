@@ -72,7 +72,10 @@ public final class DriveAutomationEngine implements VehicleMetricsRepository.Lis
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Set<Listener> listeners = new CopyOnWriteArraySet<>();
     private final SharedPreferences.OnSharedPreferenceChangeListener prefsListener =
-            (p, key) -> configDirty = true;
+            (p, key) -> {
+                // Pencere kapatma anahtarı motoru ilgilendirmez: sürüşte değişince kurallar baştan kurulmasın.
+                if (!DriveAutomationStore.KEY_CLOSE_OEM_DIALOG.equals(key)) configDirty = true;
+            };
 
     private ScheduledExecutorService scheduler;
     private boolean started;
