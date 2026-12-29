@@ -280,7 +280,7 @@
     <string name="cluster_test_output">Çıktı hem burada hem ana logda (MainActivity açıkken).</string>
 
     <string name="assist_card_iss">Otomatik motor durdurma</string>
-    <string name="assist_card_spd_limit">Hız Limitleyici</string>
+    <string name="assist_card_spd_limit">Hız Limit Uyarısı</string>
     <string name="assist_card_ldw">Şerit Takip Uyarısı</string>
     <string name="assist_card_ldp">Şeritte tutma yardımı</string>
     <string name="assist_card_fcw">Önden çarpışma uyarısı</string>
@@ -290,7 +290,7 @@
     <string name="assist_cpd_disclaimer">CPD: Araç içi çocuk algılama. Donanım ve yazılıma bağlıdır; her modelde çalışmayabilir (ör. bazı Tiggo 8 donanımları). Araçta etkisini kontrol edin.</string>
     <string name="assist_status_not_set">Ayarlanmadı</string>
     <string name="assist_status_iss">ISS Kapalı</string>
-    <string name="assist_status_spd">Uyarı Kapalı</string>
+    <string name="assist_status_spd">Sesli Uyarı Kapalı</string>
     <string name="assist_status_ldw">LDW Kapalı</string>
     <string name="assist_status_ldp">LDP Kapalı</string>
     <string name="assist_status_fcw">FCW Kapalı</string>
@@ -310,7 +310,7 @@
     <string name="dialog_restart">Yeniden Başlat</string>
     <string name="dialog_welcome_title">Hoş Geldiniz</string>
     <string name="dialog_legal_subtitle">Yasal Uyarı ve Kullanım Koşulları</string>
-    <string name="dialog_legal_disclaimer">### Yasal Uyarı ve Sorumluluk Reddi\n1. **Ücretsiz Dağıtım:** Bu yazılım, herhangi bir ücret talep edilmeksizin tamamen ücretsiz olarak dağıtılmaktadır. Yazılım içinde belirtilen içerikler ayrı bir ücret karşılığında satılmaz.\n2. **Kullanıcı Onayı ve Risk Kabulü:** Kullanıcı, cihazın bellek (hafıza) ayarlarını veya araç konfigürasyonlarını kendi rızasıyla ve bilinciyle değiştirdiğini onaylar.\n3. **Sorumluluk Reddi:** Geliştirici, bu değişiklikler veya uygulamanın kullanımı sonucunda ortaya çıkabilecek hiçbir doğrudan veya dolaylı zarardan, veri kaybından veya arızadan **sorumlu değildir ve hiçbir yükümlülük kabul etmez.**\n**Onay:** Lütfen uygulamayı kullanmaya başlamadan önce yukarıdaki tüm bilgileri **okuduğunuzu, anladığınızu ve kabul ettiğinizi** onaylayın.</string>
+    <string name="dialog_legal_disclaimer">### Yasal Uyarı ve Sorumluluk Reddi\n1. **Ücretsiz Dağıtım:** Bu yazılım, herhangi bir ücret talep edilmeksizin tamamen ücretsiz olarak dağıtılmaktadır. Yazılım içinde belirtilen içerikler ayrı bir ücret karşılığında satılmaz.\n2. **Kullanıcı Onayı ve Risk Kabulü:** Kullanıcı, cihazın bellek (hafıza) ayarlarını veya araç konfigürasyonlarını kendi rızasıyla ve bilinciyle değiştirdiğini onaylar.\n3. **Sorumluluk Reddi:** Geliştirici, bu değişiklikler veya uygulamanın kullanımı sonucunda ortaya çıkabilecek hiçbir doğrudan veya dolaylı zarardan, veri kaybından veya arızadan **sorumlu değildir ve hiçbir yükümlülük kabul etmez.**\n**Onay:** Lütfen uygulamayı kullanmaya başlamadan önce yukarıdaki tüm bilgileri **okuduğunuzu, anladığınızı ve kabul ettiğinizi** onaylayın.</string>
     <string name="dialog_app_mgmt_title">Uygulama Yönetimi</string>
     <string name="dialog_app_mgmt_disclaimer">Uygulama yükleme ve kaldırma işlemleri tamamen kullanıcının sorumluluğundadır. Geliştirici, kullanıcının yüklediği veya kaldırdığı uygulamalardan kaynaklanan hiçbir sorumluluğu kabul etmez.</string>
     <string name="dialog_early_access_disclaimer">Bu özellik erken erişim aşamasındadır. Lütfen kullanırken dikkatli olunuz ve aracınızda bulunmayan bir işlevi zorlamayınız.\n\nYapılan işlemler tamamen kullanıcının sorumluluğundadır. Geliştirici, bu özelliğin kullanımından kaynaklanan hiçbir zarardan, veri kaybından veya arızadan sorumluluk kabul etmez.</string>
@@ -769,6 +769,8 @@
     <string name="climate_auto_compare_hint">Sıcaklık karşılaştırma koşulunu değiştir</string>
     <string name="climate_auto_driver_heat">Sürücü koltuk ısıtma</string>
     <string name="climate_auto_passenger_heat">Yolcu koltuk ısıtma</string>
+    <string name="climate_auto_rear_left_heat">Arka sol koltuk ısıtma</string>
+    <string name="climate_auto_rear_right_heat">Arka sağ koltuk ısıtma</string>
     <string name="climate_auto_driver_vent">Sürücü koltuk havalandırma</string>
     <string name="climate_auto_passenger_vent">Yolcu koltuk havalandırma</string>
     <string name="climate_auto_steer_heat">Direksiyon ısıtma</string>
@@ -1025,6 +1027,8 @@
     <string name="home_screen_car_model_help_tiggo8_pm">Ana ekranda Tiggo 8 Pro Max görünür (varsayılan 3D; istenirse 2D\'ye alınabilir).</string>
     <string name="climate_auto_badge_driver">SÜRÜCÜ</string>
     <string name="climate_auto_badge_passenger">YOLCU</string>
+    <string name="climate_auto_rear_section">Arka Koltuklar</string>
+    <string name="climate_auto_badge_rear">ARKA</string>
     <string name="climate_auto_cond_gt">%1$d°C üzerindeyken aç</string>
     <string name="climate_auto_cond_gte">%1$d°C ve üzerindeyken aç</string>
     <string name="climate_auto_cond_lt">%1$d°C altındayken aç</string>
@@ -1334,4 +1338,34 @@
     <string name="about_contributors_offline">Çevrimdışı ya da yüklenemedi. İnternete bağlanıp tekrar deneyin.</string>
     <string name="about_contributors_empty">Henüz gösterilecek katkıcı yok.</string>
     <string name="about_contributors_refresh">Yenile</string>
+    <!-- Sürüş Otomasyonu -->
+    <string name="side_rail_drive_automation">Sürüş Otomasyonu</string>
+    <string name="drive_auto_title">Sürüş Otomasyonu</string>
+    <string name="drive_auto_notice_cancel">İptal</string>
+    <string name="drive_auto_memory_overridden">Sürüş Otomasyonu açıkken modu o yönetir</string>
+    <string name="drive_auto_status_paused">Elle değiştirildi, otomasyon duraklatıldı</string>
+    <string name="drive_auto_status_rejected">Araç kabul etmedi</string>
+    <string name="drive_auto_status_off">Kapalı</string>
+    <string name="drive_auto_status_waiting">Kontak bekleniyor</string>
+    <string name="drive_auto_status_pending">Bekleyen: %1$s · %2$d sn</string>
+    <string name="drive_auto_status_last">Son: %1$s %2$s</string>
+    <string name="drive_auto_new_profile">+ Yeni</string>
+    <string name="drive_auto_new_profile_name">Profil %1$d</string>
+    <string name="drive_auto_delete_profile">Profili sil</string>
+    <string name="drive_auto_add_rule">+ Kural ekle</string>
+    <string name="drive_auto_kmh">km/s</string>
+    <string name="drive_auto_countdown">Geçiş öncesi bildirim</string>
+    <string name="drive_auto_countdown_value">%1$d sn</string>
+    <string name="drive_auto_notice_pos">Bildirim kartı konumu</string>
+    <string name="drive_auto_notice_pos_hint">Bir yere dokun, kart 3 sn orada görünsün</string>
+    <string name="drive_auto_close_oem">Aracın sürüş modu ekranını kapat</string>
+    <string name="drive_auto_close_oem_hint">Her mod değişiminde aracın açtığı tam ekran mod animasyonunu kapatır. Bir an görünebilir.</string>
+    <string name="drive_auto_return_none">Geri dönme</string>
+    <string name="drive_auto_return_none_short">↓ geri dönmez</string>
+    <string name="drive_auto_mode_keep">Serbest</string>
+    <string name="drive_auto_return_title">%1$s → %2$s dönüşü</string>
+    <string name="drive_auto_return_hint">Hız bunun altında 5 sn kalınca geri döner (geçiş %1$d)</string>
+    <string name="drive_auto_return_value">%1$d km/s altı</string>
+    <string name="drive_auto_return_short">↓ %1$d altı geri</string>
+    <string name="drive_auto_countdown_hint">0 = direkt geçiş, bildirim yok</string>
 </resources>

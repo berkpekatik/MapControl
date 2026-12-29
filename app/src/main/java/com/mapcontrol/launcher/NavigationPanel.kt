@@ -38,11 +38,14 @@ import kotlin.math.sin
  *  - Bildirim erişimi yok: kısa Türkçe ileti ve sistem bildirim erişimi ayarını açan düğme (izin kodla verilmez).
  * Veri [NavigationSource]'tan, olay güdümlü (yoklama yok).
  */
-internal class NavigationPanel(private val context: Context) : SizedWidget {
+internal class NavigationPanel(private val context: Context) : SizedWidget, FormAware {
 
     private enum class Mode { ROUTE, IDLE, NO_ACCESS }
 
     private var mode: Mode? = null
+    /** Kartın çizim biçimi ([applyForm]); veri dinleyicileri biçimden bağımsızdır, biçim değişince yalnız yerleşim yeniden kurulur. */
+    private var form = CardForm.STANDARD
+    private var layout = NavigationFormLogic.layout(CardForm.STANDARD)
     private var visible = false
     private var current = NavigationState.NONE
     private val io = LauncherIo.serial()
@@ -79,6 +82,18 @@ internal class NavigationPanel(private val context: Context) : SizedWidget {
             LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = context.dp(10) })
         addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
         addView(appChip, LinearLayout.LayoutParams(WRAP, WRAP))
+    }
+
+    // --- Ev / İş kutuları: rota yokken kendi satırında; EXPANDED'da rota sürerken de ikinci bir çift altta ---
+    private val homeTile = PlaceTile(NavPlaces.HOME, R.drawable.ic_sahne_home, R.string.launcher_nav_home)
+    private val workTile = PlaceTile(NavPlaces.WORK, R.drawable.ic_sahne_work, R.string.launcher_nav_work)
+    private val routeHomeTile = PlaceTile(NavPlaces.HOME, R.drawable.ic_sahne_home, R.string.launcher_nav_home)
+    private val routeWorkTile = PlaceTile(NavPlaces.WORK, R.drawable.ic_sahne_work, R.string.launcher_nav_work)
+    private val routePlacesRow = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        visibility = View.GONE
+        addView(routeHomeTile.view, LinearLayout.LayoutParams(0, WRAP, 1f))
+        addView(routeWorkTile.view, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = context.dp(14) })
     }
 
     // --- Rota ---
@@ -118,6 +133,27 @@ internal class NavigationPanel(private val context: Context) : SizedWidget {
         addView(endButton, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = context.dp(12) })
     }
     private val arrivalDivider = View(context).apply { setBackgroundColor(Sahne.HAIR_2) }
+
+    /** EXPANDED: varış / kalan mesafe / kalan süre hücreleri (her hücre: değer + küçük etiket). */
+    private inner class StatCell(label: Int) {
+        val value = sahneText(context, STAT_SP, Sahne.NUMERAL, 400, -0.02f).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+        val view = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(value, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, WRAP))
+            addView(sahneText(context, SahneType.SUB, Sahne.INK_3, 400).apply { setText(label); maxLines = 1 },
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, WRAP))
+        }
+    }
+    private val statCells = mapOf(
+        NavigationFormLogic.Stat.ARRIVAL to StatCell(R.string.launcher_nav_stat_arrival),
+        NavigationFormLogic.Stat.DISTANCE to StatCell(R.string.launcher_nav_stat_distance),
+        NavigationFormLogic.Stat.DURATION to StatCell(R.string.launcher_nav_stat_duration),
+    )
+    private val statsRow = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        visibility = View.GONE
+        statCells.values.forEach { addView(it.view, LinearLayout.LayoutParams(0, WRAP, 1f)) }
+    }
     private val routeBox = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         addView(View(context), LinearLayout.LayoutParams(1, 0, 1f))
@@ -132,25 +168,28 @@ internal class NavigationPanel(private val context: Context) : SizedWidget {
             }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = context.dp(24) })
         })
         addView(View(context), LinearLayout.LayoutParams(1, 0, 1f))
+        addView(statsRow, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, WRAP).apply { bottomMargin = context.dp(12) })
         addView(arrivalDivider, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, context.dp(1)))
         addView(arrivalRow, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, WRAP).apply { topMargin = context.dp(10) })
+        addView(routePlacesRow, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, WRAP).apply { topMargin = context.dp(12) })
         isClickable = true
         setOnClickListener { openMap() }
         pressFeedback()
     }
 
     // --- Rota yok ---
-    private val homeTile = PlaceTile(NavPlaces.HOME, R.drawable.ic_sahne_home, R.string.launcher_nav_home)
-    private val workTile = PlaceTile(NavPlaces.WORK, R.drawable.ic_sahne_work, R.string.launcher_nav_work)
     private val mapButton = ctaButton(R.string.launcher_nav_open_map) { openMap() }
+    private val idlePlacesRow = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        addView(homeTile.view, LinearLayout.LayoutParams(0, context.dp(TILE_DP), 1f))
+        addView(workTile.view, LinearLayout.LayoutParams(0, context.dp(TILE_DP), 1f).apply { marginStart = context.dp(14) })
+    }
+    /** Kutuları alta iten boşluk; COMPACT'ta gizli (kutular tüm yüksekliği alır, yoksa yarıya düşüp kesilirler). */
+    private val idleSpacer = View(context)
     private val idleBox = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
-        addView(View(context), LinearLayout.LayoutParams(1, 0, 1f))
-        addView(LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            addView(homeTile.view, LinearLayout.LayoutParams(0, context.dp(TILE_DP), 1f))
-            addView(workTile.view, LinearLayout.LayoutParams(0, context.dp(TILE_DP), 1f).apply { marginStart = context.dp(14) })
-        })
+        addView(idleSpacer, LinearLayout.LayoutParams(1, 0, 1f))
+        addView(idlePlacesRow, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, WRAP))
         addView(mapButton, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, context.dp(BUTTON_DP)).apply { topMargin = context.dp(14) })
     }
 
@@ -182,16 +221,65 @@ internal class NavigationPanel(private val context: Context) : SizedWidget {
 
     init {
         refreshMapApp()
+        applyLayout()
         bind()
     }
 
     override val view: View get() = root
     override fun applySpan(span: Span) = Unit
 
+    override val supportedForms: Set<CardForm> = setOf(CardForm.COMPACT, CardForm.STANDARD, CardForm.EXPANDED)
+
+    /** Biçim değişti: yalnız yerleşim/görünürlük yeniden kurulur, dinleyiciler ve durum korunur. */
+    override fun applyForm(form: CardForm) {
+        if (form == this.form) return
+        this.form = form
+        applyLayout()
+        bind()
+    }
+
+    /** [layout]'a göre boyut ve sabit görünürlükleri kurar (veriye bağlı görünürlükler [bind]'dadır). */
+    private fun applyLayout() {
+        val l = NavigationFormLogic.layout(form)
+        layout = l
+        root.setPadding(context.dp(30), context.dp(l.padTopDp), context.dp(30), context.dp(l.padBottomDp))
+        head.visibility = if (l.showHead) View.VISIBLE else View.GONE
+        (body.layoutParams as? LinearLayout.LayoutParams)?.let { it.topMargin = if (l.showHead) context.dp(12) else 0; body.layoutParams = it }
+        arrow.layoutParams = (arrow.layoutParams as LinearLayout.LayoutParams).apply { width = context.dp(l.arrowDp); height = context.dp(l.arrowDp) }
+        routePlacesRow.visibility = if (l.showRoutePlaces) View.VISIBLE else View.GONE
+        // Rota yokken kutu yüksekliği: COMPACT kalan alanı doldurur.
+        val tileH = NavigationFormLogic.idleTileDp(form)
+        for (t in listOf(homeTile, workTile)) {
+            t.view.layoutParams = (t.view.layoutParams as LinearLayout.LayoutParams).apply {
+                height = if (tileH == 0) LinearLayout.LayoutParams.MATCH_PARENT else context.dp(tileH)
+            }
+        }
+        (idlePlacesRow.layoutParams as? LinearLayout.LayoutParams)?.let {
+            it.height = if (tileH == 0) 0 else WRAP
+            it.weight = if (tileH == 0) 1f else 0f
+            idlePlacesRow.layoutParams = it
+        }
+        idleSpacer.visibility = if (tileH == 0) View.GONE else View.VISIBLE
+        for (t in listOf(routeHomeTile, routeWorkTile)) {
+            t.view.layoutParams = (t.view.layoutParams as LinearLayout.LayoutParams).apply { height = context.dp(l.tileDp) }
+        }
+        for (t in listOf(homeTile, workTile, routeHomeTile, routeWorkTile)) t.applyForm(l)
+        mapButton.visibility = if (l.showMapButton) View.VISIBLE else View.GONE
+        (accessBox.getChildAt(1) as TextView).maxLines = l.messageMaxLines
+        (accessBox.getChildAt(2).layoutParams as LinearLayout.LayoutParams).height = context.dp(l.buttonDp)
+        accessBox.requestLayout()
+    }
+
     /** Ev / İş telefondan değişti: kutular hemen yenilenir. */
     private val placesListener: () -> Unit = {
+        bindTiles()
+    }
+
+    private fun bindTiles() {
         homeTile.bind()
         workTile.bind()
+        routeHomeTile.bind()
+        routeWorkTile.bind()
     }
 
     override fun onVisible() {
@@ -243,12 +331,33 @@ internal class NavigationPanel(private val context: Context) : SizedWidget {
         street.text = streetLine
         street.visibility = if (streetLine.isEmpty()) View.GONE else View.VISIBLE
         val bottom = arrivalLine(s)
+        val row = layout.showArrivalRow
         arrival.text = bottom
-        arrival.visibility = if (bottom.isEmpty()) View.GONE else View.VISIBLE
-        endButton.visibility = if (s.hasEnd) View.VISIBLE else View.GONE
-        arrivalDivider.visibility = if (arrival.visibility == View.VISIBLE || s.hasEnd) View.VISIBLE else View.GONE
+        arrival.visibility = if (bottom.isEmpty() || !row) View.GONE else View.VISIBLE
+        endButton.visibility = if (s.hasEnd && row) View.VISIBLE else View.GONE
+        arrivalDivider.visibility = if (arrival.visibility == View.VISIBLE || endButton.visibility == View.VISIBLE) View.VISIBLE else View.GONE
+        arrivalRow.visibility = if (row) View.VISIBLE else View.GONE
+        bindStats(s)
+        if (layout.showRoutePlaces) bindTiles()
         root.contentDescription = listOfNotNull(d?.text, streetLine.ifEmpty { null }, bottom.ifEmpty { null }).joinToString(", ")
     }
+
+    /** EXPANDED: varış / kalan mesafe / kalan süre hücreleri; verisi olmayan hücre gizlenir. */
+    private fun bindStats(s: NavigationState) {
+        val kinds = if (layout.showStats) NavigationFormLogic.stats(s.arrivalTime, s.remainingDistance?.text, s.remainingMinutes) else emptyList()
+        statsRow.visibility = if (kinds.isEmpty()) View.GONE else View.VISIBLE
+        for ((kind, cell) in statCells) {
+            cell.view.visibility = if (kind in kinds) View.VISIBLE else View.GONE
+            when (kind) {
+                NavigationFormLogic.Stat.ARRIVAL -> cell.value.text = s.arrivalTime.orEmpty()
+                NavigationFormLogic.Stat.DISTANCE -> cell.value.text = s.remainingDistance?.text?.let { withUnit(context, it, STAT_UNIT_SP) } ?: ""
+                NavigationFormLogic.Stat.DURATION -> cell.value.text = s.remainingMinutes?.let { minutesText(it) }.orEmpty()
+            }
+        }
+    }
+
+    private fun minutesText(m: Int): String =
+        if (m >= 60) context.getString(R.string.launcher_break_hm, m / 60, m % 60) else context.getString(R.string.launcher_break_m, m)
 
     /**
      * Bildirimin bitirme eylemini gönderir; rota bildirimi kalkınca kart kendiliğinden boşa döner. Eylem yoksa/iptalse
@@ -270,14 +379,11 @@ internal class NavigationPanel(private val context: Context) : SizedWidget {
     private fun arrivalLine(s: NavigationState): String = listOfNotNull(
         s.arrivalTime?.let { context.getString(R.string.launcher_nav_arrival, it) },
         s.remainingDistance?.text,
-        s.remainingMinutes?.let { m ->
-            if (m >= 60) context.getString(R.string.launcher_break_hm, m / 60, m % 60) else context.getString(R.string.launcher_break_m, m)
-        },
+        s.remainingMinutes?.let { minutesText(it) },
     ).joinToString(" · ")
 
     private fun bindIdle() {
-        homeTile.bind()
-        workTile.bind()
+        bindTiles()
         val installed = driveMap() != null
         // Harita yoksa düğme "+ Harita ekle" seçicisini açar (MapControl varken).
         val canPick = !installed && mapPicker
@@ -470,6 +576,9 @@ internal class NavigationPanel(private val context: Context) : SizedWidget {
      */
     private inner class PlaceTile(private val place: String, icon: Int, private val label: Int) {
         private val sub = sahneText(context, SahneType.SUB, Sahne.INK_3, 400).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+        /** EXPANDED: ayarlı konumun koordinatı (yalnız ayarlıysa). */
+        private val coords = sahneText(context, COORDS_SP, Sahne.INK_3, 400).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END; visibility = View.GONE }
+        private var showCoords = false
         val view = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
@@ -483,6 +592,7 @@ internal class NavigationPanel(private val context: Context) : SizedWidget {
             addView(sahneText(context, PLACE_SP, Sahne.INK, 600).apply { setText(label) },
                 LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = context.dp(8) })
             addView(sub, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, WRAP))
+            addView(coords, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, WRAP))
             isClickable = true
             isFocusable = true
             setOnClickListener {
@@ -493,7 +603,17 @@ internal class NavigationPanel(private val context: Context) : SizedWidget {
             pressFeedback()
         }
 
+        fun applyForm(l: NavigationFormLogic.Layout) {
+            showCoords = l.showCoords
+            val p = if (l.showHead) 14 else 8
+            view.setPadding(context.dp(20), context.dp(p), context.dp(16), context.dp(p))
+            bind()
+        }
+
         fun bind() {
+            val ll = NavPlaces.get(context, place)
+            coords.visibility = if (showCoords && ll != null) View.VISIBLE else View.GONE
+            if (ll != null) coords.text = NavPlaces.format(ll.first, ll.second)
             val name = NavPlaces.label(context, place)
             when {
                 NavPlaces.get(context, place) == null -> sub.setText(R.string.launcher_nav_set_hint)
@@ -511,6 +631,9 @@ internal class NavigationPanel(private val context: Context) : SizedWidget {
         const val MESSAGE_SP = 22f
         const val PLACE_SP = 26f
         const val BUTTON_SP = 22f
+        const val STAT_SP = 30f
+        const val STAT_UNIT_SP = 18
+        const val COORDS_SP = 16f
         const val TILE_DP = 136
         const val BUTTON_DP = 64
         /** "Bitir" hapının asgari yüksekliği (araç ekranı dokunma hedefi). */
@@ -587,7 +710,7 @@ object NavPlaces {
  * ok başı; dönüş açısı türe göre. Yuvarlak kavşakta ince halka, saat yönünün tersine giden yay ve çıkış numarası (sağdan
  * trafik). Bilinmeyen manevrada sönük düz ok. Çizimde ayırma yok (yollar yalnızca tür değişince kurulur).
  */
-internal class ManeuverArrowView(context: Context) : View(context) {
+internal class ManeuverArrowView(context: Context, private val inkColor: Int? = null) : View(context) {
     private var maneuver = NavManeuver.UNKNOWN
     private var exit: Int? = null
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -624,7 +747,17 @@ internal class ManeuverArrowView(context: Context) : View(context) {
     private fun build() {
         body.reset(); head.reset(); ghostPath.reset()
         when (maneuver) {
-            NavManeuver.STRAIGHT, NavManeuver.UNKNOWN -> turn(0f)
+            NavManeuver.STRAIGHT -> turn(0f)
+            NavManeuver.UNKNOWN -> if (inkColor == null) turn(0f) else {
+                // Cam kartta eksik yön, doğrulanmış düz komutundan farklı çizilir.
+                arrowHead(42f, 28f, 0f, -1f)
+                body.moveTo(42f, 30f)
+                body.lineTo(42f, 44f)
+                body.moveTo(42f, 63f)
+                body.lineTo(42f, 66f)
+                body.moveTo(42f, 85f)
+                body.lineTo(42f, 88f)
+            }
             NavManeuver.SLIGHT_LEFT -> turn(-45f)
             NavManeuver.SLIGHT_RIGHT -> turn(45f)
             NavManeuver.LEFT -> turn(-90f)
@@ -731,15 +864,27 @@ internal class ManeuverArrowView(context: Context) : View(context) {
         canvas.save()
         canvas.translate((width - 100f * s) / 2f, (height - 100f * s) / 2f)
         canvas.scale(s, s)
-        val ink = if (maneuver == NavManeuver.UNKNOWN) Sahne.INK_3 else Sahne.NUMERAL
-        ghost.color = Sahne.TRACK
+        val placeholder = inkColor != null && maneuver == NavManeuver.UNKNOWN
+        val ink = when {
+            placeholder -> (inkColor!! and 0x00ffffff) or 0x88000000.toInt()
+            inkColor != null -> inkColor
+            maneuver == NavManeuver.UNKNOWN -> Sahne.INK_3
+            else -> Sahne.NUMERAL
+        }
+        ghost.color = inkColor?.let { (it and 0x00ffffff) or 0x55000000 } ?: Sahne.TRACK
         stroke.color = ink
         fill.color = ink
         if (!ghostPath.isEmpty) canvas.drawPath(ghostPath, ghost)
         canvas.drawPath(body, stroke)
         canvas.drawPath(head, fill)
+        if (placeholder) {
+            label.color = ink
+            label.textSize = 44f
+            canvas.drawText("?", 76f, 87f, label)
+        }
         val n = exit
         if (n != null && (maneuver == NavManeuver.ROUNDABOUT_EXIT || maneuver == NavManeuver.ROUNDABOUT_ENTER)) {
+            label.textSize = 17f
             label.color = Sahne.INK_2
             canvas.drawText(n.toString(), 50f, RING_CY - (label.ascent() + label.descent()) / 2f, label)
         }

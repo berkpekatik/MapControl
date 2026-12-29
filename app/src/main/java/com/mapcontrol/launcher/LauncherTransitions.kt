@@ -1,7 +1,10 @@
 package com.mapcontrol.launcher
 
 import android.app.Activity
+import android.app.ActivityOptions
+import android.content.Context
 import android.graphics.Bitmap
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -12,6 +15,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.widget.ImageView
+import com.mapcontrol.R
 import java.util.ArrayList
 
 /**
@@ -320,4 +324,15 @@ object ThemeTransition {
             }
         })
     }
+}
+
+/**
+ * Launcher ile ayarlar (MainActivity) ayrı görevlerde yaşar; sistemin görevler arası animasyonu bu geçişi "başka uygulamaya
+ * geçiş" gibi gösterir. İki yönde de bu seçenekler verilir: gelen ekran öndekinin üstünde solarak belirir, öndeki yerinde
+ * durur. Böylece uygulama içi gezinme gibi görünür. Görevlerin kendisine dokunulmaz.
+ */
+object TaskSwitch {
+    @JvmStatic
+    fun options(context: Context): Bundle? =
+        ActivityOptions.makeCustomAnimation(context, R.anim.task_fade_in, R.anim.task_hold).toBundle()
 }

@@ -31,6 +31,12 @@ import java.util.function.Consumer;
  */
 public final class UiStyles {
 
+    /** Launcher kendi gündüz/gece seçimini kullanır. Uygulamanın genel temasını değiştirmez. */
+    public interface LocalTheme {
+        int nightModeBits();
+        void onThemePreferenceChanged();
+    }
+
     /** Activity onConfigurationChanged'den gelen güncel uiMode (sticky AppCompat bypass). */
     @Nullable
     private static volatile Configuration uiModeOverride;
@@ -63,6 +69,9 @@ public final class UiStyles {
     public static Context uiModeContext(Context context) {
         if (context == null) {
             return null;
+        }
+        if (context instanceof LocalTheme) {
+            return cachedUiModeContext(context, ((LocalTheme) context).nightModeBits());
         }
         Configuration override = uiModeOverride;
         if (override != null) {
@@ -735,7 +744,7 @@ public final class UiStyles {
     }
 
     /**
-     * Segment control with 2..4 options (same look as {@link #addTernarySegmentedControl}); {@code modeIds} order must
+     * Segment control with 2..7 options (same look as {@link #addTernarySegmentedControl}); {@code modeIds} order must
      * match {@code labels} / {@code helps}.
      */
     public static TernarySegmentHandle addSegmentedControl(Context context, LinearLayout parent,
@@ -745,8 +754,8 @@ public final class UiStyles {
             int initialModeId,
             Consumer<Integer> onCommit) {
         final int n = labels.length;
-        if (n < 2 || n > 6 || helps.length != n || modeIds.length != n) {
-            throw new IllegalArgumentException("labels, helps, modeIds must have the same length (2..6)");
+        if (n < 2 || n > 7 || helps.length != n || modeIds.length != n) {
+            throw new IllegalArgumentException("labels, helps, modeIds must have the same length (2..7)");
         }
 
         if (title != null && !title.isEmpty()) {

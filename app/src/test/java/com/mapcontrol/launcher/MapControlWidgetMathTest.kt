@@ -16,6 +16,12 @@ class MapControlWidgetMathTest {
         assertNull(MapControlWidgetMath.webUrl("1.2.3.4", 0))
     }
 
+    @Test fun disconnectedServerHasNoPhoneQrUrl() {
+        assertNull(MapControlWidgetMath.webUrl("127.0.0.1"))
+        assertNull(MapControlWidgetMath.webUrl(" 127.0.0.2 "))
+        assertNull(MapControlWidgetMath.webUrl("localhost"))
+    }
+
     @Test fun loopbackIsNotReachableFromPhone() {
         assertTrue(MapControlWidgetMath.isLoopback("127.0.0.1"))
         assertTrue(MapControlWidgetMath.isLoopback(null))

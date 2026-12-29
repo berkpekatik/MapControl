@@ -143,7 +143,7 @@ internal class GlassMenu(private val activity: Activity) {
             val state = when {
                 r == null -> null
                 busy -> GlassMenuState()
-                else -> GlassLogic.menu(r, target, allWindows)
+                else -> menu(r, allWindows)
             }
             if (r != null && state != null) logNoData(r, state)
             val key = title() to state
@@ -163,6 +163,12 @@ internal class GlassMenu(private val activity: Activity) {
                 card.addView(button(a), LinearLayout.LayoutParams(MATCH, activity.dp(BUTTON_DP)).apply { topMargin = activity.dp(8) })
             }
             place()
+        }
+
+        private fun menu(r: GlassReadings, all: Boolean): GlassMenuState {
+            if (target != GlassTarget.Roof || CarModel.active != CarModel.OMODA5) return GlassLogic.menu(r, target, all)
+            val state = GlassLogic.roofMenu(r.copy(shade = RoofDecode.SHADE_UNSUPPORTED))
+            return state.copy(actions = state.actions.filter { it.allowedOnCompactRoof() })
         }
 
         /** Kart dokunuşun üstünde (yer yoksa altında), ekranın kenar payı içinde. */
@@ -204,7 +210,7 @@ internal class GlassMenu(private val activity: Activity) {
             val all = allWindows
             io.runSafely {
                 val r = car.read()
-                val allowed = a in GlassLogic.menu(r, target, all).actions
+                val allowed = a in menu(r, all).actions
                 val sent = allowed && car.send(a, target, r)
                 main.post {
                     readings = r

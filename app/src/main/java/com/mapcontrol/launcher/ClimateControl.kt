@@ -28,7 +28,8 @@ import kotlin.math.abs
 /**
  * "Bizimki" alt çubuğunun klima bölümleri: sürücü sıcaklığı, fan, yolcu sıcaklığı. Her biri ayrı bir kart yüzeyidir
  * (çubuk üçünü ayrı yerleştirir) ve etkileşimlidir:
- *  - sıcaklık: dikey sürükleme (her 40dp = 0,5 °C, yukarı = sıcak), dokunuşta sağ yarı +0,5 / sol yarı −0,5,
+ *  - sıcaklık: fan gibi yatay kaydırma (her 32dp = 1 °C, sağ = sıcak) ya da dikey sürükleme (her 40dp = 1 adım,
+ *    yukarı = sıcak), dokunuşta sağ yarı +0,5 / sol yarı −0,5,
  *    (OEM klima paneli yalnız çubukta yukarı kaydırmayla; uzun basış 6 Kasım araç testinde kaldırıldı);
  *  - fan: yatay sürükleme 1..10, dokunuş klimayı kapatır/açar (HVAC 18, OEM güç düğmesi gibi; kapalıyken "Kapalı"),
  *    altında ince kademe göstergesi.
@@ -54,6 +55,7 @@ internal class ClimateControl(
     private var pendingAir: AirFlow? = null
     private var pendingRecirc: Boolean? = null
     private var pendingSync: Boolean? = null
+    private var pendingAuto: Boolean? = null
     private var dragging = false
     private var toast: Toast? = null
 
@@ -82,6 +84,7 @@ internal class ClimateControl(
         pendingAir = null
         pendingRecirc = null
         pendingSync = null
+        pendingAuto = null
         render()
     }
 
@@ -135,6 +138,8 @@ internal class ClimateControl(
     private fun shownRecirc(): Boolean? = pendingRecirc ?: readout.recirc
 
     private fun shownSync(): Boolean? = pendingSync ?: readout.sync
+
+    private fun shownAuto(): Boolean? = pendingAuto ?: readout.auto
 
     // --- Hava yönü ve devridaim (Tiggo 8) ---
 
@@ -192,11 +197,31 @@ internal class ClimateControl(
     }
 
     /**
+     * AUTO düğmesi: OEM tuşu gibi her basışta HVAC 4 ← 1. Kapalıyken açılacağı bellidir, hemen yanar; açıkken basınca kapanıp
+     * kapanmayacağına araç karar verir, o yüzden sonuç tahmin edilmez, aracın okuması beklenir.
+     */
+    private fun pressAuto() {
+        val wasOn = shownAuto() == true
+        if (LauncherDemo.enabled) {
+            LauncherDemo.auto = !wasOn
+            pendingAuto = !wasOn
+            afterCommit(canWrite = true)
+            return
+        }
+        pendingAuto = if (wasOn) null else true
+        val canWrite = ClimateWriter.airEnabled()
+        afterCommit(canWrite)
+        if (!canWrite) return
+        quietWrite("auto")
+        io.runSafely { ClimateWriter.pressAuto() }
+    }
+
+    /**
      * Tek ikonlu dock düğmesi: seçiliyken buz mavisi (OEM'deki mavi gibi), değilken sakin ikon rengi; okuma yokken soluk.
      * Basınca dock'un basılı katmanı; dokunsal geri bildirim.
      */
     private inner class AirCell(private val button: AirButton) {
-        /** İkon; SYNC'te OEM düğmesi gibi yazı ([AirButton.text]). */
+        /** İkon; AUTO ve SYNC'te OEM düğmesi gibi yazı ([AirButton.text]). */
         private val glyph: ImageView? = button.icon.takeIf { it != 0 }?.let { icon(context, it, AIR_ICON_DP) }
         private val label: TextView? = button.text?.let { t ->
             TextView(context).apply {
@@ -222,6 +247,7 @@ internal class ClimateControl(
                 when (button) {
                     AirButton.RECIRC -> toggleRecirc()
                     AirButton.SYNC -> toggleSync()
+                    AirButton.AUTO -> pressAuto()
                     else -> toggleVent(button.vent!!)
                 }
             }
@@ -231,6 +257,7 @@ internal class ClimateControl(
             val on: Boolean? = when (button) {
                 AirButton.RECIRC -> shownRecirc()
                 AirButton.SYNC -> shownSync()
+                AirButton.AUTO -> shownAuto()
                 else -> shownAir()?.isOn(button.vent!!)
             }
             val color = if (on == true) (if (sportOn) SportInk.ICON_ACTIVE else Sahne.ICE) else Sahne.CONTROL_ICON
@@ -349,6 +376,7 @@ internal class ClimateControl(
         private var downY = 0f
         private var active = false
         private var moved = false
+        private var axis: TempDrag? = null
         private var longFired = false
         private val longPress = Runnable {
             longFired = true
@@ -397,6 +425,7 @@ internal class ClimateControl(
                     val base = shownTemp(side)
                     active = base != null
                     moved = false
+                    axis = null
                     longFired = false
                     if (base != null) {
                         start = base
@@ -408,18 +437,22 @@ internal class ClimateControl(
                     }
                 }
                 MotionEvent.ACTION_MOVE -> if (active && !longFired) {
+                    val dx = e.rawX - downX
                     val dy = downY - e.rawY
-                    val slop = ViewConfiguration.get(context).scaledTouchSlop
-                    if (!moved && abs(dy) > slop && abs(dy) > abs(e.rawX - downX)) {
+                    val density = context.resources.displayMetrics.density
+                    if (axis == null) {
+                        axis = ClimateMath.tempDrag(dx, dy, ViewConfiguration.get(context).scaledTouchSlop.toFloat(), density)
+                    }
+                    val drag = axis
+                    if (!moved && drag != null) {
                         moved = true
                         view.isPressed = false
                         dragging = true
                         main.removeCallbacks(longPress)
                         main.removeCallbacks(revert)
                     }
-                    if (moved) {
-                        val steps = ClimateMath.stepsForDrag(dy, context.resources.displayMetrics.density, ClimateMath.TEMP_DRAG_DP_PER_STEP)
-                        target = ClimateMath.targetTemp(start, steps)
+                    if (drag != null) {
+                        target = ClimateMath.targetTemp(start, ClimateMath.tempSteps(drag, dx, dy, density))
                         label.text = styled(target)
                         val color = tintFor(target - start)
                         showTint(color)
@@ -462,6 +495,7 @@ internal class ClimateControl(
             if (moved) dragging = false
             active = false
             moved = false
+            axis = null
         }
 
         private fun showTint(color: Int) {
@@ -747,7 +781,7 @@ internal class ClimateControl(
         private const val SAHNE_FAN_SP = 40f
         private const val SAHNE_FAN_ICON_DP = 30
         private const val AIR_ICON_DP = 34
-        /** SYNC yazısı: ikonla aynı görsel ağırlıkta. */
+        /** AUTO / SYNC yazısı: ikonla aynı görsel ağırlıkta. */
         private const val AIR_TEXT_SP = 15f
         const val SAHNE_TRACK_W_DP = 220
         private const val SAHNE_TRACK_H_DP = 8
@@ -840,8 +874,8 @@ private class FanTrack(context: android.content.Context) : View(context) {
 }
 
 /**
- * Alt çubuğun klima düğmeleri: üç menfez (HVAC 6, birlikte seçilebilir), devridaim (HVAC 8) ve SYNC (HVAC 3). [icon] 0 ise
- * düğme ikon yerine [text] yazısını gösterir (SYNC, OEM düğmesi gibi).
+ * Alt çubuğun klima düğmeleri: üç menfez (HVAC 6, birlikte seçilebilir), devridaim (HVAC 8), SYNC (HVAC 3) ve
+ * AUTO (HVAC 4). [icon] 0 ise düğme ikon yerine [text] yazısını gösterir (AUTO ve SYNC, OEM düğmesi gibi).
  */
 internal enum class AirButton(
     @androidx.annotation.DrawableRes val icon: Int,
@@ -854,4 +888,5 @@ internal enum class AirButton(
     WINDOW(R.drawable.ic_climate_air_window, R.string.launcher_climate_air_window, AirFlow.Vent.WINDOW),
     RECIRC(R.drawable.ic_climate_recirc, R.string.launcher_climate_recirc, null),
     SYNC(0, R.string.launcher_climate_sync, null, text = "SYNC"),
+    AUTO(0, R.string.launcher_climate_auto, null, text = "AUTO"),
 }

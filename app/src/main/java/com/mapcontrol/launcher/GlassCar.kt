@@ -68,6 +68,7 @@ private class RealGlassCar(private val context: Context) : GlassCar {
         val (id, value) = if (target is GlassTarget.Window) {
             GlassLogic.VR_WINDOW to (GlassLogic.windowCode(action, target.index) ?: return false)
         } else {
+            if (CarModel.active == CarModel.OMODA5 && !action.allowedOnCompactRoof()) return false
             GlassLogic.roofCommand(action, readings.roofType) ?: return false
         }
         // Otomasyonun bekleyen tavan darbeleri bu komutu ezmesin.
@@ -102,19 +103,30 @@ private object DemoGlassCar : GlassCar {
     @Volatile private var posi = RoofDecode.POSI_CLOSED
     @Volatile private var operate = 2
 
-    override fun read() = GlassReadings(
-        powerControl = true, roofType = 2, accessoryPower = 0, gear = 1, carLock = 2, windowLock = 0,
-        openings = List(6) { 0 }, windows = keys.map { if (it in LauncherDemo.openParts) 3 else 2 },
-        shade = shade, roofPosi = posi, roofSimple = operate, roofOperate = operate,
-    )
+    override fun read(): GlassReadings {
+        val compact = CarModel.active == CarModel.OMODA5
+        val tilt = LauncherDemo.roof?.tilt == true
+        return GlassReadings(
+            powerControl = true, roofType = 2, accessoryPower = 0, gear = 1, carLock = 2, windowLock = 0,
+            openings = List(6) { 0 }, windows = keys.map { if (it in LauncherDemo.openParts) 3 else 2 },
+            shade = if (compact) RoofDecode.SHADE_UNSUPPORTED else shade,
+            roofPosi = if (compact) (if (tilt) RoofDecode.POSI_TILT else RoofDecode.POSI_CLOSED) else posi,
+            roofSimple = operate, roofOperate = if (compact) 2 else operate,
+        )
+    }
 
     override fun send(action: GlassAction, target: GlassTarget, readings: GlassReadings): Boolean {
+        val compact = CarModel.active == CarModel.OMODA5 && target == GlassTarget.Roof
+        if (compact && !action.allowedOnCompactRoof()) return false
         main.post {
             if (target is GlassTarget.Window) {
                 val code = GlassLogic.windowCode(action, target.index) ?: return@post
                 val changed = if (code >= 13) keys else listOf(keys[(code - 1) / 2])
                 val open = if (code >= 13) code != 14 else code % 2 == 1
                 LauncherDemo.previewWindows(changed, open)
+            } else if (compact) {
+                val tilt = action == GlassAction.ROOF_TILT
+                LauncherDemo.previewRoof(RoofState(shade = null, tilt = tilt), tilt)
             } else when (action) {
                 GlassAction.SHADE_OPEN -> moveShade(RoofDecode.SHADE_OPENING, RoofDecode.SHADE_OPEN)
                 GlassAction.SHADE_CLOSE -> moveShade(RoofDecode.SHADE_CLOSING, RoofDecode.SHADE_CLOSED)

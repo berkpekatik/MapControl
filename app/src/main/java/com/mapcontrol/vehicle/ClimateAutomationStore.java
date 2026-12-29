@@ -9,6 +9,8 @@ public final class ClimateAutomationStore {
 
     public static final String DRIVER_HEAT = "driver_heat";
     public static final String PASSENGER_HEAT = "passenger_heat";
+    public static final String REAR_LEFT_HEAT = "rear_left_heat";
+    public static final String REAR_RIGHT_HEAT = "rear_right_heat";
     public static final String DRIVER_VENT = "driver_vent";
     public static final String PASSENGER_VENT = "passenger_vent";
     public static final String STEER_HEAT = "steer_heat";
@@ -17,7 +19,8 @@ public final class ClimateAutomationStore {
     public static final String CLIMATE = "climate";
 
     public static final String[] ALL_IDS = {
-            DRIVER_HEAT, PASSENGER_HEAT, DRIVER_VENT, PASSENGER_VENT,
+            DRIVER_HEAT, PASSENGER_HEAT, REAR_LEFT_HEAT, REAR_RIGHT_HEAT,
+            DRIVER_VENT, PASSENGER_VENT,
             STEER_HEAT, WINDSHIELD, REAR_DEFROST, CLIMATE
     };
 
@@ -89,9 +92,19 @@ public final class ClimateAutomationStore {
         prefs.edit().remove(RUNTIME_LAST_RUN_PREFIX + id).apply();
     }
 
+    /**
+     * Arka koltuk ısıtma kartı: VDBus'ta "arka ısıtma var" bayrağı yok; yalnız arka ısıtması araçta doğrulanmış
+     * Tiggo 8 ekranında (T18T28, 2560x1440) gösterilir. Başka araçta kural daha önce açıldıysa kapatılabilsin diye görünür kalır.
+     */
+    public static boolean showRearSeatHeat(boolean tiggo8Screen, boolean rearLeftOn, boolean rearRightOn) {
+        return tiggo8Screen || rearLeftOn || rearRightOn;
+    }
+
     public static boolean usesHeatLevel(String id) {
         return DRIVER_HEAT.equals(id)
                 || PASSENGER_HEAT.equals(id)
+                || REAR_LEFT_HEAT.equals(id)
+                || REAR_RIGHT_HEAT.equals(id)
                 || DRIVER_VENT.equals(id)
                 || PASSENGER_VENT.equals(id);
     }

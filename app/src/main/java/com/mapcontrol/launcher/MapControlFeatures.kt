@@ -167,9 +167,9 @@ object MapControlWidgetMath {
     const val WEB_PORT = 7462
 
     /** MapControl'ın gösterdiği biçimde panel adresi; adres yoksa null. */
-    fun webUrl(host: String?, port: Int = WEB_PORT): String? {
+    @JvmStatic fun webUrl(host: String?, port: Int = WEB_PORT): String? {
         val h = host?.trim().orEmpty()
-        if (h.isEmpty() || port <= 0) return null
+        if (h.isEmpty() || isLoopback(h) || port <= 0) return null
         return "http://$h:$port"
     }
 

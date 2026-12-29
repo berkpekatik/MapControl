@@ -1,0 +1,27 @@
+JAECOO J7 3D Model
+
+Original model: 2025 Chery Jaecoo J7
+Source credit: 007 (@tangwang920)
+Source: https://sketchfab.com/3d-models/2025-chery-jaecoo-j7-b79411ae7d784317a147e9ec280f9fc5
+License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+
+Adaptation by Eray Burak ÇAKIR / MapControl
+
+Modifications include reconstructed five-spoke wheels, mirror detailing,
+independent door and window articulation, door trim attached to its hinges,
+tailgate and support animation, panoramic roof and shade animation, smoked
+roof and rear glass, separate lamp materials, configurable body and roof paint,
+customizable license plates, and geometry compression for the MapControl scene.
+Further refinements include reshaped mirror housings, paint occlusion texture
+padding, articulated tailgate trim, panoramic roof guides and a wind
+deflector, and separate rear position, brake, turn and reversing light regions.
+Final exterior detailing adds elongated mirror indicators and layered mirror
+finishes, corrects the door pillar trim mounting and upper seals, and applies
+a fixed black finish to the exterior roof rails.
+The side mirror assemblies were rebuilt with sculpted housing surfaces,
+separate reflective glass, swept metallic supports, and integrated lenses.
+The rear opening was refined with a shaped load cover, recessed pull, fitted
+cargo mat, matte trim, seated hinge hardware, and corrected liftgate fittings.
+The rear jambs combine body-color returns with matte lamp pockets, and the
+lower-left liftgate carries a sculpted silver JAECOO badge with a red 7 accent.

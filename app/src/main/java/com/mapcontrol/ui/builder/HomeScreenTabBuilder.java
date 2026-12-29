@@ -98,6 +98,7 @@ public class HomeScreenTabBuilder {
         createLicensePlateSection(appearanceGrid);
         createVehicleScreenSection(appearanceGrid);
         createClimateScaleSection(appearanceGrid);
+        createSeatClimateWakeSection(appearanceGrid);
         createStartTypeSection(appearanceGrid);
         createCarColorSection(appearanceGrid);
         createRadioCommandSection(appearanceGrid);
@@ -217,6 +218,9 @@ public class HomeScreenTabBuilder {
                 HomeScreenPrefs.themeIndex(context),
                 index -> {
                     HomeScreenPrefs.setThemeIndex(context, index);
+                    if (context instanceof UiStyles.LocalTheme) {
+                        ((UiStyles.LocalTheme) context).onThemePreferenceChanged();
+                    }
                     callback.log("Ana ekran teması: " + index);
                 });
     }
@@ -280,6 +284,24 @@ public class HomeScreenTabBuilder {
                 half -> {
                     HomeScreenPrefs.setClimateWholeDegree(context, !half);
                     callback.log("Klima derece hesabı: " + (half ? "yarım" : "tam"));
+                });
+    }
+
+    /**
+     * Koltuk komutunda klimayı uyandır: koltuk ısıtma/soğutma ve direksiyon ısıtma yazmasından önce HVAC 9 ← 1 (OEM klima
+     * uygulaması gibi). Bazı araçlarda (ör. Omoda 5 Pro) bu olmadan koltuk komutu tutmuyor; Tiggo 7'de klima panelini açar.
+     * Varsayılan kapalı; her yazmada okunur.
+     */
+    private void createSeatClimateWakeSection(FeatureGridLayout grid) {
+        UiStyles.addBinarySegmentedControl(context, createCard(grid),
+                context.getString(R.string.home_screen_seat_climate_wake),
+                context.getString(R.string.common_on), context.getString(R.string.common_off),
+                context.getString(R.string.home_screen_seat_climate_wake_help_on),
+                context.getString(R.string.home_screen_seat_climate_wake_help_off),
+                HomeScreenPrefs.seatClimateWake(context),
+                on -> {
+                    HomeScreenPrefs.setSeatClimateWake(context, on);
+                    callback.log("Koltuk komutunda klimayı uyandır: " + on);
                 });
     }
 
@@ -476,15 +498,17 @@ public class HomeScreenTabBuilder {
                         context.getString(R.string.home_screen_car_model_tiggo7_pm),
                         context.getString(R.string.home_screen_car_model_tiggo8),
                         context.getString(R.string.home_screen_car_model_tiggo8_pm),
-                        context.getString(R.string.home_screen_car_model_jaecoo7)},
+                        context.getString(R.string.home_screen_car_model_jaecoo7),
+                        context.getString(R.string.home_screen_car_model_omoda5)},
                 new String[]{
                         context.getString(R.string.home_screen_car_model_help_auto),
                         context.getString(R.string.home_screen_car_model_help_tiggo),
                         context.getString(R.string.home_screen_car_model_help_tiggo7_pm),
                         context.getString(R.string.home_screen_car_model_help_tiggo8),
                         context.getString(R.string.home_screen_car_model_help_tiggo8_pm),
-                        context.getString(R.string.home_screen_car_model_help_jaecoo7)},
-                new int[]{0, 1, 5, 3, 4, 2},
+                        context.getString(R.string.home_screen_car_model_help_jaecoo7),
+                        context.getString(R.string.home_screen_car_model_help_omoda5)},
+                new int[]{0, 1, 5, 3, 4, 2, 6},
                 HomeScreenPrefs.carModelIndex(context),
                 index -> {
                     HomeScreenPrefs.setCarModelIndex(context, index);

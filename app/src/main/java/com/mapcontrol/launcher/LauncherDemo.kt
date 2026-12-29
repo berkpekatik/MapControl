@@ -289,6 +289,17 @@ internal object LauncherDemo {
     fun applyPreview(intent: Intent?, restored: Boolean = false) {
         if (!enabled || intent == null) return
         if (!restored) applySportPreview(intent)
+        val requestedModel = CarModel.parse(intent.getStringExtra(CarModel.EXTRA_MODEL))
+        val previousModel = CarModel.active
+        if (requestedModel != null && requestedModel != previousModel &&
+            (requestedModel == CarModel.OMODA5 || previousModel == CarModel.OMODA5)) {
+            main.removeCallbacks(cycle)
+            main.removeCallbacks(roofSim)
+            openParts = emptySet()
+            alertAdded = emptySet()
+            roof = null
+            lights = CarLights.OFF
+        }
         if (intent.hasExtra(EXTRA)) {
             tireWarningOverride = null
             tiresOverride = null
@@ -325,7 +336,11 @@ internal object LauncherDemo {
         if (intent.hasExtra(EXTRA_ROOF)) {
             main.removeCallbacks(roofSim)
             val v = intent.getStringExtra(EXTRA_ROOF)
-            if (RoofDemo.isSim(v)) {
+            val model = requestedModel ?: previousModel
+            if (model == CarModel.OMODA5) {
+                val tilt = RoofDemo.parse(v)?.tilt == true
+                previewRoof(RoofState(shade = null, tilt = tilt), tilt)
+            } else if (RoofDemo.isSim(v)) {
                 roofSimStep = 0
                 roofSimTracker = RoofTracker()
                 main.post(roofSim)
@@ -377,10 +392,15 @@ internal object LauncherDemo {
      * kapı açılıp kapanınca görülür.
      */
     const val EXTRA_LIGHTS = "launcher_demo_lights"
+    const val EXTRA_HEADLAMP_FLASH_MS = "launcher_demo_headlamp_flash_ms"
 
     @Volatile
     var lights: CarLights = CarLights.OFF
         private set
+
+    fun toggleBrakePreview() {
+        if (enabled) lights = lights.copy(brake = !lights.brake)
+    }
 
     /**
      * Navigasyon paneli önizlemesi: `--ez launcher_demo_nav true` sahte rota gösterir (300 m sonra sağa, Atatürk Cd.,
@@ -394,10 +414,10 @@ internal object LauncherDemo {
         onBodyChanged?.run()
     }
 
-    /** Emulator-only hood inspection; this never sends a vehicle command. */
-    fun toggleHoodPreview() {
+    /** Toggle demo body parts together, keeping the rest of the preview state. */
+    fun toggleOpenPreview(parts: Set<String>) {
         if (!enabled) return
-        openParts = if ("hood" in openParts) openParts - "hood" else openParts + "hood"
+        openParts = if (openParts.containsAll(parts)) openParts - parts else openParts + parts
         onBodyChanged?.run()
     }
 
@@ -451,6 +471,7 @@ internal object LauncherDemo {
     private var roofSimTracker = RoofTracker()
     private val roofSim = object : Runnable {
         override fun run() {
+            if (CarModel.active == CarModel.OMODA5) return
             val steps = RoofDemo.SIM_STEPS
             val s = steps[roofSimStep % steps.size]
             roofSimStep++
@@ -498,6 +519,10 @@ internal object LauncherDemo {
         demoSeat[(if (vent) 2 else 0) + (if (driver) 0 else 1)] = level.coerceIn(0, 3)
     }
 
+    /** Demo direksiyon ısıtma durumu (araç yok; [SteerHeatModel] dokunuşla çevirir). */
+    @Volatile
+    var steerHeatOn = false
+
     val DRIVER_SEAT_LEVEL get() = seatLevel(vent = false, driver = true)
     val PASSENGER_SEAT_LEVEL get() = seatLevel(vent = false, driver = false)
     /** Klima önizlemesi: `--es launcher_demo_climate "17.5,27.5,7"` sürücü °C, yolcu °C, fan kademesi (boş alan varsayılan). */
@@ -516,6 +541,8 @@ internal object LauncherDemo {
     @Volatile var recirc: Boolean = false
     /** Demo SYNC (HVAC 3 yerine). */
     @Volatile var sync: Boolean = false
+    /** Demo AUTO (HVAC 4 yerine). */
+    @Volatile var auto: Boolean = false
     val DRIVER_VENT_LEVEL get() = seatLevel(vent = true, driver = true)
     val PASSENGER_VENT_LEVEL get() = seatLevel(vent = true, driver = false)
 
@@ -572,7 +599,7 @@ internal object LauncherDemo {
     }
 
     private fun tripBase(): TripData = TripData(
-        connected = true, moving = true, instantL100 = 6.8, driveAvgL100 = 7.4, tripKm = 53.8,
+        connected = true, moving = true, instantL100 = 6.8, driveAvgL100 = 7.4, runKm = 12.6, runAvgSpeedKmh = 38, tripKm = 53.8,
         avgL100 = 7.9, avgSpeedKmh = 45, batteryV = 14.1, coolantCode = CoolantStatus.NORMAL, lowFuel = false,
         serviceKm = 3978, serviceDays = 155, pm25In = 1, pm25Out = 4, outsideC = 17.0,
         totalKm = 18_420, totalFuelL = 1_284.6, drivingRunMin = 47, drivingResetMin = 3_552,

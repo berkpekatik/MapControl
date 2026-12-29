@@ -7,12 +7,14 @@ import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import androidx.core.content.ContextCompat;
 
 import com.mapcontrol.R;
+import com.mapcontrol.launcher.ManeuverArrowView;
 import com.mapcontrol.launcher.SahneFonts;
 import com.mapcontrol.ui.theme.UiStyles;
 
@@ -69,6 +71,7 @@ final class ClusterNavCardStyle {
     static final class NavCard {
         LinearLayout card;
         LinearLayout maneuverSection;
+        ManeuverArrowView arrow;
         TextView distance;
         TextView street;
         TextView status;
@@ -114,9 +117,20 @@ final class ClusterNavCardStyle {
 
         c.maneuverSection = new LinearLayout(ctx);
         c.maneuverSection.setOrientation(LinearLayout.VERTICAL);
+        // Ok kaybolduğunda mesafe yer değiştirmesin. İki alan da boşsa satır kapanır.
+        FrameLayout heading = new FrameLayout(ctx);
+        c.arrow = new ManeuverArrowView(ctx, UiStyles.color(ctx, R.color.cluster_nav_glass_numeral));
+        c.arrow.setVisibility(View.GONE);
+        heading.addView(c.arrow, new FrameLayout.LayoutParams(dp(ctx, 40), dp(ctx, 40),
+                Gravity.START | Gravity.CENTER_VERTICAL));
         c.distance = glassText(ctx, 36, 300, R.color.cluster_nav_glass_numeral);
-        c.distance.setSingleLine(true);
-        c.maneuverSection.addView(c.distance, wrapLp());
+        c.distance.setMaxLines(1);
+        c.distance.setAutoSizeTextTypeUniformWithConfiguration(22, 36, 1, TypedValue.COMPLEX_UNIT_SP);
+        FrameLayout.LayoutParams distanceLp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL);
+        distanceLp.setMarginStart(dp(ctx, 48));
+        heading.addView(c.distance, distanceLp);
+        c.maneuverSection.addView(heading, matchWrapLp());
 
         c.street = glassText(ctx, 15, 500, R.color.cluster_nav_glass_text);
         c.street.setMaxLines(2);

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="launcher_nav_stat_arrival">Varış</string>
+    <string name="launcher_nav_stat_distance">Kalan mesafe</string>
+    <string name="launcher_nav_stat_duration">Kalan süre</string>
+</resources>

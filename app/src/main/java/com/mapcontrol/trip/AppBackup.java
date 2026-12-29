@@ -295,6 +295,9 @@ public final class AppBackup {
             String sfx = p == 1 ? "" : "_p" + p;
             oneOf(s, "theme", FILE_LAUNCHER, "theme_mode" + sfx, "auto", "day", "night");
             bool(s, "driveAccent", FILE_LAUNCHER, "drive_mode_theme" + sfx);
+            oneOf(s, "cardStyle", FILE_LAUNCHER, "card_style" + sfx, "classic", "glass");
+            oneOf(s, "glassGround", FILE_LAUNCHER, "glass_ground" + sfx, "drive", "colorful", "background");
+            oneOf(s, "glassLevel", FILE_LAUNCHER, "glass_level" + sfx, "low", "medium", "high");
             bool(s, "sportMode", FILE_LAUNCHER, "sport_mode_experimental" + sfx);
             bool(s, "sportCloseOemDialog", FILE_LAUNCHER, "sport_close_oem_drive_dialog" + sfx);
             bool(s, "sportAmbient", FILE_LAUNCHER, "sport_ambient" + sfx);

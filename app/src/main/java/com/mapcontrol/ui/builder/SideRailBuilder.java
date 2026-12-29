@@ -36,6 +36,7 @@ public class SideRailBuilder {
         default void onBackPressedRequested() {}
     }
 
+    private static final String CAMERA_WARNING = "camera360PerformanceWarningSeen";
     private static final int TAB_WIFI = 0;
     private static final int TAB_FILE = 1;
     private static final int TAB_PROJECTION = 3;
@@ -50,10 +51,13 @@ public class SideRailBuilder {
     private static final int TAB_CAMERA_360 = 14;
     private static final int TAB_SPLIT_SCREEN = 15;
     private static final int TAB_SUNROOF_AUTOMATION = 16;
+    public static final int TAB_DRIVE_AUTOMATION = 21;
     private static final int TAB_HOME_SCREEN = 17;
     public static final int TAB_WALLPAPER_THEMES = 18;
     public static final int TAB_FILE_BROWSER = 19;
     public static final int TAB_ABOUT = 20;
+    /** Derlemeye göre var olan ek sekme ({@link com.mapcontrol.ext.DevExtensions}); yoksa menüde görünmez. */
+    public static final int TAB_EXTRA = 22;
 
     private final Context context;
     private final SharedPreferences prefs;
@@ -65,6 +69,7 @@ public class SideRailBuilder {
     private LinearLayout menuFileBrowser;
     private LinearLayout menuSettings;
     private LinearLayout menuAbout;
+    private LinearLayout menuExtra;
     private LinearLayout menuProjection;
     private LinearLayout menuDriveMode;
     private LinearLayout menuTest;
@@ -74,6 +79,7 @@ public class SideRailBuilder {
     private LinearLayout menuClimateAutomation;
     private LinearLayout menuFaceRecognition;
     private LinearLayout menuSunroofAutomation;
+    private LinearLayout menuDriveAutomation;
     private LinearLayout menuHomeScreen;
     private LinearLayout menuWallpaperThemes;
     private LinearLayout menuVehicleInfo;
@@ -137,6 +143,8 @@ public class SideRailBuilder {
                 t(R.string.side_rail_climate_automation));
         menuSunroofAutomation = createRailMenuItemView(R.drawable.ic_mdi_car_sunroof,
                 t(R.string.side_rail_sunroof_automation));
+        menuDriveAutomation = createRailMenuItemView(R.drawable.ic_mdi_speedometer,
+                t(R.string.side_rail_drive_automation));
         menuFaceRecognition = createRailMenuItemView(R.drawable.ic_mdi_account,
                 t(R.string.side_rail_face_recognition));
         menuTest = createRailMenuItemView(R.drawable.ic_mdi_camera, t(R.string.side_rail_camera));
@@ -148,6 +156,8 @@ public class SideRailBuilder {
                 t(R.string.side_rail_split_screen));
         menuSettings = createRailMenuItemView(R.drawable.ic_mdi_cog, t(R.string.side_rail_settings));
         menuAbout = createRailMenuItemView(R.drawable.ic_mdi_information_outline, t(R.string.side_rail_about));
+        String extraTitle = extraTabTitle();
+        menuExtra = extraTitle == null ? null : createRailMenuItemView(R.drawable.ic_mdi_cog, extraTitle);
         menuHomeScreen = createRailMenuItemView(R.drawable.ic_mdi_view_grid, t(R.string.side_rail_home_screen));
         menuWallpaperThemes = createRailMenuItemView(R.drawable.ic_mdi_wallpaper, t(R.string.side_rail_wallpaper_themes));
 
@@ -160,6 +170,7 @@ public class SideRailBuilder {
         menuContainer.addView(menuEqualizer);
         menuContainer.addView(menuClimateAutomation);
         menuContainer.addView(menuSunroofAutomation);
+        menuContainer.addView(menuDriveAutomation);
         menuContainer.addView(menuFaceRecognition);
         menuTest.setVisibility(View.GONE);
         menuContainer.addView(menuTest);
@@ -169,6 +180,9 @@ public class SideRailBuilder {
         menuContainer.addView(menuVehicleInfo);
         menuContainer.addView(menuSettings);
         menuContainer.addView(menuAbout);
+        if (menuExtra != null) {
+            menuContainer.addView(menuExtra);
+        }
         menuContainer.addView(menuHomeScreen);
         menuContainer.addView(menuWallpaperThemes);
 
@@ -224,6 +238,8 @@ public class SideRailBuilder {
                 t(R.string.side_rail_climate_automation));
         menuSunroofAutomation = createPortraitRailItem(R.drawable.ic_mdi_car_sunroof,
                 t(R.string.side_rail_sunroof_automation));
+        menuDriveAutomation = createPortraitRailItem(R.drawable.ic_mdi_speedometer,
+                t(R.string.side_rail_drive_automation));
         menuFaceRecognition = createPortraitRailItem(R.drawable.ic_mdi_account,
                 t(R.string.side_rail_face_recognition));
         menuTest = createPortraitRailItem(R.drawable.ic_mdi_camera, t(R.string.side_rail_camera));
@@ -235,6 +251,8 @@ public class SideRailBuilder {
                 t(R.string.side_rail_split_screen));
         menuSettings = createPortraitRailItem(R.drawable.ic_mdi_cog, t(R.string.side_rail_settings));
         menuAbout = createPortraitRailItem(R.drawable.ic_mdi_information_outline, t(R.string.side_rail_about));
+        String extraTitle = extraTabTitle();
+        menuExtra = extraTitle == null ? null : createPortraitRailItem(R.drawable.ic_mdi_cog, extraTitle);
         menuHomeScreen = createPortraitRailItem(R.drawable.ic_mdi_view_grid, t(R.string.side_rail_home_screen));
         menuWallpaperThemes = createPortraitRailItem(R.drawable.ic_mdi_wallpaper, t(R.string.side_rail_wallpaper_themes));
 
@@ -247,6 +265,7 @@ public class SideRailBuilder {
         menuContainer.addView(menuEqualizer);
         menuContainer.addView(menuClimateAutomation);
         menuContainer.addView(menuSunroofAutomation);
+        menuContainer.addView(menuDriveAutomation);
         menuContainer.addView(menuFaceRecognition);
         menuTest.setVisibility(View.GONE);
         menuContainer.addView(menuTest);
@@ -256,13 +275,12 @@ public class SideRailBuilder {
         menuContainer.addView(menuVehicleInfo);
         menuContainer.addView(menuSettings);
         menuContainer.addView(menuAbout);
+        if (menuExtra != null) {
+            menuContainer.addView(menuExtra);
+        }
         menuContainer.addView(menuHomeScreen);
         menuContainer.addView(menuWallpaperThemes);
 
-        // Let the final destination travel all the way to the left edge.
-        menuContainer.setPaddingRelative(0, 0,
-                context.getResources().getDisplayMetrics().widthPixels, 0);
-        menuScroll.setClipToPadding(false);
         menuScroll.addView(menuContainer, new HorizontalScrollView.LayoutParams(
                 HorizontalScrollView.LayoutParams.WRAP_CONTENT,
                 HorizontalScrollView.LayoutParams.WRAP_CONTENT));
@@ -347,6 +365,11 @@ public class SideRailBuilder {
             updateMenuSelection(menuSunroofAutomation);
         });
 
+        menuDriveAutomation.setOnClickListener(v -> {
+            callback.onTabSelected(TAB_DRIVE_AUTOMATION, t(R.string.side_rail_drive_automation));
+            updateMenuSelection(menuDriveAutomation);
+        });
+
         menuFaceRecognition.setOnClickListener(v -> openEarlyAccessMenu(
                 "dmsFaceBetaWarningSeen",
                 t(R.string.dms_recognition_title),
@@ -356,20 +379,17 @@ public class SideRailBuilder {
                 }));
 
         menuCamera360.setOnClickListener(v -> openEarlyAccessMenu(
-                "camera360BetaWarningSeen",
+                CAMERA_WARNING,
                 t(R.string.camera360_title),
                 () -> {
                     callback.onTabSelected(TAB_CAMERA_360, t(R.string.camera360_title));
                     updateMenuSelection(menuCamera360);
                 }));
 
-        menuSplitScreen.setOnClickListener(v -> openEarlyAccessMenu(
-                "splitScreenBetaWarningSeen",
-                t(R.string.side_rail_split_screen),
-                () -> {
-                    callback.onTabSelected(TAB_SPLIT_SCREEN, t(R.string.side_rail_split_screen));
-                    updateMenuSelection(menuSplitScreen);
-                }));
+        menuSplitScreen.setOnClickListener(v -> DialogHelper.withSplitScreenConsent(context, () -> {
+            callback.onTabSelected(TAB_SPLIT_SCREEN, t(R.string.side_rail_split_screen));
+            updateMenuSelection(menuSplitScreen);
+        }));
         menuWallpaperThemes.setOnClickListener(v -> {
             callback.onTabSelected(TAB_WALLPAPER_THEMES, t(R.string.side_rail_wallpaper_themes));
             updateMenuSelection(menuWallpaperThemes);
@@ -382,6 +402,17 @@ public class SideRailBuilder {
             callback.onTabSelected(TAB_FILE_BROWSER, t(R.string.side_rail_file_browser));
             updateMenuSelection(menuFileBrowser);
         });
+        if (menuExtra != null) {
+            menuExtra.setOnClickListener(v -> {
+                callback.onTabSelected(TAB_EXTRA, extraTabTitle());
+                updateMenuSelection(menuExtra);
+            });
+        }
+    }
+
+    private String extraTabTitle() {
+        com.mapcontrol.ext.DevExtensions ext = com.mapcontrol.ext.DevExtensionsLoader.get();
+        return ext == null ? null : ext.extraTabTitle(context);
     }
 
     /** Icerik tam genislik istedi (or. Kamera 360 izleme ekrani); launcher modundan bagimsiz. */
@@ -409,6 +440,7 @@ public class SideRailBuilder {
         showRow(menuEqualizer, MenuTabs.EQUALIZER, cards);
         showRow(menuClimateAutomation, MenuTabs.CLIMATE_AUTOMATION, cards);
         showRow(menuSunroofAutomation, MenuTabs.SUNROOF_AUTOMATION, cards);
+        showRow(menuDriveAutomation, MenuTabs.DRIVE_AUTOMATION, cards);
         showRow(menuFaceRecognition, MenuTabs.FACE_RECOGNITION, cards);
         showRow(menuCamera360, MenuTabs.CAMERA_360, cards);
         showRow(menuSplitScreen, MenuTabs.SPLIT_SCREEN, cards);
@@ -416,13 +448,14 @@ public class SideRailBuilder {
         showRow(menuVehicleInfo, MenuTabs.VEHICLE_INFO, cards);
         showRow(menuSettings, MenuTabs.SETTINGS, cards);
         showRow(menuAbout, MenuTabs.ABOUT, cards);
+        showRow(menuExtra, MenuTabs.EXTRA, cards);
         showRow(menuHomeScreen, MenuTabs.HOME_SCREEN, cards);
         // Tiggo 7 (1920×720) ana ekranı özel duvar kağıdını desteklemez: menü o çözünürlükte, seçimden bağımsız gizli.
         showRow(menuWallpaperThemes, MenuTabs.WALLPAPER, cards);
         if (menuWallpaperThemes != null && !com.mapcontrol.wallpaper.WallpaperThemeCatalog.isSupportedScreen(context)) {
             menuWallpaperThemes.setVisibility(View.GONE);
         }
-        // Alt dokdaki "Hafıza" kısayolu da Hafıza modu kartına bağlı.
+        // Alt dokta da Sürüş Hafızası her zaman görünür.
         showRow(btnDockDrive, MenuTabs.DRIVE_MODE, cards);
     }
 
@@ -697,6 +730,9 @@ public class SideRailBuilder {
             case TAB_SUNROOF_AUTOMATION:
                 updateMenuSelection(menuSunroofAutomation);
                 break;
+            case TAB_DRIVE_AUTOMATION:
+                updateMenuSelection(menuDriveAutomation);
+                break;
             case TAB_FACE_RECOGNITION:
                 updateMenuSelection(menuFaceRecognition);
                 break;
@@ -717,6 +753,9 @@ public class SideRailBuilder {
                 break;
             case TAB_ABOUT:
                 updateMenuSelection(menuAbout);
+                break;
+            case TAB_EXTRA:
+                updateMenuSelection(menuExtra);
                 break;
             default:
                 break;
@@ -851,7 +890,8 @@ public class SideRailBuilder {
             open.run();
             return;
         }
-        DialogHelper.showEarlyAccessDisclaimer(context, title, () -> {
+        boolean camera = CAMERA_WARNING.equals(seenKey);
+        DialogHelper.showEarlyAccessDisclaimer(context, title, camera, () -> {
             prefs.edit().putBoolean(seenKey, true).apply();
             open.run();
         }, () -> {});
@@ -860,7 +900,7 @@ public class SideRailBuilder {
     private LinearLayout[] menuRows() {
         return new LinearLayout[]{
                 menuWifi, menuFileUpload, menuProjection, menuVehicleInfo,
-                menuSettings, menuApps, menuDriveMode, menuTest, menuWelcomeSound, menuEqualizer, menuClimateAutomation, menuSunroofAutomation, menuFaceRecognition, menuCamera360, menuSplitScreen, menuHomeScreen, menuWallpaperThemes, menuFileBrowser, menuAbout
+                menuSettings, menuApps, menuDriveMode, menuTest, menuWelcomeSound, menuEqualizer, menuClimateAutomation, menuSunroofAutomation, menuDriveAutomation, menuFaceRecognition, menuCamera360, menuSplitScreen, menuHomeScreen, menuWallpaperThemes, menuFileBrowser, menuAbout, menuExtra
         };
     }
 

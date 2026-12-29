@@ -40,6 +40,7 @@ public final class GoogleMapsClusterNavOverlay {
     private WindowManager windowManager;
     private Context displayContext;
     private View overlayRoot;
+    private GlassTurnBinding turnBinding;
     private TextView maneuverDistanceView;
     private TextView nextStreetView;
     private TextView maneuverStatusView;
@@ -152,6 +153,9 @@ public final class GoogleMapsClusterNavOverlay {
             return;
         }
         if (lastApplied != null && lastApplied.contentEquals(snapshot)) {
+            // Metin sabitken yalnız bildirim oku değişebilir.
+            if (turnBinding != null) turnBinding.bind(snapshot);
+            lastApplied = snapshot;
             return;
         }
         ensureOverlay();
@@ -159,6 +163,7 @@ public final class GoogleMapsClusterNavOverlay {
             return;
         }
 
+        if (turnBinding != null) turnBinding.bind(snapshot);
         boolean hasManeuver = bindManeuverCard(snapshot);
         boolean hasEta = bindEtaCard(snapshot);
         setVisible(maneuverSection, hasManeuver);
@@ -302,6 +307,7 @@ public final class GoogleMapsClusterNavOverlay {
     }
 
     private void clearViewRefs() {
+        turnBinding = null;
         maneuverDistanceView = null;
         nextStreetView = null;
         maneuverStatusView = null;
@@ -412,6 +418,7 @@ public final class GoogleMapsClusterNavOverlay {
         maneuverSection = c.maneuverSection;
         etaSection = c.etaSection;
         divider = c.divider;
+        turnBinding = c.arrow == null ? null : new GlassTurnBinding(c.arrow);
         maneuverDistanceView = c.distance;
         nextStreetView = c.street;
         maneuverStatusView = c.status;

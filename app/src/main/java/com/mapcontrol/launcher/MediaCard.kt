@@ -239,6 +239,14 @@ class MediaCard(
     private val knob = View(context)
     private var shownSourceIcon: String? = null
 
+    // Sahne yüzünün biçim ([CardForm]) için yeniden dizilen parçaları; `view` başlatıcısından ÖNCE bildirilmeli.
+    private var form = CardForm.STANDARD
+    private var sahneRoot: FrameLayout? = null
+    private var sahneColumn: LinearLayout? = null
+    private var sahneTop: LinearLayout? = null
+    private var sahneMeta: LinearLayout? = null
+    private var sahneSourceRow: LinearLayout? = null
+
     override val view: View = if (sahne) buildSahneView() else card(context, LinearLayout.HORIZONTAL).apply {
         theme.bind { background = cardSurface(context) }
         addView(artworkBox, LinearLayout.LayoutParams(0, 0))
@@ -473,6 +481,7 @@ class MediaCard(
         if (modeChanged) {
             mode = newMode
             updateContainers()
+            refreshArtworkVisibility()
             // Mod değişince ikincil satırların görünürlüğü yeniden hesaplanır.
             lastSession = null
         }
@@ -481,15 +490,14 @@ class MediaCard(
         val showProgress = newMode == Mode.SESSION && radio == null
         if (showProgress != lastShowProgress) {
             lastShowProgress = showProgress
-            progressBox.visibility = if (showProgress) View.VISIBLE else View.INVISIBLE
+            refreshProgressVisibility()
             if (sahne) placeKnob()
         }
         val noAccess = newMode == Mode.NO_ACCESS
         val showPlayOnly = newMode == Mode.IDLE && resumePkg != null
-        prevButton.visibility = if (newMode == Mode.SESSION) View.VISIBLE else View.GONE
-        nextButton.visibility = prevButton.visibility
-        controlsGap1.visibility = prevButton.visibility
-        controlsGap2.visibility = prevButton.visibility
+        nextButton.visibility = if (newMode == Mode.SESSION) View.VISIBLE else View.GONE
+        controlsGap2.visibility = nextButton.visibility
+        refreshPrevVisibility()
         playButton.visibility = if (newMode == Mode.SESSION || showPlayOnly) View.VISIBLE else View.GONE
         grantButton.visibility = if (noAccess) View.VISIBLE else View.GONE
         setControlsEnabled(newMode == Mode.SESSION || showPlayOnly)
@@ -549,7 +557,7 @@ class MediaCard(
             compactArtist.text = artist ?: ""
             if (sahne) bindSourceIcon(source)
             // Sahne: izin açıklaması iki satıra kadar (kesilmesin); şarkı sanatçısı tek satır.
-            if (sahne) artistView.maxLines = if (newMode == Mode.NO_ACCESS) 2 else 1
+            if (sahne) artistView.maxLines = if (newMode == Mode.NO_ACCESS && form != CardForm.COMPACT) 2 else 1
             fitSahneTitle()
             stripNow = StripState(
                 if (sourceName.isEmpty()) context.getString(R.string.launcher_widget_media) else sourceName,
@@ -609,7 +617,8 @@ class MediaCard(
             placeholderIcon.visibility = View.VISIBLE
         } else {
             shownGeneration = bitmap.generationId
-            val limit = maxOf(artworkImage.width, artworkImage.height).takeIf { it > 0 } ?: ARTWORK_MAX_PX
+            val limit = if (sahne) context.dp(MediaFormLogic.artDp(form)) else
+                maxOf(artworkImage.width, artworkImage.height).takeIf { it > 0 } ?: ARTWORK_MAX_PX
             if (maxOf(bitmap.width, bitmap.height) <= limit) {
                 artworkImage.setImageBitmap(bitmap)
             } else {
@@ -919,6 +928,14 @@ class MediaCard(
      */
     private fun fitSahneTitle() {
         if (!sahne) return
+        if (form == CardForm.COMPACT) {
+            // Şerit: tek satır, sabit küçük punto.
+            if (titleView.maxLines != 1) titleView.maxLines = 1
+            if (titleView.textSize != TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, COMPACT_SAHNE_TITLE_SP, context.resources.displayMetrics)) {
+                titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, COMPACT_SAHNE_TITLE_SP)
+            }
+            return
+        }
         val width = titleView.width - titleView.paddingLeft - titleView.paddingRight
         val text = titleView.text
         if (width <= 0 || text.isNullOrEmpty()) return
@@ -928,7 +945,9 @@ class MediaCard(
         val sourceH = maxOf(sourceLabel.paint.getFontMetricsInt(null), context.dp(18))
         val artistH = if (artistView.visibility == View.GONE || artistView.text.isNullOrEmpty()) 0
             else artistView.paint.getFontMetricsInt(null) + artistView.paddingTop + artistView.paddingBottom + context.dp(1)
-        val room = context.dp(ART_DP) - context.dp(4) - sourceH - context.dp(5) - artistH
+        // EXPANDED'da metin kapağın altında: yükseklik kapağa bağlı değil.
+        val room = if (form == CardForm.EXPANDED) context.dp(EXPANDED_TITLE_ROOM_DP)
+            else context.dp(ART_DP) - context.dp(4) - sourceH - context.dp(5) - artistH
         var sp = SAHNE_TITLE_SP
         var lines = 2
         while (true) {
@@ -983,15 +1002,16 @@ class MediaCard(
         elapsedView.layoutParams = LinearLayout.LayoutParams(timeW, LinearLayout.LayoutParams.WRAP_CONTENT)
         totalView.layoutParams = LinearLayout.LayoutParams(timeW, LinearLayout.LayoutParams.WRAP_CONTENT)
         totalView.gravity = Gravity.END
+        val sourceRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(sourceIcon, LinearLayout.LayoutParams(context.dp(18), context.dp(18)).apply { marginEnd = context.dp(8) })
+            addView(sourceLabel)
+        }
         val meta = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, context.dp(4), 0, 0)
-            addView(LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                addView(sourceIcon, LinearLayout.LayoutParams(context.dp(18), context.dp(18)).apply { marginEnd = context.dp(8) })
-                addView(sourceLabel)
-            })
+            addView(sourceRow)
             // Taslakta başlık satır yüksekliği 1.1: doğal satırdan kısa, bu yüzden aralıklar biraz daraltıldı.
             addView(titleView, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = context.dp(5) })
             addView(artistView, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = context.dp(1) })
@@ -1025,13 +1045,18 @@ class MediaCard(
         placeholderIcon.setImageResource(R.drawable.ic_sahne_note)
         (placeholderIcon.layoutParams as FrameLayout.LayoutParams).apply { width = context.dp(44); height = context.dp(44) }
         styleSahne()
+        sahneTop = top
+        sahneMeta = meta
+        sahneSourceRow = sourceRow
         return FrameLayout(context).apply {
+            sahneRoot = this
             clipChildren = false
             clipToPadding = false
             val p = context.dp(28)
             setPadding(p, context.dp(20), p, context.dp(20))
             // İçerik panelde dikey ortalı: kapak + başlık, ilerleme, kontroller (boş boşluk yok).
             addView(LinearLayout(context).apply {
+                sahneColumn = this
                 orientation = LinearLayout.VERTICAL
                 clipChildren = false
                 addView(top)
@@ -1040,8 +1065,134 @@ class MediaCard(
             }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL))
             addView(grantButton.also { (it.parent as? ViewGroup)?.removeView(it) },
                 FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, context.dp(SAHNE_GRANT_DP), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = context.dp(12) })
-            addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> placeKnob() }
+            addOnLayoutChangeListener { _, l, _, r, _, ol, _, or, _ ->
+                placeKnob()
+                if (r - l != or - ol) refreshPrevVisibility()
+            }
         }
+    }
+
+    // --- Boyut biçimi (yalnız Sahne yüzü) ---
+
+    /**
+     * Kart biçimi ([CardForm]) değişince çağrılır (ana iş parçacığı; [MediaPhoneFlip] iletir). Yalnız görünümleri yeniden
+     * dizer: dinleyici, sayaç ve durum yerinde kalır. STANDARD = [buildSahneView]'ın kurduğu düzen (bugünkü tasarım).
+     */
+    fun applyForm(newForm: CardForm) {
+        val root = sahneRoot ?: return
+        val top = sahneTop ?: return
+        val meta = sahneMeta ?: return
+        val column = sahneColumn ?: return
+        val sourceRow = sahneSourceRow ?: return
+        if (newForm == form && root.tag == FORM_APPLIED) return
+        root.tag = FORM_APPLIED
+        val artChanged = MediaFormLogic.artDp(newForm) != MediaFormLogic.artDp(form)
+        form = newForm
+        val compact = newForm == CardForm.COMPACT
+        val stacked = MediaFormLogic.stacked(newForm)
+        val wrap = LinearLayout.LayoutParams.WRAP_CONTENT
+        val match = LinearLayout.LayoutParams.MATCH_PARENT
+
+        // Kart iç boşluğu ve sütun hizası.
+        if (compact) root.setPadding(context.dp(20), context.dp(12), context.dp(20), context.dp(12))
+        else root.setPadding(context.dp(28), context.dp(20), context.dp(28), context.dp(20))
+        (column.layoutParams as FrameLayout.LayoutParams).gravity = if (compact) Gravity.TOP else Gravity.CENTER_VERTICAL
+        column.requestLayout()
+
+        // Kapak + metin satırı.
+        top.orientation = if (stacked) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+        top.minimumHeight = if (compact) context.dp(COMPACT_ROW_DP) else 0
+        val art = context.dp(MediaFormLogic.artDp(newForm))
+        artworkBox.layoutParams = LinearLayout.LayoutParams(art, art).apply { if (stacked) gravity = Gravity.CENTER_HORIZONTAL }
+        val iconDp = if (compact) 32 else 44
+        (placeholderIcon.layoutParams as FrameLayout.LayoutParams).apply { width = context.dp(iconDp); height = context.dp(iconDp) }
+        placeholderIcon.requestLayout()
+        meta.layoutParams = if (stacked) {
+            LinearLayout.LayoutParams(match, wrap).apply { topMargin = context.dp(12) }
+        } else {
+            LinearLayout.LayoutParams(0, wrap, 1f).apply { marginStart = context.dp(if (compact) 14 else 22) }
+        }
+        sourceRow.gravity = if (stacked) Gravity.CENTER else Gravity.CENTER_VERTICAL
+        val textGravity = if (stacked) Gravity.CENTER_HORIZONTAL else Gravity.START
+        titleView.gravity = textGravity
+        artistView.gravity = textGravity
+        sourceLabel.gravity = textGravity
+        if (compact) {
+            titleView.maxLines = 1
+            artistView.maxLines = 1
+        } else {
+            titleView.maxLines = MediaFormLogic.titleMaxLines(newForm)
+            titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, SAHNE_TITLE_SP)
+            artistView.maxLines = if (mode == Mode.NO_ACCESS) 2 else 1
+        }
+
+        // Kontroller: COMPACT'ta kapak satırının sağ altında, ötekilerde sütunun sonunda.
+        (controlsRow.parent as? ViewGroup)?.removeView(controlsRow)
+        val side = MediaFormLogic.sideButtonDp(newForm)
+        val playDp = MediaFormLogic.playButtonDp(newForm)
+        resize(prevButton, side)
+        resize(nextButton, side)
+        resize(playButton, playDp)
+        val gapDp = if (compact) 6 else 28
+        setGapWidth(controlsGap1, gapDp)
+        setGapWidth(controlsGap2, gapDp)
+        val iconPlay = if (compact) 26 else 34
+        val iconSide = if (compact) 22 else 30
+        (playIcon.layoutParams as FrameLayout.LayoutParams).apply { width = context.dp(iconPlay); height = context.dp(iconPlay) }
+        (prevButton.getChildAt(0).layoutParams as FrameLayout.LayoutParams).apply { width = context.dp(iconSide); height = context.dp(iconSide) }
+        (nextButton.getChildAt(0).layoutParams as FrameLayout.LayoutParams).apply { width = context.dp(iconSide); height = context.dp(iconSide) }
+        if (MediaFormLogic.controlsBesideText(newForm)) {
+            top.addView(controlsRow, LinearLayout.LayoutParams(wrap, wrap).apply { gravity = Gravity.BOTTOM; marginStart = context.dp(8) })
+        } else {
+            column.addView(controlsRow, LinearLayout.LayoutParams(match, wrap).apply { topMargin = context.dp(if (stacked) 12 else 14) })
+        }
+        (progressBox.layoutParams as LinearLayout.LayoutParams).topMargin = context.dp(if (stacked) 16 else 22)
+
+        // "Erişim ver" düğmesi: COMPACT'ta alçak ve kapaksız.
+        grantButton.layoutParams = FrameLayout.LayoutParams(wrap, context.dp(if (compact) COMPACT_GRANT_DP else SAHNE_GRANT_DP),
+            Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = context.dp(if (compact) 8 else 12) }
+
+        refreshProgressVisibility()
+        refreshPrevVisibility()
+        refreshArtworkVisibility()
+        placeKnob()
+        // Kapak boyutu değiştiyse görüntü yeni boyuta göre yeniden çözülür; başlık yeni genişliğe göre sığdırılır.
+        if (artChanged) {
+            val b = shownArtwork
+            if (b != null) { shownArtwork = null; shownGeneration = -1; bindArtwork(b) }
+        }
+        titleView.post { fitSahneTitle() }
+        root.requestLayout()
+    }
+
+    /** İlerleme + süre bloğu: veri yoksa yer tutar (görünmez), COMPACT'ta hiç yer tutmaz. */
+    private fun refreshProgressVisibility() {
+        if (!sahne) {
+            progressBox.visibility = if (lastShowProgress == true) View.VISIBLE else View.INVISIBLE
+            return
+        }
+        progressBox.visibility = when {
+            !MediaFormLogic.showProgress(form) -> View.GONE
+            lastShowProgress == true -> View.VISIBLE
+            else -> View.INVISIBLE
+        }
+    }
+
+    /** Önceki düğmesi: oturumda görünür; COMPACT'ta dar kartta gizli ([MediaFormLogic.showPrev]). */
+    private fun refreshPrevVisibility() {
+        val density = context.resources.displayMetrics.density
+        val widthDp = (sahneRoot?.width ?: 0) / density
+        // Genişlik henüz ölçülmediyse (0) kapalı varsay: ilk yerleşimde düğme yanıp sönmesin; yerleşim dinleyicisi tekrar çağırır.
+        val fits = !sahne || MediaFormLogic.showPrev(form, widthDp)
+        val show = mode == Mode.SESSION && fits
+        prevButton.visibility = if (show) View.VISIBLE else View.GONE
+        controlsGap1.visibility = prevButton.visibility
+    }
+
+    /** COMPACT + izin yok: kapak gizlenir. */
+    private fun refreshArtworkVisibility() {
+        if (!sahne) return
+        artworkBox.visibility = if (MediaFormLogic.showArtwork(form, mode == Mode.NO_ACCESS)) View.VISIBLE else View.GONE
     }
 
     /** Sahne renkleri: kapak yer tutucusu gradyan, düğmeler (oynat birincil), ilerleme dolgusu ve topuz. */
@@ -1115,6 +1266,12 @@ class MediaCard(
     private companion object {
         /** Sahne: kapak kenarı ve ilerleme topuzu (dp). */
         const val ART_DP = 156
+        /** Sahne biçimleri: COMPACT satır yüksekliği / başlık punto / izin düğmesi, EXPANDED'da başlığa ayrılan yükseklik. */
+        const val COMPACT_ROW_DP = 112
+        const val COMPACT_SAHNE_TITLE_SP = 22f
+        const val COMPACT_GRANT_DP = 44
+        const val EXPANDED_TITLE_ROOM_DP = 200
+        const val FORM_APPLIED = "form-applied"
         const val KNOB_DP = 14
         /** Kaynak yazısının dokunma alanı (yazının çevresine) ve en az genişliği. */
         const val SOURCE_TOUCH_PAD_DP = 20

@@ -220,5 +220,17 @@
     <string name="night_bg_anthracite">Antrasit</string>
     <string name="night_bg_burgundy">Bordo</string>
     <string name="night_bg_ember">Kızıl</string>
+    <string name="launcher_card_style">Kart stili</string>
+    <string name="launcher_card_style_classic">Klasik</string>
+    <string name="launcher_card_style_glass">Cam</string>
+    <string name="launcher_card_style_hint">Cam, kartların arkasında bulanık ve renkli bir zemin gösterir. Klasik, bugünkü görünümü korur.</string>
+    <string name="launcher_glass_ground">Cam zemini</string>
+    <string name="launcher_glass_ground_drive">Sürüş modu</string>
+    <string name="launcher_glass_ground_colorful">Renkli</string>
+    <string name="launcher_glass_ground_background">Arka plan rengi</string>
+    <string name="launcher_glass_level">Saydamlık</string>
+    <string name="launcher_glass_level_low">Az</string>
+    <string name="launcher_glass_level_medium">Orta</string>
+    <string name="launcher_glass_level_high">Çok</string>
 </resources>
 

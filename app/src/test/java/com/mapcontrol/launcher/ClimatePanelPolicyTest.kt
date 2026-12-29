@@ -282,8 +282,10 @@ class ClimatePanelPolicyTest {
         assertNull(WidgetWritePolicy.find(hv, 78, -1))
         assertNull(WidgetWritePolicy.find(hv, 77, 0))
         assertNull(WidgetWritePolicy.find(hv, 77, 11))
-        // HVAC 9'u biz yazmayız (kapatmada 9 ← 2'yi OEM HvacService gönderir): beyaz listede YOK.
-        for (v in 0..3) assertNull(WidgetWritePolicy.find(hv, HvacID.ID_AC_DISPLAY_ACTIVE, v))
+        // HVAC 9: klima paneli için yazmayız (kapatmada 9 ← 2'yi OEM HvacService gönderir). Tek istisna, koltuk yazmasından
+        // önceki OEM uyandırması 9 ← 1 (SeatHvacWake); başka değer beyaz listede YOK.
+        for (v in listOf(0, 2, 3)) assertNull(WidgetWritePolicy.find(hv, HvacID.ID_AC_DISPLAY_ACTIVE, v))
+        assertEquals("SeatHvacWake", WidgetWritePolicy.find(hv, HvacID.ID_AC_DISPLAY_ACTIVE, 1)?.widget)
     }
 
     @Test fun ourCarsLowercaseShowKeyIsReadFirst() {

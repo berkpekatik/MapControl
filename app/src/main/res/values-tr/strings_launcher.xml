@@ -2,6 +2,8 @@
 <!-- Yeni launcher (com.mapcontrol.launcher) metinleri -->
 <resources>
     <string name="launcher_settings">Ayarlar</string>
+    <string name="launcher_home_settings">Launcher Ayarları</string>
+    <string name="launcher_advanced_settings">Gelişmiş Ayarlar</string>
     <string name="launcher_appearance">Görünüm</string>
     <string name="launcher_degrees" formatted="true">%1$s°</string>
     <string name="launcher_nav_dialog_cancel">Vazgeç</string>
@@ -131,6 +133,7 @@
     <string name="launcher_climate_air_window">Ön cama üfleme</string>
     <string name="launcher_climate_recirc">İç hava sirkülasyonu</string>
     <string name="launcher_climate_sync">SYNC (yolcu sürücüyü izler)</string>
+    <string name="launcher_climate_auto">AUTO (otomatik klima)</string>
     <string name="launcher_climate_decrease">Azalt</string>
     <string name="launcher_health_row_battery">Akü</string>
     <string name="launcher_health_all_ok">Her şey normal</string>

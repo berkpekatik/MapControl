@@ -18,6 +18,32 @@ class ClimateMathTest {
         assertEquals(3, ClimateMath.stepsForDrag(240f, 2f, tempDp))
     }
 
+    @Test fun tempSlidesSidewaysLikeTheFan() {
+        val half = ClimateTempScale.HALF
+        // Sağ artırır, sol azaltır: 16dp = 0,5 °C.
+        assertEquals(4, ClimateMath.tempSteps(TempDrag.HORIZONTAL, 64f, 0f, 1f, half))
+        assertEquals(-4, ClimateMath.tempSteps(TempDrag.HORIZONTAL, -64f, 0f, 1f, half))
+        assertEquals(2, ClimateMath.tempSteps(TempDrag.HORIZONTAL, 64f, 0f, 2f, half))
+        // Tam derece ölçeğinde aynı yol aynı derece farkını verir (32dp = 1 °C).
+        assertEquals(2, ClimateMath.tempSteps(TempDrag.HORIZONTAL, 64f, 0f, 1f, ClimateTempScale.WHOLE))
+        // Dikey sürükleme eskisi gibi 40dp; yatay kayma sayılmaz.
+        assertEquals(2, ClimateMath.tempSteps(TempDrag.VERTICAL, 60f, 80f, 1f, half))
+        // 480dp LO'dan HI'ya götürür.
+        assertEquals(half.rawHi, ClimateMath.tempSteps(TempDrag.HORIZONTAL, 480f, 0f, 1f, half))
+    }
+
+    @Test fun tempDragAxisKeepsShakyTapsAsTaps() {
+        val half = ClimateTempScale.HALF
+        assertNull(ClimateMath.tempDrag(0f, 0f, 8f, 1f, half))
+        // Bir adımdan kısa yatay kayma hâlâ dokunuştur (sarsıntılı yolda parmak kayar).
+        assertNull(ClimateMath.tempDrag(15f, 3f, 8f, 1f, half))
+        assertEquals(TempDrag.HORIZONTAL, ClimateMath.tempDrag(16f, 3f, 8f, 1f, half))
+        assertEquals(TempDrag.HORIZONTAL, ClimateMath.tempDrag(-16f, 10f, 8f, 1f, half))
+        assertEquals(TempDrag.VERTICAL, ClimateMath.tempDrag(3f, -9f, 8f, 1f, half))
+        assertNull(ClimateMath.tempDrag(31f, 0f, 8f, 1f, ClimateTempScale.WHOLE))
+        assertEquals(TempDrag.HORIZONTAL, ClimateMath.tempDrag(32f, 0f, 8f, 1f, ClimateTempScale.WHOLE))
+    }
+
     @Test fun tempClampsToRangeAndHalfSteps() {
         // Uçlar LO (15,5) ve HI (30,5); 30,5 üstüne çıkılamaz.
         assertEquals(30.5, ClimateMath.targetTemp(30.0, 5), 0.0)
@@ -178,6 +204,18 @@ class ClimateMathTest {
         assertNull(ClimateMath.recircOn(null))
         assertEquals(1, ClimateMath.recircValue(true))
         assertEquals(2, ClimateMath.recircValue(false))
+    }
+
+    /** AUTO: okuma 1 = açık; OEM tuşu açarken de kapatırken de yalnız 1 yazar. */
+    @Test fun autoReadsOneAndWritesOnlyOne() {
+        assertEquals(true, ClimateMath.autoOn(1))
+        assertEquals(false, ClimateMath.autoOn(0))
+        assertEquals(false, ClimateMath.autoOn(2))
+        assertNull(ClimateMath.autoOn(null))
+        val hv = com.desaysv.ivi.vdb.event.id.carinfo.VDEventCarInfo.MODULE_HVAC
+        val id = com.desaysv.ivi.extra.project.carinfo.HvacID.ID_AC_AUTO_STATE
+        assertTrue(WidgetWritePolicy.find(hv, id, ClimateMath.AUTO_PRESS)!!.verified)
+        for (bad in listOf(0, 2, 3)) assertNull(WidgetWritePolicy.find(hv, id, bad))
     }
 
     /** Hava yönü / devridaim açık (sahibin kararı); beyaz liste yalnız OEM yazma değerlerini geçirir. */

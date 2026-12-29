@@ -294,6 +294,10 @@ public final class ClimateAutomationVdbusDiagnostics {
                 return new Signal[]{setting("driver_seat_heat", CarSettingID.ID_CAR_DRIVER_SEAT_HEAT)};
             case ClimateAutomationStore.PASSENGER_HEAT:
                 return new Signal[]{setting("passenger_seat_heat", CarSettingID.ID_CAR_COPILOT_SEAT_HEAT)};
+            case ClimateAutomationStore.REAR_LEFT_HEAT:
+                return new Signal[]{setting("rear_left_seat_heat", CarSettingID.ID_CAR_RL_SEAT_HEAT_STATUS)};
+            case ClimateAutomationStore.REAR_RIGHT_HEAT:
+                return new Signal[]{setting("rear_right_seat_heat", CarSettingID.ID_CAR_RR_VR_SEAT_HEAT_STATUS)};
             case ClimateAutomationStore.DRIVER_VENT:
                 return new Signal[]{setting("driver_seat_vent", CarSettingID.ID_CAR_DRIVER_SEAT_VENTILATION)};
             case ClimateAutomationStore.PASSENGER_VENT:

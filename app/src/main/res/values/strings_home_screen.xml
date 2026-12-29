@@ -58,8 +58,11 @@
     <string name="home_screen_vehicle_help_jaecoo">Jaecoo 7 / J8 — Vertical screen: car on top, four cards in a 2×2 grid below; the home screen stays in portrait and its layouts are separate. Applied the next time the home screen opens.</string>
     <string name="home_screen_sport_mode_help_on">In Sport, a chronograph screen opens (Stage layout only).</string>
     <string name="home_screen_sport_mode_help_off">Sport keeps the original theme.</string>
+    <string name="home_screen_seat_climate_wake">Wake climate for seat commands</string>
+    <string name="home_screen_seat_climate_wake_help_on">The climate unit is woken before seat heating/cooling and steering heat commands, like the car\'s own climate app. Turn on if pressing the seat buttons does nothing (e.g. Omoda 5 Pro).</string>
+    <string name="home_screen_seat_climate_wake_help_off">Commands are sent directly. Right for most cars; when on, the car\'s climate panel may pop up on some cars.</string>
     <string name="home_screen_air_buttons">Climate air buttons</string>
-    <string name="home_screen_air_buttons_help_on">Face, foot, windscreen and recirculation buttons appear beside the fan in the launcher\'s own bottom bar.</string>
+    <string name="home_screen_air_buttons_help_on">AUTO, face, foot, windscreen, recirculation and SYNC buttons appear beside the fan in the launcher\'s own bottom bar.</string>
     <string name="home_screen_air_buttons_help_off">The bottom bar shows only temperatures and the fan; use the car\'s physical buttons.</string>
     <string name="home_screen_headlight_beam">Headlight beam</string>
     <string name="home_screen_headlight_beam_help_on">When a 3D vehicle model is selected and headlights are on, a light beam extending in front of the car is shown.</string>
@@ -98,4 +101,21 @@
     <string name="home_screen_model_credits_hint">Tiggo 7: vinishows-1753d1 · CC BY 4.0</string>
     <string name="home_screen_car_model_tiggo7_pm">Tiggo 7 Pro Max</string>
     <string name="home_screen_car_model_help_tiggo7_pm">Tiggo 7 Pro Max: black cabin, panoramic roof and independent paint choices.</string>
+    <string name="home_screen_car_model_omoda5">Omoda 5</string>
+    <string name="home_screen_car_model_help_omoda5">Interactive 3D Omoda 5 with eight paint options.</string>
+    <string name="home_screen_jaecoo7_3d">JAECOO J7 3D model</string>
+    <string name="home_screen_jaecoo7_3d_help_on">Shows the interactive JAECOO J7 3D model.</string>
+    <string name="home_screen_jaecoo7_3d_help_off">Shows the JAECOO J7 in a 2D top view.</string>
+    <string name="car_color_jaecoo_white">Khaki White (BW)</string>
+    <string name="car_color_jaecoo_black">Carbon Black (CL)</string>
+    <string name="car_color_jaecoo_grey">Olive Grey (UD)</string>
+    <string name="car_color_jaecoo_silver">Moonlight Silver (KU)</string>
+    <string name="car_color_jaecoo_green">Model Green (SP)</string>
+    <string name="car_color_jaecoo_green_black">Model Green / Black Roof (ZM)</string>
+    <string name="car_color_jaecoo_red_black">Blood Red / Black Roof (ZF)</string>
+    <string name="car_color_jaecoo_grey_black">Olive Grey / Black Roof (ZK)</string>
+    <string name="car_color_jaecoo_silver_black">Moonlight Silver / Black Roof (ZN)</string>
+    <string name="home_screen_omoda5_3d">Omoda 5 3D model</string>
+    <string name="home_screen_omoda5_3d_help_on">Shows the interactive 3D Omoda 5 on its showroom platform.</string>
+    <string name="home_screen_omoda5_3d_help_off">Shows a 2D top view of the Omoda 5 in the selected color.</string>
 </resources>

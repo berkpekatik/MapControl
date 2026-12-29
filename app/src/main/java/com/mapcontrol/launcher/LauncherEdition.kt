@@ -35,8 +35,8 @@ internal object LauncherEdition {
     @Suppress("UNUSED_PARAMETER")
     fun init(context: Context) = Unit
 
-    /** Ana ekran göründü: açılışta (MapControlService) istenen arayüz açılmış sayılır ve yeniden başlatılmaz. */
-    fun onLauncherShown(context: Context) = com.mapcontrol.util.BootSession.markUiLaunched(context)
+    /** Ana ekran öne geldi: açılışta (MapControlService) istenen arayüz önde kalınca onaylanır ([com.mapcontrol.util.UiLaunchConfirm]). */
+    fun onLauncherShown(activity: android.app.Activity) = com.mapcontrol.util.UiLaunchConfirm.onResumed(activity)
 
     /** Ayarlar (MapControl ana ekranı) bu derlemede var mı. */
     const val HAS_SETTINGS = true
@@ -54,6 +54,11 @@ internal object LauncherEdition {
         // Kodlama ısıtmayla aynı (SeatHeatModel.encode: 0 kapalı → 1, 1..3 → 2..4), ClimateAutomationEngine.wireSeatLevel gibi.
         return WidgetWriter.send(proxy, VDEventCarInfo.MODULE_CAR_SETTING, id, SeatHeatModel.encode(level))
     }
+
+    /** Koltuk yazmasından önceki HVAC 9 ← 1 uyandırması (OEM klima uygulaması gibi; [WidgetWritePolicy.SEAT_HVAC_WAKE_ON]). */
+    fun sendSeatHvacWake(proxy: CarInfoProxy): Boolean =
+        WidgetWriter.send(proxy, VDEventCarInfo.MODULE_HVAC,
+            com.desaysv.ivi.extra.project.carinfo.HvacID.ID_AC_DISPLAY_ACTIVE, WidgetWritePolicy.SEAT_HVAC_WAKE_VALUE)
 
     /** Beyaz liste + `WidgetWrite` günlüğü ([WidgetWriter]). */
     fun sendItemValue(proxy: CarInfoProxy, module: Int, id: Int, value: Int): Boolean =
@@ -73,6 +78,7 @@ internal object LauncherEdition {
             Intent(activity, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 .putExtra(MainActivity.EXTRA_OPEN_TAB, MainActivity.TAB_HOME_SCREEN),
+            TaskSwitch.options(activity),
         )
     }
 
@@ -82,6 +88,7 @@ internal object LauncherEdition {
             Intent(activity, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 .putExtra(MainActivity.EXTRA_OPEN_TAB, MainActivity.TAB_WIFI),
+            TaskSwitch.options(activity),
         )
     }
 

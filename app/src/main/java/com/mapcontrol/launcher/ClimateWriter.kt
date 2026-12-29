@@ -3,6 +3,7 @@ package com.mapcontrol.launcher
 import com.desaysv.ivi.extra.project.carinfo.HvacID
 import com.desaysv.ivi.extra.project.carinfo.proxy.CarInfoProxy
 import com.desaysv.ivi.vdb.event.id.carinfo.VDEventCarInfo
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** Klima tarafı: sürücü ya da yolcu. */
@@ -13,6 +14,9 @@ internal enum class ClimateSide { DRIVER, PASSENGER }
  * [HALF]: ham 0 = LO, 1..29 = 16,0..30,0 °C (0,5 adım), 30 = HI. [WHOLE]: ham 0 = LO, 1..15 = 16..30 °C (1 adım), 16 = HI.
  */
 internal enum class ClimateTempScale(val rawHi: Int) { HALF(30), WHOLE(16) }
+
+/** Sıcaklık sürüklemesinin ekseni; hareketin başında bir kez seçilir, parmak kalkana kadar değişmez. */
+internal enum class TempDrag { HORIZONTAL, VERTICAL }
 
 /**
  * Klima sürüklemesinin saf hesapları (arayüzden bağımsız, birim testli): sürükleme mesafesi → adım,
@@ -40,6 +44,31 @@ internal object ClimateMath {
 
     /** Sıcaklık: dikey her 40dp yol = 1 adım (0,5 °C). */
     const val TEMP_DRAG_DP_PER_STEP = 40f
+
+    /**
+     * Sıcaklık, fan gibi yatay kaydırma: her 32dp yol = 1 °C (0,5 adımlı ölçekte 16dp = 1 adım). 480dp, yani Tiggo 7'de
+     * kabaca bir sıcaklık hücresi, LO'dan HI'ya götürür.
+     */
+    const val TEMP_SLIDE_DP_PER_DEGREE = 32f
+
+    private fun slideDpPerStep(s: ClimateTempScale): Float =
+        if (s == ClimateTempScale.WHOLE) TEMP_SLIDE_DP_PER_DEGREE else TEMP_SLIDE_DP_PER_DEGREE / 2
+
+    /**
+     * Hareket sürükleme oldu mu, hangi eksende ([dx] sağ, [dy] yukarı pozitif; px). Yatay ancak bir tam adımda başlar:
+     * dokunurken hafif kayan parmak hâlâ dokunuş sayılır. Henüz belli değilse null.
+     */
+    fun tempDrag(dx: Float, dy: Float, slopPx: Float, density: Float, s: ClimateTempScale = scale): TempDrag? = when {
+        abs(dy) > slopPx && abs(dy) > abs(dx) -> TempDrag.VERTICAL
+        abs(dx) > slopPx && abs(dx) > abs(dy) && abs(dx) >= slideDpPerStep(s) * density -> TempDrag.HORIZONTAL
+        else -> null
+    }
+
+    /** Seçilen eksendeki yoldan adım sayısı: sağ / yukarı artırır, sol / aşağı azaltır. */
+    fun tempSteps(axis: TempDrag, dx: Float, dy: Float, density: Float, s: ClimateTempScale = scale): Int = when (axis) {
+        TempDrag.HORIZONTAL -> stepsForDrag(dx, density, slideDpPerStep(s))
+        TempDrag.VERTICAL -> stepsForDrag(dy, density, TEMP_DRAG_DP_PER_STEP)
+    }
 
     /** Fan: yatay her 12dp yol = 1 kademe (hücre 120dp; tüm 1..10 aralığı tek harekette). */
     const val FAN_DRAG_DP_PER_STEP = 12f
@@ -73,8 +102,10 @@ internal object ClimateMath {
     }
 
     /** Ham değerden sıcaklık (uçlar [LO_TEMP] / [HI_TEMP]); etkin ölçeğin dışındaysa null. */
-    fun decodeTemp(raw: Int): Double? {
-        val s = scale
+    fun decodeTemp(raw: Int): Double? = decodeTemp(raw, scale)
+
+    /** Decode a setup preview without changing the scale used by the live climate controls. */
+    fun decodeTemp(raw: Int, s: ClimateTempScale): Double? {
         return when {
             raw !in RAW_LO..s.rawHi -> null
             raw == RAW_LO -> LO_TEMP
@@ -123,7 +154,7 @@ internal object ClimateMath {
      */
     fun encodeFan(level: Int): Int = level.coerceIn(1, FAN_MAX)
 
-    /** A/C (HVAC 1) ve otomatik (HVAC 4): 1 aç / 2 kapat; 0 yazılmaz (aracın klima paneliyle aynı sıra, MapControl ClimateAutomationWrites). */
+    /** A/C (HVAC 1): 1 aç / 2 kapat; 0 yazılmaz (aracın klima paneliyle aynı sıra, MapControl ClimateAutomationWrites). */
     const val AC_ON = 1
     const val AC_OFF = 2
 
@@ -190,6 +221,15 @@ internal object ClimateMath {
 
     /** HVAC 3 okuması: 0 SYNC açık, başka değer kapalı (çift bölge); okunamadıysa null. */
     fun syncOn(raw: Int?): Boolean? = raw?.let { it == 0 }
+
+    /**
+     * AUTO (HVAC 4) tuşu: OEM klima uygulaması açarken de kapatırken de yalnız 1 yazar (Tiggo 7, Tiggo 8, Jaecoo ve Omoda 5
+     * dökümlerinde aynı); 2 ya da 0 hiç yazılmaz.
+     */
+    const val AUTO_PRESS = 1
+
+    /** HVAC 4 okuması: 1 otomatik açık, başka değer kapalı (OEM `getAutoState`: `== 1`); okunamadıysa null. */
+    fun autoOn(raw: Int?): Boolean? = raw?.let { it == 1 }
 }
 
 /** Hava yönü: yüz, ayak ve ön cam menfezleri (birlikte seçilebilir; bkz. [ClimateMath.airFlowFromRead]). */
@@ -330,6 +370,12 @@ internal object ClimateWriter {
     fun setSync(on: Boolean): Boolean {
         if (!airEnabled()) return false
         return send(HvacID.ID_AC_DUAL_MODE, ClimateMath.syncValue(on))
+    }
+
+    /** AUTO tuşuna basar: HVAC 4 ← 1 (OEM AUTO düğmesi). Hava düğmeleriyle aynı kapı ([airEnabled]). */
+    fun pressAuto(): Boolean {
+        if (!airEnabled()) return false
+        return send(HvacID.ID_AC_AUTO_STATE, ClimateMath.AUTO_PRESS)
     }
 
     /**

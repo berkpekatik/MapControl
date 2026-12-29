@@ -283,6 +283,11 @@ public final class OemEolConfigReader {
         return hexStringToBytes(readSystemProperty(key));
     }
 
+    /** {@code vehicle.persist.combo.config} (1. bayt = model kodu; OEM {@code EolConfig} 160). Okunamazsa {@code null}. */
+    public static int[] readComboConfigBytes() {
+        return readPersistConfigShort(ReserveKeys.COMBO_CONFIG);
+    }
+
     /** {@code null} when the config block is missing. */
     public static Boolean configBit(int[] config, int byteIndex, int bit) {
         if (config == null || byteIndex < 0 || config.length <= byteIndex || bit < 0 || bit > 7) {

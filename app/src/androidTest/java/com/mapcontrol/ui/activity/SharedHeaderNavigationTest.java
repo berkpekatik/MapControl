@@ -13,6 +13,7 @@ import android.widget.TextView;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 import com.mapcontrol.R;
+import com.mapcontrol.ui.menu.MenuTabs;
 import com.mapcontrol.util.TargetPackageStore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -23,10 +24,12 @@ import static org.junit.Assert.*;
 
 @RunWith(AndroidJUnit4.class)
 public class SharedHeaderNavigationTest {
-    private Object field(MainActivity activity, String name) throws Exception {
-        Field field = MainActivity.class.getDeclaredField(name);
-        field.setAccessible(true);
-        return field.get(activity);
+    private Object field(Object activity, String name) {
+        try {
+            Field field = activity.getClass().getDeclaredField(name);
+            field.setAccessible(true);
+            return field.get(activity);
+        } catch (ReflectiveOperationException failure) { throw new AssertionError(failure); }
     }
     private void call(MainActivity activity, String name, Class<?> arg, Object value) {
         try {
@@ -68,10 +71,14 @@ public class SharedHeaderNavigationTest {
             }
             assertNotNull(header[0]);
             instrumentation.waitForIdleSync();
-            Object[] modeBackground = new Object[1];
-            View[] pinnedWidgets = new View[1];
+            View[] modeChip = new View[1];
+            ViewGroup[] statuses = new ViewGroup[1];
             instrumentation.runOnMainSync(() -> {
-                modeBackground[0] = host.getWindow().getDecorView().findViewWithTag("header_mode").getBackground();
+                Object topBar = field(host, "topBarBuilder");
+                modeChip[0] = (View) field(topBar, "chipDriveMode");
+                statuses[0] = (ViewGroup) field(topBar, "statusContainer");
+                assertSame(statuses[0], modeChip[0].getParent());
+                assertTrue(statuses[0].isShown());
                 call(host, "crossfadeContent", Runnable.class, (Runnable) () -> call(host, "switchTab", int.class, 6));
                 try {
                     Map<?, ?> veils = (Map<?, ?>) field(host, "transitionVeils");
@@ -85,7 +92,7 @@ public class SharedHeaderNavigationTest {
                 assertSame(header[0], host.getWindow().getDecorView().findViewWithTag("shared_header"));
                 assertEquals(host.getString(R.string.side_rail_drive_mode),
                         ((TextView) header[0].findViewWithTag("header_title")).getText().toString());
-                assertSame(modeBackground[0], host.getWindow().getDecorView().findViewWithTag("header_mode").getBackground());
+                assertSame(modeChip[0], field(field(host, "topBarBuilder"), "chipDriveMode"));
                 call(host, "switchTab", int.class, 9);
                 assertSame(header[0], host.getWindow().getDecorView().findViewWithTag("shared_header"));
                 assertEquals(host.getString(R.string.side_rail_vehicle_info),
@@ -93,21 +100,21 @@ public class SharedHeaderNavigationTest {
             });
             screenshot(instrumentation, context, "normal-header.png");
             instrumentation.runOnMainSync(() -> {
-                assertNull(header[0].findViewWithTag("header_statuses"));
-                try {
-                    View rail = (View) field(host, "sideRail");
-                    View widgets = rail.findViewWithTag("header_statuses");
-                    assertNotNull(widgets);
-                    pinnedWidgets[0] = widgets;
-                    assertSame(rail, widgets.getParent());
-                } catch (Exception failure) { throw new AssertionError(failure); }
-            });
-            instrumentation.runOnMainSync(() -> {
-                try {
-                    call(host, "switchTab", int.class, 9);
-                    assertEquals(View.VISIBLE, header[0].getVisibility());
-                    assertSame(pinnedWidgets[0], host.getWindow().getDecorView().findViewWithTag("header_statuses"));
-                } catch (Exception failure) { throw new AssertionError(failure); }
+                int[] tabs = {MenuTabs.FILE, MenuTabs.EQUALIZER, MenuTabs.SPLIT_SCREEN};
+                int[] titles = {R.string.side_rail_web, R.string.side_rail_equalizer, R.string.side_rail_split_screen};
+                ViewGroup content = (ViewGroup) field(host, "tabContentArea");
+                for (int i = 0; i < tabs.length; i++) {
+                    View previous = content.getChildAt(0);
+                    call(host, "switchTab", int.class, tabs[i]);
+                    assertEquals(1, content.getChildCount());
+                    assertNotSame(previous, content.getChildAt(0));
+                    assertSame(header[0], host.getWindow().getDecorView().findViewWithTag("shared_header"));
+                    assertEquals(host.getString(titles[i]),
+                            ((TextView) header[0].findViewWithTag("header_title")).getText().toString());
+                    assertSame(statuses[0], field(field(host, "topBarBuilder"), "statusContainer"));
+                    assertTrue(statuses[0].isShown());
+                    assertSame(statuses[0], modeChip[0].getParent());
+                }
             });
         } finally {
             if (activity != null) {

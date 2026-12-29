@@ -412,7 +412,7 @@ public final class SplitScreenLauncher {
         if (packageName.equals(context.getPackageName()) || !isDeviceOwner(context)) {
             return false;
         }
-        if (keepForSecondaryDisplay(packageName)) {
+        if (keepForSecondaryDisplay(context, packageName)) {
             Log.i(TAG, "recycle skipped: " + packageName + " is on a secondary display");
             return false;
         }
@@ -430,10 +430,10 @@ public final class SplitScreenLauncher {
     }
 
     /**
-     * [pkg] ikincil ekranda açık mı. Döküm okunamazsa (DUMP izni yok) Google Maps için evet sayılır: gösterge yansıtmasını
+     * [pkg] ikincil ekranda açık mı. Döküm okunamazsa (DUMP izni yok) ayrı gösterge etkinliği olan harita için evet sayılır: gösterge yansıtmasını
      * kapatma riski, pencerenin geç oturmasından kötüdür.
      */
-    private static boolean keepForSecondaryDisplay(String pkg) {
+    private static boolean keepForSecondaryDisplay(Context context, String pkg) {
         try {
             Process p = new ProcessBuilder(SplitTaskFinder.activitiesDumpArgs()).redirectErrorStream(true).start();
             String out;
@@ -448,12 +448,12 @@ public final class SplitScreenLauncher {
             }
             p.waitFor();
             if (out.contains("Permission Denial")) {
-                return AppLaunchHelper.GOOGLE_MAPS_PACKAGE.equals(pkg);
+                return AppLaunchHelper.hasOwnClusterScreen(context, pkg);
             }
             return SplitTaskFinder.onSecondaryDisplay(out, pkg);
         } catch (Exception e) {
             Log.w(TAG, "activities dump unreadable for " + pkg + ": " + e.getClass().getSimpleName());
-            return AppLaunchHelper.GOOGLE_MAPS_PACKAGE.equals(pkg);
+            return AppLaunchHelper.hasOwnClusterScreen(context, pkg);
         }
     }
 

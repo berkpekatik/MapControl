@@ -25,6 +25,8 @@ enum class WidgetType(val key: String, @StringRes val label: Int, @DrawableRes v
     DRIVE_MODE("drive_mode", R.string.launcher_widget_drive_mode, R.drawable.ic_mdi_car_sports, listOf(Span(2, 2))),
     CONSUMPTION("consumption", R.string.launcher_widget_consumption, R.drawable.ic_mdi_leaf, listOf(Span(2, 2))),
     TRIP("trip", R.string.launcher_widget_trip, R.drawable.ic_mdi_road_variant, listOf(Span(2, 2), Span(3, 2), Span(4, 4))),
+    // Yalnız TripA (çalıştırmadan beri); Yolculuk kartının A sayfasıyla aynı veri, kaydırmasız ([SahneTripPanel]).
+    TRIP_A("trip_a", R.string.launcher_widget_trip_a, R.drawable.ic_mdi_road_variant, listOf(Span(2, 2), Span(3, 2), Span(4, 4))),
     HEALTH("health", R.string.launcher_widget_health, R.drawable.ic_mdi_lightning_bolt, listOf(Span(2, 2), Span(4, 4))),
     AIR("air", R.string.launcher_widget_air, R.drawable.ic_mdi_air_filter, listOf(Span(2, 2), Span(4, 2))),
     APP("app", R.string.launcher_widget_app, R.drawable.ic_mdi_view_grid, listOf(Span(1, 2))),
@@ -97,6 +99,7 @@ object WidgetFactory {
         WidgetType.DRIVE_MODE -> DriveModeTile(activity)
         WidgetType.CONSUMPTION -> ConsumptionTile(activity)
         WidgetType.TRIP -> TripComputerTile(activity)
+        WidgetType.TRIP_A -> TripComputerTile(activity, TripPage.A)
         WidgetType.HEALTH -> HealthTile(activity)
         WidgetType.AIR -> AirQualityTile(activity)
         WidgetType.APP -> AppShortcutTile(activity, placed.extra, placed.id)

@@ -74,6 +74,54 @@ public class AppsTabBuilder {
         void log(String message);
     }
 
+    /** The assistant shares the store's catalogue, cache, companion checks and installer.
+     * Only one install is started at a time. No tab views are built for the catalogue here. */
+    public interface SetupListener {
+        void onCatalog(List<String> packages);
+        void onCatalogError();
+        void onTransfer(String packageName, CharSequence status, boolean busy, boolean installed);
+    }
+
+    private SetupListener setupListener;
+    private String setupSessionPackage;
+    private int setupSessionQueue;
+
+    public void setSetupListener(SetupListener listener) {
+        setupListener = listener;
+        if (listener == null) {
+            serverLoadGeneration++;
+            cancelServerAutoRetry();
+        }
+    }
+
+    public String setupAppName(String pkg) {
+        CatalogApp app = catalogApps.get(pkg);
+        return app == null || app.displayName.isEmpty() ? pkg : app.displayName;
+    }
+
+    public void installForSetup(String pkg) {
+        CatalogApp app = catalogApps.get(pkg);
+        if (app == null || setupListener == null || hasActiveTransfer()
+                || context.getPackageName().equals(pkg) || isPackageInstalled(pkg)) return;
+        requestInstallChecked(pkg, setupAppName(pkg), app.downloadUrl, readyCachedApk(pkg));
+    }
+
+    public void onSetupSessionResult(boolean success) {
+        if (setupSessionPackage == null) return;
+        String pkg = setupSessionPackage;
+        setupSessionPackage = null;
+        boolean installed = success && isPackageInstalled(pkg);
+        if (!installed) abandonInstallQueue(setupSessionQueue);
+        finishSetupTransfer(pkg, installed);
+        if (installed && setupSessionQueue != 0) advanceInstallQueue(setupSessionQueue);
+    }
+
+    private void finishSetupTransfer(String pkg, boolean installed) {
+        if (setupListener == null || pkg == null) return;
+        downloadProgress.remove(pkg);
+        setupListener.onTransfer(pkg, "", false, installed);
+    }
+
     private final Context context;
     private final Activity activity;
     private final AppsCallback callback;
@@ -841,7 +889,7 @@ public class AppsTabBuilder {
             try {
                 handler.post(() -> {
                     if (generation != serverLoadGeneration) return;
-                    showServerLoadingState(serverLoadNeedsRetry);
+                    if (setupListener == null) showServerLoadingState(serverLoadNeedsRetry);
                 });
 
                 URL url = new URL(publicListMode ? PUBLIC_LIST_URL : SERVER_LIST_URL);
@@ -870,8 +918,19 @@ public class AppsTabBuilder {
                         cancelServerAutoRetry();
                         lastServerList = listArray;
                         lastServerGroups = groupsArray;
-                        appsListContainer.removeAllViews();
-                        displayAppsList(listArray);
+                        if (setupListener != null) {
+                            rebuildCatalog(listArray);
+                            List<String> packages = new ArrayList<>();
+                            for (CatalogApp app : catalogApps.values()) {
+                                if (!app.packageName.equals(context.getPackageName()) && !app.downloadUrl.isEmpty()) {
+                                    packages.add(app.packageName);
+                                }
+                            }
+                            setupListener.onCatalog(packages);
+                        } else {
+                            appsListContainer.removeAllViews();
+                            displayAppsList(listArray);
+                        }
                     });
 
                     callback.log("" + listArray.length() + " uygulama yüklendi");
@@ -909,6 +968,10 @@ public class AppsTabBuilder {
     }
 
     private void onServerLoadFailed(String detail) {
+        if (setupListener != null) {
+            setupListener.onCatalogError();
+            return;
+        }
         serverLoadNeedsRetry = true;
         showServerLoadingState(true);
         callback.log("Sunucu listesi yeniden denenecek: " + detail);
@@ -1636,6 +1699,16 @@ public class AppsTabBuilder {
     private void refreshRow(String packageName) {
         AppRow row = appRows.get(packageName);
         DownloadProgress progress = downloadProgress.get(packageName);
+        if (setupListener != null && progress != null) {
+            if (progress.phase == DownloadProgress.FAILED) {
+                finishSetupTransfer(packageName, false);
+            } else {
+                CharSequence status = progress.phase == DownloadProgress.INSTALLING
+                        ? context.getString(R.string.apps_installing) : progressLabel(progress);
+                setupListener.onTransfer(packageName, status, true, false);
+            }
+            return;
+        }
         if (row == null || progress == null) return;
 
         Button button = row.button;
@@ -1700,7 +1773,7 @@ public class AppsTabBuilder {
     }
 
     private void markInstalling(String packageName) {
-        if (!appRows.containsKey(packageName) && !downloadProgress.containsKey(packageName)) return;
+        if (setupListener == null && !appRows.containsKey(packageName) && !downloadProgress.containsKey(packageName)) return;
         DownloadProgress progress = downloadProgress.get(packageName);
         if (progress == null) {
             progress = new DownloadProgress();
@@ -1712,6 +1785,10 @@ public class AppsTabBuilder {
     }
 
     private void releaseInstallUi(String packageName) {
+        if (setupListener != null) {
+            finishSetupTransfer(packageName, false);
+            return;
+        }
         DownloadProgress progress = downloadProgress.get(packageName);
         if (progress == null || progress.phase != DownloadProgress.INSTALLING) return;
         File ready = readyCachedApk(packageName);
@@ -2217,6 +2294,7 @@ public class AppsTabBuilder {
         if (apkFile == null || !apkFile.exists()) {
             handler.post(() -> {
                 Toast.makeText(context, R.string.apps_apk_not_found, Toast.LENGTH_SHORT).show();
+                if (apkFile != null) finishSetupTransfer(packageNameFromApkFile(apkFile), false);
                 abandonInstallQueue(queueGeneration);
             });
             callback.log("APK dosyası bulunamadı");
@@ -2248,20 +2326,29 @@ public class AppsTabBuilder {
                 handler.post(() -> {
                     callback.log(dexResult.message);
                     Toast.makeText(context, R.string.apps_installed_success, Toast.LENGTH_SHORT).show();
+                    finishSetupTransfer(trackedPackage, true);
                     if (queueGeneration != 0 && queueGeneration == installQueueGeneration) {
                         advanceInstallQueue(queueGeneration);
                     }
-                    loadAppsFromServer();
+                    if (setupListener == null) loadAppsFromServer();
                 });
                 return;
             }
 
             callback.log("Sessiz dex kurulumu olmadı: " + dexResult.message);
-            handler.post(() -> abandonInstallQueue(queueGeneration));
+            handler.post(() -> {
+                if (setupListener == null) abandonInstallQueue(queueGeneration);
+                else {
+                    setupSessionPackage = trackedPackage;
+                    setupSessionQueue = queueGeneration;
+                }
+            });
             if (activity == null) {
                 handler.post(() -> {
                     Toast.makeText(context,
                             context.getString(R.string.apps_install_start_failed, "Activity"), Toast.LENGTH_LONG).show();
+                    setupSessionPackage = null;
+                    abandonInstallQueue(queueGeneration);
                     if (trackedPackage != null) releaseInstallUi(trackedPackage);
                 });
                 callback.log("[ERROR] APK kurulumu için Activity yok");
@@ -2275,12 +2362,14 @@ public class AppsTabBuilder {
                     callback.log("APK session commit edildi: " + apkFile.getName());
                     Toast.makeText(context, R.string.apps_install_started, Toast.LENGTH_SHORT).show();
                 });
-                handler.postDelayed(this::loadAppsFromServer, 2000);
+                handler.postDelayed(() -> { if (setupListener == null) loadAppsFromServer(); }, 2000);
             } catch (Exception e) {
                 String detail = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
                 handler.post(() -> {
                     Toast.makeText(context,
                             context.getString(R.string.apps_install_start_failed, detail), Toast.LENGTH_LONG).show();
+                    setupSessionPackage = null;
+                    abandonInstallQueue(queueGeneration);
                     if (trackedPackage != null) releaseInstallUi(trackedPackage);
                 });
                 if (selfInstall) {

@@ -39,6 +39,7 @@ public class SettingsTabBuilder {
         default void onOpenHomeScreenTab() {}
         /** "Menüyü düzenle": kurulum anketini yeniden açar. */
         default void onMenuSetupRequested() {}
+        default void onSetupRequested() {}
     }
 
     private final Context context;
@@ -87,7 +88,10 @@ public class SettingsTabBuilder {
         FeatureGridLayout grid = new FeatureGridLayout(context);
         settingsTabContent.addView(grid);
         createLauncherModeSection(grid);
-        createMenuSetupSection(grid);
+        createSetupSection(grid, R.string.settings_menu_setup_title, R.string.settings_menu_setup_desc,
+                R.string.settings_menu_setup_button, callback::onMenuSetupRequested);
+        createSetupSection(grid, R.string.setup_title, R.string.setup_replay_description,
+                R.string.setup_replay, callback::onSetupRequested);
         createFloatingBackButtonSection(grid);
         createDarkModeSection(grid);
         createBootServiceSection(grid);
@@ -118,26 +122,25 @@ public class SettingsTabBuilder {
         return card;
     }
 
-    /** Kurulum anketini yeniden çalıştırır: yan menüde görünecek bölümler. */
-    private void createMenuSetupSection(FeatureGridLayout grid) {
+    private void createSetupSection(FeatureGridLayout grid, int heading, int body, int button, Runnable action) {
         LinearLayout card = createSettingsCard(grid);
         TextView title = new TextView(context);
-        title.setText(R.string.settings_menu_setup_title);
+        title.setText(heading);
         UiStyles.setTextSize(title, R.dimen.text_size_medium);
         UiStyles.setFontStyle(title, android.graphics.Typeface.BOLD);
         title.setTextColor(UiStyles.color(context, R.color.textPrimary));
         card.addView(title);
         TextView desc = new TextView(context);
-        desc.setText(R.string.settings_menu_setup_desc);
+        desc.setText(body);
         UiStyles.setTextSize(desc, R.dimen.text_size_small);
         desc.setTextColor(UiStyles.color(context, R.color.textHint));
         desc.setPadding(0, UiStyles.dimenPx(context, R.dimen.spacing_small), 0, UiStyles.dimenPx(context, R.dimen.spacing_medium));
         card.addView(desc);
         Button open = new Button(context);
-        open.setText(R.string.settings_menu_setup_button);
+        open.setText(button);
         UiStyles.styleOemButton(open, UiStyles.color(context, R.color.buttonPrimary));
         open.setTextColor(UiStyles.color(context, R.color.textPrimary));
-        open.setOnClickListener(v -> callback.onMenuSetupRequested());
+        open.setOnClickListener(v -> action.run());
         card.addView(open, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
     }

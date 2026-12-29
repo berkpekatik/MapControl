@@ -41,11 +41,16 @@ import com.mapcontrol.R
  * sayfası (kısmen de olsa) görünürken [PhoneSource]'u dinler. Bağlantı durumu için kart, arama şeridi gibi yalnız durum
  * isteyen bir sahiptir (`wantsData = false`: rehber/geçmiş okunmaz).
  *
+ * Boyut biçimi ([FormAware]): kap `applyForm(form)` çağrısını her iki yüze iletir ([MediaCard.applyForm], telefon paneli
+ * `FormAware` ise onun `applyForm`'u); `supportedForms` = medya (üçü) ile telefon yüzünün desteklediklerinin kesişimi (telefon yüzü
+ * yoksa yalnız medyanınki). Izgara ([SahneGridView]) yalnız kabı bilir, sarılan kartları bilmez. Çevirme (sürükleme / simge)
+ * biçimden bağımsızdır; biçim değişince sayfa konumu korunur.
+ *
  * @param phonePage false: düzende ayrı telefon paneli var (Tiggo 8); kart hep medyada kalır, telefon sayfası sunulmaz ve
  *   arka yüz (telefon paneli) hiç kurulmaz.
  */
 @SuppressLint("ViewConstructor")
-internal class MediaPhoneFlip(private val activity: Activity, private val phonePage: Boolean = true) : SizedWidget, PhoneListener {
+internal class MediaPhoneFlip(private val activity: Activity, private val phonePage: Boolean = true) : SizedWidget, PhoneListener, FormAware {
 
     private val context: Context = activity
     val media = MediaCard(activity, sahne = true)
@@ -118,6 +123,15 @@ internal class MediaPhoneFlip(private val activity: Activity, private val phoneP
     }
 
     override val view: View get() = frame
+
+    override val supportedForms: Set<CardForm>
+        get() = (phone as? FormAware)?.supportedForms?.let { CardForm.values().toSet().intersect(it) + CardForm.STANDARD }
+            ?: if (phone == null) CardForm.values().toSet() else setOf(CardForm.STANDARD)
+
+    override fun applyForm(form: CardForm) {
+        media.applyForm(form)
+        (phone as? FormAware)?.applyForm(form)
+    }
     override fun applySpan(span: Span) = Unit
 
     override fun onVisible() {

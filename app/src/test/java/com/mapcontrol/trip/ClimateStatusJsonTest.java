@@ -34,7 +34,9 @@ public class ClimateStatusJsonTest {
         assertTrue(json.getBoolean("enabled"));
         assertEquals(7.5, json.getDouble("outsideTempC"), 0.0001);
         JSONObject r = json.getJSONObject("rules");
-        assertEquals(7, r.length());
+        assertEquals(9, r.length());
+        assertTrue(r.has("rear_left_heat"));
+        assertTrue(r.has("rear_right_heat"));
         assertFalse(r.has("climate"));
         assertEquals("active", r.getJSONObject("driver_heat").getString("state"));
         assertEquals(480_000L, r.getJSONObject("driver_heat").getLong("remainingMs"));

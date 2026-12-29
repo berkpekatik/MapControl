@@ -56,6 +56,16 @@ class SahneScreen(
         if (quad) listOf(leftPanel, rightPanel, leftLowerPanel, rightLowerPanel) else listOf(leftPanel, rightPanel)
     private val strip = StripBar()
 
+    /**
+     * Tiggo 7: yan paneller ve şerit yerine ızgara düzeni ([SahneGridView]); araç sahnesi de ızgarada bir öğedir. Diğer
+     * araçlarda null (Sahne aynen).
+     */
+    private val grid: SahneGridView? =
+        if (SahneGridStore.enabledFor(parkStore.vehicle)) SahneGridView(activity, stage, onSheet, canEdit) else null
+
+    /** Izgara düzeni mi (düzenleme çubuğundaki ipucu için). */
+    val gridMode: Boolean get() = grid != null
+
     /** Yuvalardaki çalışan widget'lar (görünürlük ve bırakma için). */
     private val hosted = LinkedHashMap<SahneSlotRef, List<LauncherWidget>>()
     private val overlays = LinkedHashMap<SahneSlotRef, SlotOverlay>()
@@ -66,6 +76,11 @@ class SahneScreen(
             if (field == value) return
             field = value
             stage.locked = value
+            grid?.let { g ->
+                g.editMode = value && !sportShown
+                sport?.setEditing(value && sportShown)
+                return
+            }
             // Spor ekranı açıkken düzenleme spor küçük kadranlarında yapılır (yuva örtüleri gizli kalır).
             overlays.values.forEach { it.visibility = if (value && !sportShown) View.VISIBLE else View.GONE }
             sport?.setEditing(value && sportShown)
@@ -75,6 +90,15 @@ class SahneScreen(
     init {
         clipChildren = false
         clipToPadding = false
+        grid?.let { addView(it) }
+    }
+
+    init {
+        if (grid == null) initSahne()
+        grid?.onCarShown = { syncStage() }
+    }
+
+    private fun initSahne() {
         addView(stage)
         panels.forEach { addView(it) }
         // Dört panelde her panel Tiggo 7 panelinin tasarım yüksekliğinde kurulur ve sığacak kadar küçültülür.
@@ -90,7 +114,7 @@ class SahneScreen(
      * Etkin düzende [type] türü bir panel yuvasında mı (alt çubuk telefon düğmesi: panel ekrandaysa sayfa açılmaz). Telefon
      * için medya kartı telefon yüzündeyse de evet.
      */
-    fun hasPanel(type: WidgetType): Boolean = panelIndexOf(type) != null
+    fun hasPanel(type: WidgetType): Boolean = grid?.hasPanel(type) ?: (panelIndexOf(type) != null)
 
     private fun panelIndexOf(type: WidgetType): Int? = panels.indices.firstOrNull {
         SahneSlots.get(shown, SahneSlotRef(SahneSlotKind.PANEL, it))?.type == type ||
@@ -105,6 +129,7 @@ class SahneScreen(
      */
     fun flashPanel(type: WidgetType) {
         if (sportShown) return
+        grid?.let { it.flashPanel(type); return }
         val i = panelIndexOf(type) ?: return
         if (flipAt(i)?.moving == true) return
         val v = panels[i]
@@ -114,26 +139,51 @@ class SahneScreen(
         }.start()
     }
 
+    internal fun flashHeadlamps(durationMs: Int) = stage.flashHeadlamps(durationMs)
+
     /** Karşılama ([SahneWelcome]) için: araç sahnesi ve geri kalan orta alan (yan paneller, şerit). */
-    internal fun welcomeParts(): Pair<SahneStage, List<View>> = stage to panels + strip
+    internal fun welcomeParts(): Pair<SahneStage, List<View>> = stage to (grid?.itemViews() ?: (panels + strip))
 
     // --- Yaşam döngüsü ---
 
     fun onVisible() {
         started = true
-        stage.onVisible()
+        syncStage()
         if (sportShown) sport?.onVisible() else hosted.values.flatten().forEach { it.onVisible() }
+        syncGrid()
     }
 
     fun onHidden() {
         started = false
-        stage.onHidden()
+        syncStage()
         if (sportShown) sport?.onHidden() else hosted.values.flatten().forEach { it.onHidden() }
+        syncGrid()
+    }
+
+    /** Izgaradaki widget'lar yalnız ekran görünürken ve spor kapalıyken çalışır. */
+    private fun syncGrid() {
+        grid?.setRunning(started && !sportShown)
+        syncStage()
+    }
+
+    /** Araç sahnesi çalışıyor mu ([syncStage]). */
+    private var stageRunning = false
+
+    /**
+     * Sahne ekran görünürken çalışır. Izgarada araç kaldırıldıysa durur (3D çizim ve kaynaklar boşuna dönmesin); yalnız spor
+     * ekranı açıkken yine çalışır, çünkü spor araç modülü kapı/cam bilgisini sahneden alır ([SahneStage.onCar]).
+     */
+    private fun syncStage() {
+        val run = started && (grid == null || grid.hasCar || sportShown)
+        if (run == stageRunning) return
+        stageRunning = run
+        if (run) stage.onVisible() else stage.onHidden()
     }
 
     fun release() {
         stage.onCar = null
         sport?.release()
+        grid?.release()
         stage.release()
         hosted.values.flatten().forEach { it.release() }
         hosted.clear()
@@ -166,7 +216,7 @@ class SahneScreen(
         if (on && editMode) return false
         sportShown = on
         val v = if (on) sportStage() else sport ?: return true
-        val normalViews = listOf<View>(stage) + panels + strip
+        val normalViews = grid?.let { listOf<View>(it) } ?: (listOf<View>(stage) + panels + strip)
         if (fadeMs > 0L) {
             // Sakin çapraz geçiş (araç giderken): iki görünüm de geçiş boyunca ekranda, yalnız alfa canlanır.
             val incoming = if (on) listOf<View>(v) else normalViews
@@ -189,7 +239,9 @@ class SahneScreen(
             // Düzenleme sürerken spor kapandıysa düzenleme Sahne yuvalarına döner.
             v.setEditing(false)
             if (editMode) overlays.values.forEach { it.visibility = View.VISIBLE }
-        }
+            if (editMode) grid?.editMode = true
+        } else grid?.editMode = false
+        syncGrid()
         if (started) {
             if (on) {
                 hosted.values.flatten().forEach { it.onHidden() }
@@ -230,12 +282,14 @@ class SahneScreen(
     fun setMode(to: LayoutMode) {
         if (to == mode) return
         mode = to
+        grid?.let { it.setMode(to); return }
         stored = store.load()
         rebuildAll()
     }
 
     /** Etkin modun düzeni varsayılana döner. */
     fun resetToDefaults() {
+        grid?.let { it.resetToDefaults(); return }
         store.reset()
         stored = store.defaults()
         rebuildAll()
@@ -292,33 +346,7 @@ class SahneScreen(
     }
 
     /** Şerit öğesi: APP iki uygulamalık çift; diğerleri kendi kutucuğunun [StripSource] özetiyle. */
-    private fun stripView(slot: SahneSlot): Pair<View, List<LauncherWidget>> {
-        if (slot.type == WidgetType.APP) {
-            val pkgs = SahneSlots.appPackages(slot.extra)
-            val tiles = listOf(
-                AppShortcutTile(activity, pkgs[0], slot.id + "_a"),
-                AppShortcutTile(activity, pkgs[1], slot.id + "_b"),
-            ).onEach { it.applySpan(Span(2, 2)) }
-            return AppPairStripView(activity, tiles) to tiles
-        }
-        val span = SahneForm.stripSpan(slot.type)
-        val widget = WidgetFactory.create(activity, PlacedWidget(slot.id, slot.type, span, slot.extra)).also { it.applySpan(span) }
-        val source = widget as? StripSource
-        val fallback = StripState(activity.getString(slot.type.label), "", slot.type.icon)
-        var anchor: View? = null
-        val item = StripItemView(activity,
-            onTap = { part ->
-                val a = anchor
-                if (source == null) widget.view.performClick() else if (a != null) source.stripTapFrom(a, part) else source.stripTap(part)
-            },
-            onLong = { source?.stripLongPress() ?: false },
-            type = slot.type,
-        )
-        anchor = item
-        if (source != null) source.onStripChanged = { item.bind(source.stripState() ?: fallback) }
-        item.bind(source?.stripState() ?: fallback)
-        return item to listOf(widget)
-    }
+    private fun stripView(slot: SahneSlot): Pair<View, List<LauncherWidget>> = buildStripItem(activity, slot)
 
     // --- Düzenleme ---
 
@@ -404,7 +432,7 @@ class SahneScreen(
      * yerleştirir. Izgara alanın ortasında durur; az öğede (panel seçici) kutular [PickerGrid.MAX_TILE_W_DP] genişlikte
      * kalır. Sığmazsa ([PickerFit.fits] false) içerik kadar uzar ve dıştaki kaydırıcı devreye girer.
      */
-    private class PickerGridLayout(context: android.content.Context) : ViewGroup(context) {
+    internal class PickerGridLayout(context: android.content.Context) : ViewGroup(context) {
         private var fit = PickerFit(0, 0, 0, 0, true)
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -438,53 +466,21 @@ class SahneScreen(
         }
     }
 
-    /**
-     * Seçici kutusu: ikon ve ad tek satırda, altında küçük ikinci satır ("Zaten ekranda" / "Şu an") yalnız gerektiğinde.
-     * Tek ikon dili (ince çizgili Sahne ikonları), tek başlık ölçüsü.
-     */
+    /** Seçici kutusu ([sahnePickerTile]): yuvadaki tür vurgulu, yerleştirilemeyen soluk ve nedeni yazılı. */
     private fun pickerTile(ref: SahneSlotRef, type: WidgetType, current: SahneSlot?, dismiss: () -> Unit): View {
         val here = current?.type == type
         val ok = !here && SahneForm.canPlace(stored, ref, type)
-        val ink = if (ok || here) LauncherTheme.TEXT else LauncherTheme.TEXT_SECONDARY
         val sub = when {
             here -> activity.getString(R.string.launcher_sahne_in_this_slot)
             !ok -> activity.getString(R.string.launcher_edit_on_screen)
             else -> ""
         }
-        return LinearLayout(activity).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = rounded(context, LauncherTheme.CONTROL, Sahne.CONTROL_RADIUS_DP, if (here) LauncherTheme.ACCENT else 0)
-            setPadding(context.dp(14), 0, context.dp(12), 0)
-            addView(icon(context, sahneIconFor(type.icon), PICKER_ICON_DP, ink))
-            addView(LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER_VERTICAL
-                addView(text(context, PICKER_TITLE_SP, ink, medium = true).apply {
-                    setText(type.label)
-                    // Tek satır: uzun ad (ör. "Uygulama kısayolu") kesilmesin diye yazı kutuya sığana dek küçülür.
-                    // Otomatik küçültme sabit yükseklik ister (wrap_content'te güvenilmez): bir satırlık yükseklik verilir.
-                    setAutoSizeTextTypeUniformWithConfiguration(PICKER_TITLE_MIN_SP, PICKER_TITLE_SP.toInt(), 1,
-                        android.util.TypedValue.COMPLEX_UNIT_SP)
-                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, android.util.TypedValue.applyDimension(
-                    android.util.TypedValue.COMPLEX_UNIT_SP, PICKER_TITLE_SP * PICKER_TITLE_LINE, resources.displayMetrics).toInt()))
-                if (sub.isNotEmpty()) addView(text(context, PICKER_SUB_SP, LauncherTheme.TEXT_SECONDARY).apply {
-                    text = sub
-                    ellipsize = android.text.TextUtils.TruncateAt.END
-                }, sheetFullWidth())
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = context.dp(10) })
-            alpha = if (ok || here) 1f else DISABLED_ALPHA
-            contentDescription = if (sub.isEmpty()) context.getString(type.label) else context.getString(type.label) + ", " + sub
-            isClickable = true
-            isFocusable = true
-            setOnClickListener {
-                // Yuvadaki türe dokunmak seçiciyi kapatır (değişiklik yok); yerleştirilemeyen tür hiçbir şey yapmaz.
-                if (here) { dismiss(); return@setOnClickListener }
-                if (!ok) return@setOnClickListener
-                dismiss()
-                place(ref, type)
-            }
-            pressFeedback()
+        return sahnePickerTile(activity, type, here, ok, sub) {
+            // Yuvadaki türe dokunmak seçiciyi kapatır (değişiklik yok); yerleştirilemeyen tür hiçbir şey yapmaz.
+            if (here) { dismiss(); return@sahnePickerTile }
+            if (!ok) return@sahnePickerTile
+            dismiss()
+            place(ref, type)
         }
     }
 
@@ -628,6 +624,11 @@ class SahneScreen(
         val w = MeasureSpec.getSize(widthMeasureSpec)
         val h = MeasureSpec.getSize(heightMeasureSpec)
         setMeasuredDimension(w, h)
+        grid?.let {
+            it.measure(exactly(w), exactly(h))
+            sport?.measure(exactly(w), exactly(h))
+            return
+        }
         val stripH = context.dp(STRIP_H_DP)
         val gapV = context.dp(GAP_V_DP)
         if (portrait) {
@@ -659,6 +660,11 @@ class SahneScreen(
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val w = r - l
         val h = b - t
+        grid?.let {
+            it.layout(0, 0, w, h)
+            sport?.layout(0, 0, w, h)
+            return
+        }
         val stripH = context.dp(STRIP_H_DP)
         val gapV = context.dp(GAP_V_DP)
         if (portrait) {
@@ -740,13 +746,95 @@ class SahneScreen(
         /** Tiggo 7'deki yan panel yüksekliği (720 dp ekranda bant boyu); dört panelli biçimde içerik bu ölçüde kurulur. */
         const val NATURAL_PANEL_H_DP = 378
         const val EMPTY_ALPHA = 0.45f
-        const val DISABLED_ALPHA = 0.45f
-        const val PICKER_ICON_DP = 26
-        const val PICKER_TITLE_SP = 21f
-        const val PICKER_TITLE_MIN_SP = 15
-        const val PICKER_TITLE_LINE = 1.4f
-        const val PICKER_SUB_SP = 17f
         const val CHIP_PANEL_DP = 52
         const val CHIP_STRIP_DP = 30
     }
+}
+
+/** Şerit öğesi (Sahne şeridi ve ızgaradaki küçük kontroller): APP iki uygulamalık çift; diğerleri kendi kutucuğunun [StripSource] özetiyle. */
+internal fun buildStripItem(activity: Activity, slot: SahneSlot): Pair<View, List<LauncherWidget>> {
+    if (slot.type == WidgetType.APP) {
+        val pkgs = SahneSlots.appPackages(slot.extra)
+        val tiles = listOf(
+            AppShortcutTile(activity, pkgs[0], slot.id + "_a"),
+            AppShortcutTile(activity, pkgs[1], slot.id + "_b"),
+        ).onEach { it.applySpan(Span(2, 2)) }
+        return AppPairStripView(activity, tiles) to tiles
+    }
+    val span = SahneForm.stripSpan(slot.type)
+    val widget = WidgetFactory.create(activity, PlacedWidget(slot.id, slot.type, span, slot.extra)).also { it.applySpan(span) }
+    val source = widget as? StripSource
+    val fallback = StripState(activity.getString(slot.type.label), "", slot.type.icon)
+    var anchor: View? = null
+    val item = StripItemView(activity,
+        onTap = { part ->
+            val a = anchor
+            if (source == null) widget.view.performClick() else if (a != null) source.stripTapFrom(a, part) else source.stripTap(part)
+        },
+        onLong = { source?.stripLongPress() ?: false },
+        type = slot.type,
+    )
+    anchor = item
+    if (source != null) source.onStripChanged = { item.bind(source.stripState() ?: fallback) }
+    item.bind(source?.stripState() ?: fallback)
+    return item to listOf(widget)
+}
+
+/**
+ * Seçici kutusu: ikon ve ad tek satırda, altında küçük ikinci satır ([sub]: "Zaten ekranda" / "Şu an") yalnız gerektiğinde.
+ * Tek ikon dili (ince çizgili Sahne ikonları), tek başlık ölçüsü. [here]: yuvadaki tür (vurgulu); ![ok]: soluk.
+ */
+internal fun sahnePickerTile(activity: Activity, type: WidgetType, here: Boolean, ok: Boolean, sub: String, onClick: () -> Unit): View =
+    sahnePickerTile(activity, sahneIconFor(type.icon), type.label, here, ok, sub, onClick)
+
+/** Seçici kutusu, türü olmayan öğe için (ör. ızgaradaki 3D araç): ikon ve ad doğrudan. */
+internal fun sahnePickerTile(
+    activity: Activity,
+    @androidx.annotation.DrawableRes iconRes: Int,
+    @androidx.annotation.StringRes labelRes: Int,
+    here: Boolean,
+    ok: Boolean,
+    sub: String,
+    onClick: () -> Unit,
+): View {
+    val ink = if (ok || here) LauncherTheme.TEXT else LauncherTheme.TEXT_SECONDARY
+    return LinearLayout(activity).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        background = rounded(context, LauncherTheme.CONTROL, Sahne.CONTROL_RADIUS_DP, if (here) LauncherTheme.ACCENT else 0)
+        setPadding(context.dp(14), 0, context.dp(12), 0)
+        addView(icon(context, iconRes, SahnePicker.ICON_DP, ink))
+        addView(LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(text(context, SahnePicker.TITLE_SP, ink, medium = true).apply {
+                setText(labelRes)
+                // Tek satır: uzun ad (ör. "Uygulama kısayolu") kesilmesin diye yazı kutuya sığana dek küçülür.
+                // Otomatik küçültme sabit yükseklik ister (wrap_content'te güvenilmez): bir satırlık yükseklik verilir.
+                setAutoSizeTextTypeUniformWithConfiguration(SahnePicker.TITLE_MIN_SP, SahnePicker.TITLE_SP.toInt(), 1,
+                    android.util.TypedValue.COMPLEX_UNIT_SP)
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, android.util.TypedValue.applyDimension(
+                android.util.TypedValue.COMPLEX_UNIT_SP, SahnePicker.TITLE_SP * SahnePicker.TITLE_LINE, resources.displayMetrics).toInt()))
+            if (sub.isNotEmpty()) addView(text(context, SahnePicker.SUB_SP, LauncherTheme.TEXT_SECONDARY).apply {
+                text = sub
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            }, sheetFullWidth())
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = context.dp(10) })
+        alpha = if (ok || here) 1f else SahnePicker.DISABLED_ALPHA
+        contentDescription = if (sub.isEmpty()) context.getString(labelRes) else context.getString(labelRes) + ", " + sub
+        isClickable = true
+        isFocusable = true
+        setOnClickListener { onClick() }
+        pressFeedback()
+    }
+}
+
+/** Seçici kutusu ölçüleri (Sahne ve ızgara aynı). */
+internal object SahnePicker {
+    const val ICON_DP = 26
+    const val TITLE_SP = 21f
+    const val TITLE_MIN_SP = 15
+    const val TITLE_LINE = 1.4f
+    const val SUB_SP = 17f
+    const val DISABLED_ALPHA = 0.45f
 }

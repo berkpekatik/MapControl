@@ -133,6 +133,13 @@ class DriveModesTest {
         assertEquals(false, CarConfigMath.steerHeat(intArrayOf(0x01, 0, 0, 0, 0, 0, 0, 0)))
     }
 
+    @Test fun steerButtonOfferedOnlyWhenConfigSaysYes() {
+        // Yapılandırma okunamazsa (null) düğme yok: ısıtıcısı olmayan araca 160 ← 1 gitmesin.
+        assertTrue(SteerHeatLogic.offered(true))
+        assertFalse(SteerHeatLogic.offered(false))
+        assertFalse(SteerHeatLogic.offered(null))
+    }
+
     @Test fun steerToggleSendsOnlyWhenDifferentAndNotTwiceInTheGap() {
         assertEquals(SteerHeatLogic.Action.SEND, SteerHeatLogic.decide(0, wantOn = true, nowMs = 10_000, lastSentMs = null))
         assertEquals(SteerHeatLogic.Action.SEND, SteerHeatLogic.decide(1, wantOn = false, nowMs = 10_000, lastSentMs = null))

@@ -1,6 +1,8 @@
 package com.mapcontrol.launcher
 
-import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -47,15 +49,37 @@ class CarTapProjectionTest {
         assertNull(CarTapProjection.hit(c, faces, 5f, 790f))
     }
 
-    // --- Gerçek modeldeki cam hatları (model hazırlanırken düğüm extras'ına yazılır) ---
-
+    // Synthetic outlines exercise the asset extras, slope and rear-window corner
+    // without requiring the retired third-party GLB in the unit test suite.
     private val glb: ByteArray by lazy {
-        listOf("src/main/assets/car3d/jaecoo7.glb", "app/src/main/assets/car3d/jaecoo7.glb").map(::File).first { it.exists() }.readBytes()
+        val nodes = JSONArray()
+        for ((i, name) in windowNames.withIndex()) {
+            val side = if (i % 2 == 0) 1.0 else -1.0
+            val front = i < 2
+            val back = if (front) 0.0 else -0.88
+            val nose = if (front) .88 else -.10
+            val outline = JSONArray(listOf(
+                .78 * side, .31, back,
+                .78 * side, .30, nose,
+                .75 * side, .38, nose - .03,
+                .63 * side, .73, nose - .43,
+                .63 * side, .73, back + .10,
+                .70 * side, .57, back + .01,
+            ))
+            nodes.put(JSONObject().put("children", JSONArray(listOf(nodes.length() + 1)))
+                .put("translation", JSONArray(listOf(0.0, .8, 0.0))))
+            nodes.put(JSONObject().put("name", name)
+                .put("extras", JSONObject().put("tapOutline", outline)))
+        }
+        val bytes = JSONObject().put("nodes", nodes).toString().toByteArray()
+        ByteBuffer.allocate(20 + bytes.size).order(ByteOrder.LITTLE_ENDIAN)
+            .putInt(0x46546c67).putInt(2).putInt(20 + bytes.size)
+            .putInt(bytes.size).putInt(0x4e4f534a).put(bytes).array()
     }
 
     /** Camın model uzayındaki hattı: düğüm koordinatı + kapı düğümünün ötelemesi (camlar kapının çocuğu, dönüş yok). */
     private fun worldOutline(name: String): List<FloatArray> {
-        val len = java.nio.ByteBuffer.wrap(glb).order(java.nio.ByteOrder.LITTLE_ENDIAN).getInt(12)
+        val len = ByteBuffer.wrap(glb).order(ByteOrder.LITTLE_ENDIAN).getInt(12)
         val nodes = JSONObject(String(glb, 20, len, Charsets.UTF_8)).getJSONArray("nodes")
         val index = (0 until nodes.length()).first { nodes.getJSONObject(it).optString("name") == name }
         val parent = (0 until nodes.length()).map { nodes.getJSONObject(it) }
@@ -73,7 +97,7 @@ class CarTapProjectionTest {
         for (n in windowNames) assertTrue("$n: ${all[n]?.size}", (all[n]?.size ?: 0) >= 5)
     }
 
-    @Test fun tappingTheMiddleOfEachRealWindowHitsIt() {
+    @Test fun tappingTheMiddleOfEachWindowHitsIt() {
         val faces = windowNames.mapIndexed { i, n -> CarTapProjection.outlineFace(i, worldOutline(n)) }
         for ((i, f) in faces.withIndex()) {
             val side = if (f.corners[0][0] > 0f) 1f else -1f

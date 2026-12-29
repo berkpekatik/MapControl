@@ -1,6 +1,7 @@
 package com.mapcontrol.launcher
 
 import android.app.Activity
+import android.content.Intent
 import android.content.res.Configuration
 import android.os.Bundle
 import android.view.Gravity
@@ -157,6 +158,7 @@ class HomeLauncherActivity : Activity() {
         LauncherSafeArea.applyFrom(this, intent)
         LauncherBottomBar.applyFrom(this, intent)
         NightBackground.load(this)
+        CardStylePrefs.load(this)
         LauncherTheme.applyFrom(systemConfig, ThemeMode.read(this))
         // Sürüş modu vurgusu: seçenek kapalıysa varsayılan vurgu; demo isteği ilk kurulumda hemen uygulanır.
         refreshDrivePrefs()
@@ -205,7 +207,7 @@ class HomeLauncherActivity : Activity() {
             rootLayout = this
             orientation = LinearLayout.VERTICAL
             // Taslak ölçüleri (başlık 12dp'den, orta alan 108dp'den başlar); cam gölgeleri taşabilsin diye kırpma yok.
-            background = SahneGround()
+            background = SahneGround(publishBackdrop = true)
             clipChildren = false
             clipToPadding = false
             setPadding(dp(24), dp(12), dp(24), dp(20))
@@ -287,6 +289,10 @@ class HomeLauncherActivity : Activity() {
         LauncherDemo.applyDriveMode(intent)
         LauncherDemo.applyMoving(intent)
         LauncherDemo.applyPreview(intent)
+        if (LauncherDemo.enabled && ::sahne.isInitialized && intent != null) {
+            val duration = intent.getIntExtra(LauncherDemo.EXTRA_HEADLAMP_FLASH_MS, 0)
+            if (duration > 0) sahne.flashHeadlamps(duration)
+        }
         SportSpeedLog.applyFrom(this, intent)
         // Demo: çalışırken araç profili değişirse (satır sayısı değişir) yeniden kurulur.
         if (LauncherDemo.enabled && intent?.hasExtra(VehicleProfile.EXTRA_PROFILE) == true) {
@@ -366,6 +372,7 @@ class HomeLauncherActivity : Activity() {
         refreshDrivePrefs()
         if (!driveAccentOn) LauncherTheme.driveMode = DriveAccent.NORMAL
         NightBackground.load(this)
+        CardStylePrefs.load(this)
         LauncherTheme.applyFrom(systemConfig, ThemeMode.read(this))
         window.decorView.setBackgroundColor(LauncherTheme.GROUND)
         rootLayout?.setBackgroundColor(LauncherTheme.GROUND)
@@ -391,7 +398,7 @@ class HomeLauncherActivity : Activity() {
         fixedWidgets = listOfNotNull(header, ourBar, callBanner)
 
         // Orta alan yeni jetonlarla baştan kurulur (örtünün altında); düzen ve mod aynı kalır.
-        rootLayout?.background = SahneGround()
+        rootLayout?.background = SahneGround(publishBackdrop = true)
         val old = sahne
         if (started) old.onHidden()
         old.release()
@@ -634,6 +641,8 @@ class HomeLauncherActivity : Activity() {
         editHelper.setText(when {
             ::sahne.isInitialized && sahne.sportShown -> R.string.launcher_sport_helper_edit
             activeMode == LayoutMode.DRIVE -> R.string.launcher_sahne_helper_drive
+            // Izgara (Tiggo 7): sürükle-bırak, köşeden boyut, boşluğa dokunup ekleme.
+            ::sahne.isInitialized && sahne.gridMode -> R.string.launcher_grid_helper
             else -> R.string.launcher_sahne_helper_park
         })
         // Tek düzen ("Sürüşte ayrı düzen" kapalı): Park | Sürüş seçici gizlenir, yalnızca tek düzen düzenlenir.
@@ -717,7 +726,7 @@ class HomeLauncherActivity : Activity() {
     override fun onResume() {
         super.onResume()
         hideSystemBars()
-        // Açılışta (MapControlService) ana ekran istendi: göründüğü onaylanır, tekrar denenmez.
+        // Açılışta (MapControlService) ana ekran istendiyse 5 sn önde kalınca ya da kullanıcı dokununca onaylanır.
         LauncherEdition.onLauncherShown(this)
         resumed = true
         // MapControl "Ana ekran" sekmesinde tema/alt çubuk/düzen tercihleri değiştiyse (renkler ve çubuklar kurulumda okunur) yeniden kur.
@@ -755,7 +764,18 @@ class HomeLauncherActivity : Activity() {
         ThemeTransition.retheme(this)
     }
 
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        com.mapcontrol.util.UiLaunchConfirm.onUserAction(this)
+    }
+
+    override fun onUserLeaveHint() {
+        com.mapcontrol.util.UiLaunchConfirm.onUserAction(this)
+        super.onUserLeaveHint()
+    }
+
     override fun onPause() {
+        com.mapcontrol.util.UiLaunchConfirm.onPaused(this)
         resumed = false
         welcome?.finish()
         welcomeArmUntil = 0L
@@ -1183,8 +1203,11 @@ class HomeLauncherActivity : Activity() {
     }
 
     private fun openSettings() {
-        // Doğrudan MapControl ayarları; ayar ekranı olmayan derlemede launcher paneli.
-        if (LauncherEdition.HAS_SETTINGS) LauncherEdition.openSettings(this) else settings.show()
+        if (LauncherEdition.HAS_SETTINGS) {
+            startActivity(Intent(this, LauncherSettingsActivity::class.java), TaskSwitch.options(this))
+        } else {
+            settings.show()
+        }
     }
 
     /**

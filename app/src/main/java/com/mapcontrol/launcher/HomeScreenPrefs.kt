@@ -25,11 +25,14 @@ object HomeScreenPrefs {
     private const val KEY_CAR_MODEL = "car_model"
     private const val KEY_CAR_3D = "car_3d"
     private const val KEY_T7_AIR_BUTTONS = "t7_air_buttons"
+    private const val KEY_SEAT_CLIMATE_WAKE = "seat_climate_wake"
     const val KEY_HEADLIGHT_BEAM = "headlight_beam"
     const val KEY_CAR_LAMP_MODE = "car_lamp_mode"
     private const val KEY_TIGGO8_3D = "tiggo8_3d"
     private const val KEY_TIGGO8_PM_3D = "tiggo8_pm_3d"
     private const val KEY_TIGGO7_PM_3D = "tiggo7_pm_3d"
+    private const val KEY_JAECOO7_3D = "jaecoo7_3d"
+    private const val KEY_OMODA5_3D = "omoda5_3d"
     private const val KEY_TIGGO7_3D = "tiggo7_3d"
 
     /** "Araç ekranı": 0 = Otomatik (ekrandan), 1 = Tiggo 7, 2 = Tiggo 8, 3 = Dikey (Jaecoo). Launcher bir sonraki öne gelişinde yeniden kurulur. */
@@ -67,6 +70,8 @@ object HomeScreenPrefs {
             .let { if (it in CarModel.OVERRIDE_AUTO..CarModel.OVERRIDE_MAX) it else CarModel.OVERRIDE_AUTO }
 
     @JvmStatic @StringRes fun model3dTitle(context: Context): Int = when (CarModel.compute(context)) {
+        CarModel.JAECOO7 -> R.string.home_screen_jaecoo7_3d
+        CarModel.OMODA5 -> R.string.home_screen_omoda5_3d
         CarModel.TIGGO7_PM -> R.string.home_screen_tiggo7_pm_3d
         CarModel.TIGGO8, CarModel.TIGGO8_PM -> R.string.home_screen_tiggo8_3d
         else -> R.string.home_screen_tiggo7_3d
@@ -74,32 +79,40 @@ object HomeScreenPrefs {
 
     @JvmStatic @StringRes fun model3dHelp(context: Context, enabled: Boolean): Int =
         when (CarModel.compute(context)) {
+            CarModel.JAECOO7 -> if (enabled) R.string.home_screen_jaecoo7_3d_help_on else R.string.home_screen_jaecoo7_3d_help_off
+            CarModel.OMODA5 -> if (enabled) R.string.home_screen_omoda5_3d_help_on else R.string.home_screen_omoda5_3d_help_off
             CarModel.TIGGO7_PM -> if (enabled) R.string.home_screen_tiggo7_pm_3d_help_on else R.string.home_screen_tiggo7_pm_3d_help_off
             CarModel.TIGGO8, CarModel.TIGGO8_PM -> if (enabled) R.string.home_screen_tiggo8_3d_help_on else R.string.home_screen_tiggo8_3d_help_off
             else -> if (enabled) R.string.home_screen_tiggo7_3d_help_on else R.string.home_screen_tiggo7_3d_help_off
         }
 
-    @JvmStatic fun supportsModel3d(context: Context): Boolean =
-        CarModel.compute(context) in setOf(CarModel.TIGGO, CarModel.TIGGO7_PM, CarModel.TIGGO8, CarModel.TIGGO8_PM)
+    @JvmStatic fun supportsModel3d(context: Context): Boolean = when (CarModel.compute(context)) {
+        CarModel.JAECOO7 -> JaecooModelAssets.isAvailable(context)
+        else -> true
+    }
 
-    /** Independent 3D/2D selections: changing Tiggo 7 never changes the saved Tiggo 8 choice. Tiggo 7 starts in 2D until tested on the car. */
+    /** Independent 3D/2D selections: changing Tiggo 7 never changes the saved Tiggo 8 choice. Tiggo 7, Omoda 5 and Jaecoo 7 start in 2D until tested on the car. */
     @JvmStatic fun model3d(context: Context): Boolean = model3d(context, CarModel.compute(context))
 
     fun model3d(context: Context, model: CarModel): Boolean = when (model) {
+        CarModel.JAECOO7 -> JaecooModelAssets.isAvailable(context) &&
+            context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean(KEY_JAECOO7_3D, false)
+        CarModel.OMODA5 -> context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getBoolean(KEY_OMODA5_3D, false)
         CarModel.TIGGO7_PM -> context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getBoolean(KEY_TIGGO7_PM_3D, true)
         CarModel.TIGGO -> context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getBoolean(KEY_TIGGO7_3D, false)
         CarModel.TIGGO8 -> tiggo8Model3d(context)
         CarModel.TIGGO8_PM -> context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getBoolean(KEY_TIGGO8_PM_3D, true)
-        else -> false
     }
 
     @JvmStatic fun setModel3d(context: Context, use3d: Boolean) {
         val key = when (CarModel.compute(context)) {
+            CarModel.JAECOO7 -> KEY_JAECOO7_3D
+            CarModel.OMODA5 -> KEY_OMODA5_3D
             CarModel.TIGGO7_PM -> KEY_TIGGO7_PM_3D
             CarModel.TIGGO -> KEY_TIGGO7_3D
             CarModel.TIGGO8 -> KEY_TIGGO8_3D
             CarModel.TIGGO8_PM -> KEY_TIGGO8_PM_3D
-            else -> return
         }
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().putBoolean(key, use3d).apply()
     }
@@ -168,6 +181,19 @@ object HomeScreenPrefs {
             .edit().putInt(KEY_CAR_LAMP_MODE, CarLampMode.fromIndex(mode).index).apply()
     }
 
+    /**
+     * "Koltuk komutunda klimayı uyandır": true = koltuk ısıtma/soğutma ve direksiyon ısıtma yazmasından önce HVAC 9 ← 1
+     * gönderilir (OEM klima uygulaması gibi; bazı araçlarda, ör. Omoda 5 Pro, bu olmadan koltuk komutu tutmuyor). Varsayılan
+     * kapalı: Tiggo 7'de bu değer OEM klima panelini açar ve hangi aracın gerektirdiği model kodundan güvenle ayrılamıyor.
+     * Launcher ve konfor otomasyonu ([com.mapcontrol.vehicle.ClimateAutomationEngine]) her yazmada okur; yeniden kurulum gerekmez.
+     */
+    @JvmStatic fun seatClimateWake(context: Context): Boolean =
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getBoolean(KEY_SEAT_CLIMATE_WAKE, false)
+
+    @JvmStatic fun setSeatClimateWake(context: Context, on: Boolean) {
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().putBoolean(KEY_SEAT_CLIMATE_WAKE, on).apply()
+    }
+
     @JvmStatic fun climateWholeDegree(context: Context): Boolean =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getBoolean(KEY_CLIMATE_WHOLE_DEGREE, false)
 
@@ -223,6 +249,7 @@ object HomeScreenPrefs {
 
     @JvmStatic fun carColorTitle(context: Context): String {
         val modelName = when (CarModel.compute(context)) {
+            CarModel.OMODA5 -> R.string.home_screen_car_model_omoda5
             CarModel.TIGGO7_PM -> com.mapcontrol.R.string.home_screen_car_model_tiggo7_pm
             CarModel.TIGGO -> com.mapcontrol.R.string.home_screen_car_model_tiggo
             CarModel.TIGGO8 -> com.mapcontrol.R.string.home_screen_car_model_tiggo8

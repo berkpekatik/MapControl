@@ -12,6 +12,9 @@ internal enum class GlassAction {
     SHADE_OPEN, SHADE_CLOSE, ROOF_TILT, ROOF_HALF, ROOF_FULL, ROOF_CLOSE,
 }
 
+internal fun GlassAction.allowedOnCompactRoof(): Boolean =
+    this == GlassAction.ROOF_TILT || this == GlassAction.ROOF_CLOSE
+
 /** Balonda düğme yerine ya da düğmelerin üstünde gösterilen durum / neden. */
 internal enum class GlassNote {
     NO_DATA, UNSUPPORTED, ACCESSORY_POWER, CAR_LOCKED, WINDOW_LOCK, DOOR_OPEN,

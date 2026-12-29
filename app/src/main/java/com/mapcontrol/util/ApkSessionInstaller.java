@@ -2,7 +2,9 @@ package com.mapcontrol.util;
 
 import android.app.Activity;
 import android.app.PendingIntent;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentSender;
 import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
 import android.os.Build;
@@ -78,40 +80,38 @@ public final class ApkSessionInstaller {
             throw new IllegalArgumentException("APK dosyası yok: " + apkFile.getAbsolutePath());
         }
 
-        PackageInstaller packageInstaller = activity.getPackageManager().getPackageInstaller();
+        Intent callback = new Intent(activity, activity.getClass());
+        callback.setAction(ACTION_SESSION_RESULT);
+
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            flags |= PendingIntent.FLAG_MUTABLE;
+        }
+        commit(activity, apkFile, PendingIntent.getActivity(activity, REQUEST_CODE, callback, flags).getIntentSender());
+    }
+
+    /** Session açar, APK'yı yazar ve sonucu {@code result}'a göndererek commit eder. Bloklar. Session numarasını döner. */
+    public static int commit(@NonNull Context context, @NonNull File apkFile, @NonNull IntentSender result)
+            throws Exception {
+        PackageInstaller packageInstaller = context.getPackageManager().getPackageInstaller();
         PackageInstaller.SessionParams params =
                 new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             params.setInstallReason(PackageManager.INSTALL_REASON_DEVICE_SETUP);
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            try {
-                android.app.admin.DevicePolicyManager dpm =
-                        (android.app.admin.DevicePolicyManager) activity.getSystemService(Activity.DEVICE_POLICY_SERVICE);
-                if (dpm != null && dpm.isDeviceOwnerApp(activity.getPackageName())) {
-                    params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);
-                }
-            } catch (Throwable ignored) {
-            }
+        boolean deviceOwner = isDeviceOwner(context);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && deviceOwner) {
+            params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);
         }
 
         int sessionId = packageInstaller.createSession(params);
         PackageInstaller.Session session = packageInstaller.openSession(sessionId);
         try {
             writeApk(apkFile, session);
-
-            Intent callback = new Intent(activity, activity.getClass());
-            callback.setAction(ACTION_SESSION_RESULT);
-
-            int flags = PendingIntent.FLAG_UPDATE_CURRENT;
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                flags |= PendingIntent.FLAG_MUTABLE;
-            }
-            PendingIntent pending = PendingIntent.getActivity(activity, REQUEST_CODE, callback, flags);
-            session.commit(pending.getIntentSender());
+            session.commit(result);
             DiagJournal.event("kurulum", "session commit: " + apkFile.getName() + " " + (apkFile.length() >> 10) + " KB"
-                    + " sessiz(cihaz sahibi)=" + (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-                    && isDeviceOwner(activity)));
+                    + " cihaz sahibi=" + deviceOwner);
+            return sessionId;
         } catch (Exception e) {
             DiagJournal.event("kurulum", "session hatasi: " + apkFile.getName() + " " + e);
             try {
@@ -179,18 +179,18 @@ public final class ApkSessionInstaller {
 
     @SuppressWarnings("deprecation")
     @Nullable
-    private static Intent readConfirmIntent(Bundle extras) {
+    public static Intent readConfirmIntent(Bundle extras) {
         if (Build.VERSION.SDK_INT >= 33) {
             return extras.getParcelable(Intent.EXTRA_INTENT, Intent.class);
         }
         return extras.getParcelable(Intent.EXTRA_INTENT);
     }
 
-    private static boolean isDeviceOwner(Activity activity) {
+    private static boolean isDeviceOwner(Context context) {
         try {
             android.app.admin.DevicePolicyManager dpm =
-                    (android.app.admin.DevicePolicyManager) activity.getSystemService(Activity.DEVICE_POLICY_SERVICE);
-            return dpm != null && dpm.isDeviceOwnerApp(activity.getPackageName());
+                    (android.app.admin.DevicePolicyManager) context.getSystemService(Context.DEVICE_POLICY_SERVICE);
+            return dpm != null && dpm.isDeviceOwnerApp(context.getPackageName());
         } catch (Throwable t) {
             return false;
         }

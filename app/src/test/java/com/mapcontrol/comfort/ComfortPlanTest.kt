@@ -1,4 +1,4 @@
-package com.vnoisy.devfort
+package com.mapcontrol.comfort
 
 import com.mapcontrol.launcher.TrunkMath
 import org.junit.Assert.assertEquals

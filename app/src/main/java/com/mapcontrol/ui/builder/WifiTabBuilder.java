@@ -259,6 +259,8 @@ public class WifiTabBuilder {
     }
 
     private void scanWifiNetworks() {
+        // Gecikmiş tarama, kullanıcı başka sekmeye geçtikten sonra izin istemesin.
+        if (!wifiTabContent.isAttachedToWindow()) return;
         if (wifiManager == null) {
             callback.log("WifiManager bulunamadı");
             Toast.makeText(context, R.string.wifi_manager_missing, Toast.LENGTH_SHORT).show();

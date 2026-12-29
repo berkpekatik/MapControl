@@ -4,7 +4,7 @@ import com.desaysv.ivi.extra.project.carinfo.CarSettingID
 import com.desaysv.ivi.extra.project.carinfo.HvacID
 import com.desaysv.ivi.extra.project.carinfo.NewEnergyID
 import com.desaysv.ivi.vdb.event.id.carinfo.VDEventCarInfo
-import com.vnoisy.devfort.ParkGate
+import com.mapcontrol.comfort.ParkGate
 import com.mapcontrol.vehicle.VehicleQuickControls
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -138,8 +138,8 @@ class WidgetWritePolicyTest {
         assertFalse(WidgetWritePolicy.gate(true, false))
         val unverified = WidgetWritePolicy.ENTRIES.filter { !it.verified }.map { it.widget }.toSet()
         // ClimatePower (HVAC 18) araç testi için açıldı (ClimateWriter.CLIMATE_POWER_WRITE_VERIFIED, OEM güç düğmesiyle aynı yazma).
-        assertEquals(setOf("ClimateTempDriver", "ClimateTempPassenger", "ClimateAc", "ClimateAuto", "ClimateFan",
-            "RearSpeaker", "SportAmbient", "SteerHeat"), unverified)
+        assertEquals(setOf("ClimateTempDriver", "ClimateTempPassenger", "ClimateAc", "ClimateFan",
+            "RearSpeaker", "SportAmbient"), unverified)
         // Park halinde bile geçmez.
         for (e in WidgetWritePolicy.ENTRIES.filter { !it.verified }) {
             val v = WidgetWritePolicy.evaluate(e.module, e.id, e.values.first(), parked)

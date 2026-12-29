@@ -210,7 +210,7 @@ class HeaderBar(
     private fun surface(radiusDp: Float): android.graphics.drawable.Drawable =
         // Spor: sol düğmelerdeki talaşlı metal çerçevenin hap biçimi (hava ve bağlantı kapsülü aynı dilde).
         if (sport) SportBezelPillDrawable(context)
-        else GlassDrawable(context, radiusDp, shadow = 0.55f, control = true)
+        else containerGlass(context, radiusDp, shadow = 0.55f, control = true)
 
     /** Sahne yazı stilleri: ince büyük saat, orta ağırlıkta tarih ve hava (taslak ölçüleri). */
     private fun styleTexts() {
