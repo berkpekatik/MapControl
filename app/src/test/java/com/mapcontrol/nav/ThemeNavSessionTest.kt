@@ -1,0 +1,112 @@
+package com.mapcontrol.nav
+
+import com.mapcontrol.launcher.NavDistance
+import com.mapcontrol.launcher.NavManeuver
+import com.mapcontrol.launcher.NavigationSource
+import com.mapcontrol.launcher.NavigationState
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class ThemeNavSessionTest {
+    private var now = 0L
+    private val log = mutableListOf<String>()
+    private val session = ThemeNavSession(ThemeNavSender(RecordingThemeTransport(log), false) {}) { now }
+
+    private fun notification(
+        pkg: String = NavigationSource.GOOGLE_MAPS,
+        maneuver: NavManeuver = NavManeuver.RIGHT,
+        meters: Int = 300,
+        minutes: Int? = 12,
+        arrival: String? = "23:16",
+    ) = mapOf(
+        pkg to NavigationState(
+            active = true, maneuver = maneuver, distance = NavDistance(meters.toString(), "m", meters),
+            street = "D6", arrivalTime = arrival, remainingMinutes = minutes, sourcePackage = pkg, updatedAtMs = 1L,
+        ),
+    )
+
+    private fun screen(distance: String = "150") = YandexNavSnapshot(
+        true, distance, "m", "D6", null, "23:16", "12 dk", null, null, null,
+    )
+
+    private fun texts() = log.filter { it.startsWith("text ") }
+
+    @Test fun offByDefaultNothingReachesTheCar() {
+        session.onRoutes(notification())
+        session.onYandex(screen(), null)
+        session.setEnabled(false)
+        assertEquals(emptyList<String>(), log)
+    }
+
+    @Test fun routeIsSentWhenSwitchedOn() {
+        session.setEnabled(true)
+        session.onRoutes(notification())
+        // 3 (sağ) + 32 × 3 (300 m içinde)
+        assertEquals(listOf("text 99|300 m|12 dk · 23:16|D6"), texts())
+    }
+
+    @Test fun routeEndClearsTheGauge() {
+        session.setEnabled(true)
+        session.onRoutes(notification())
+        log.clear()
+        session.onRoutes(emptyMap())
+        assertEquals(themeClearSet, log)
+    }
+
+    @Test fun switchingOffClearsTheGaugeAndIgnoresLaterRoutes() {
+        session.setEnabled(true)
+        session.onRoutes(notification())
+        log.clear()
+        session.setEnabled(false)
+        session.onRoutes(notification(meters = 100))
+        assertEquals(themeClearSet, log)
+    }
+
+    @Test fun unknownTurnDoesNotKeepThePreviousArrow() {
+        session.setEnabled(true)
+        session.onRoutes(notification())
+        session.onRoutes(notification(maneuver = NavManeuver.UNKNOWN, meters = 280))
+        assertEquals("text 0|280 m|12 dk · 23:16|D6", texts().last())
+    }
+
+    @Test fun tripTimeMissingForAMomentIsKeptButNotForLong() {
+        session.setEnabled(true)
+        session.onRoutes(notification())
+        now = 1_000
+        session.onRoutes(notification(meters = 290, minutes = null, arrival = null))
+        assertEquals("text 99|290 m|12 dk · 23:16|D6", texts().last())
+        now = 12_000
+        session.onRoutes(notification(meters = 280, minutes = null, arrival = null))
+        assertEquals("text 99|280 m||D6", texts().last())
+    }
+
+    @Test fun yandexFeedSuppliesTheArrowTheNotificationLacks() {
+        session.setEnabled(true)
+        session.onRoutes(
+            notification(NavigationSource.YANDEX_MAPS, NavManeuver.UNKNOWN, 150, minutes = null, arrival = null),
+        )
+        session.onYandex(screen(), YandexClusterFeed.Frame(screen(), NavManeuver.LEFT, 0L))
+        // 2 (sol) + 32 × 5 (150 m içinde)
+        assertEquals("text 162|150 m|12 dk · 23:16|D6", texts().last())
+    }
+
+    @Test fun yandexScreenAloneShowsDistanceButNoArrow() {
+        session.setEnabled(true)
+        session.onYandex(screen(), null)
+        assertEquals("text 0|150 m|12 dk · 23:16|D6", texts().last())
+    }
+
+    @Test fun feedArrowOfAnotherStepIsNotUsed() {
+        session.setEnabled(true)
+        session.onYandex(screen("150"), YandexClusterFeed.Frame(screen("900"), NavManeuver.LEFT, 0L))
+        assertEquals("text 0|150 m|12 dk · 23:16|D6", texts().last())
+    }
+
+    @Test fun yandexRouteEndingOnScreenClears() {
+        session.setEnabled(true)
+        session.onYandex(screen(), null)
+        log.clear()
+        session.onYandex(YandexNavSnapshot.inactive(), null)
+        assertEquals(themeClearSet, log)
+    }
+}
