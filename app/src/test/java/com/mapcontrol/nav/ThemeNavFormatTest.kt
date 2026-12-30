@@ -106,6 +106,9 @@ class ThemeNavFormatTest {
         assertEquals("13:26", ThemeNavFormat.tripText(null, "1:26 PM"))
         assertEquals("09:05", ThemeNavFormat.tripText(null, "Varış 9.05"))
         assertEquals("", ThemeNavFormat.tripText(null, "yakında"))
+        // Okunamayan varış saati ayraç bırakmasın.
+        assertEquals("12 dk", ThemeNavFormat.tripText(12, "yakında"))
+        assertEquals("12 dk", ThemeNavFormat.tripText(12, " "))
     }
 
     @Test fun contentCarriesEveryField() {

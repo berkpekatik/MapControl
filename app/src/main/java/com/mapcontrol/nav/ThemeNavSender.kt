@@ -61,6 +61,14 @@ internal class ThemeNavSender(
         }
     }
 
+    /** Gönderilmiş sayılanları unutur, sonraki kare baştan gider. Silinmesi gereken bir şey olduğu akılda kalır. */
+    fun forget() {
+        guiding = false
+        textMode = false
+        text = null
+        numeric = null
+    }
+
     /** Hiçbir şey yazılmadıysa bir şey göndermez. */
     fun clear() {
         if (!owned) return
@@ -69,10 +77,7 @@ internal class ThemeNavSender(
         transport.guidance(false)
         transport.cardMode(false)
         transport.numericCard(0, 0, "")
-        guiding = false
-        textMode = false
-        text = null
-        numeric = null
+        forget()
         owned = false
         persistOwned(false)
     }

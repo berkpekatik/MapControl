@@ -102,6 +102,23 @@ class ThemeNavSessionTest {
         assertEquals("text 0|150 m|12 dk · 23:16|D6", texts().last())
     }
 
+    @Test fun projectionOpeningSendsTheCurrentRouteAgain() {
+        session.setEnabled(true)
+        session.onRoutes(notification())
+        log.clear()
+        session.resend()
+        assertEquals(
+            listOf("guidance true", "text 99|300 m|12 dk · 23:16|D6", "mode true", "numeric 3|300|D6"), log,
+        )
+    }
+
+    @Test fun resendWithoutARouteOrWhenOffSendsNothing() {
+        session.resend()
+        session.setEnabled(true)
+        session.resend()
+        assertEquals(emptyList<String>(), log)
+    }
+
     @Test fun yandexRouteEndingOnScreenClears() {
         session.setEnabled(true)
         session.onYandex(screen(), null)

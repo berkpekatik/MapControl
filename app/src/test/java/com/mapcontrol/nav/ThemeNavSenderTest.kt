@@ -91,6 +91,24 @@ class ThemeNavSenderTest {
         assertEquals(fullSet, log)
     }
 
+    @Test fun afterForgetTheSameFrameIsSentAgainWithoutRemarking() {
+        val sender = sender()
+        sender.show(frame())
+        log.clear()
+        sender.forget()
+        sender.show(frame())
+        assertEquals(fullSet.drop(1), log)
+    }
+
+    @Test fun forgettingDoesNotLoseTheNeedToClear() {
+        val sender = sender()
+        sender.show(frame())
+        sender.forget()
+        log.clear()
+        sender.clear()
+        assertEquals(themeClearSet + "owned false", log)
+    }
+
     @Test fun leftoverOfAnEarlierRunIsClearedOnce() {
         val sender = sender(owned = true)
         sender.clear()

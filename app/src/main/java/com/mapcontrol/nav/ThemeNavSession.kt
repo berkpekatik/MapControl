@@ -30,6 +30,13 @@ internal class ThemeNavSession(
         sender.clear()
     }
 
+    /** Gösterge, yansıtma açılmadan gelen iletileri yazmamış olabilir: o anki kare baştan gönderilir. */
+    fun resend() {
+        if (!enabled) return
+        sender.forget()
+        render()
+    }
+
     fun onRoutes(value: Map<String, NavigationState>) {
         if (!enabled) return
         routes = value

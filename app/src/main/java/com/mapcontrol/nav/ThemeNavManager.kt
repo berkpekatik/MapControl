@@ -2,6 +2,8 @@ package com.mapcontrol.nav
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import com.mapcontrol.launcher.NavigationSource
 import com.mapcontrol.launcher.NavigationState
@@ -19,6 +21,8 @@ class ThemeNavManager private constructor(context: Context) {
             prefs.edit().putBoolean(OWNED, it).commit()
         },
     ) { SystemClock.elapsedRealtime() }
+    private val main = Handler(Looper.getMainLooper())
+    private val resend = Runnable { session.resend() }
     private var running = false
     /** Erişilebilirlik okuyucusu arka iş parçacığından da sorar. */
     @Volatile private var listening = false
@@ -51,6 +55,12 @@ class ThemeNavManager private constructor(context: Context) {
         if (listening) session.onYandex(snapshot, frame)
     }
 
+    private fun resendSoon() {
+        if (!listening) return
+        main.removeCallbacks(resend)
+        main.postDelayed(resend, RESEND_AFTER_OPEN_MS)
+    }
+
     private fun apply() {
         val on = running && isEnabled(app)
         // Açıkken önce oturum açılır: dinleyici eklenir eklenmez son durumu verir.
@@ -74,10 +84,16 @@ class ThemeNavManager private constructor(context: Context) {
         private const val ENABLED = "themeNavEnabled"
         private const val HIDE_CARD = "themeNavHideCard"
         private const val OWNED = "themeNavOwned"
+        private const val RESEND_AFTER_OPEN_MS = 1_500L
         private var instance: ThemeNavManager? = null
 
         @JvmStatic @Synchronized fun get(context: Context): ThemeNavManager =
             instance ?: ThemeNavManager(context.applicationContext).also { instance = it }
+
+        /** Göstergeye yansıtma açıldığında çağrılır; ayar kapalıyken bir şey yapmaz. */
+        @JvmStatic fun onProjectionOpened() {
+            instance?.resendSoon()
+        }
 
         @JvmStatic fun isEnabled(context: Context): Boolean = prefs(context).getBoolean(ENABLED, false)
 
