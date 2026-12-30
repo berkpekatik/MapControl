@@ -137,6 +137,19 @@ public class AppBackupTest {
         assertEquals(car.prefs(AppBackup.FILE_SUNROOF).getAll(), other.prefs(AppBackup.FILE_SUNROOF).getAll());
     }
 
+    /** Kadran temasına yol tarifi ayarları taşınır; o araca özgü "yazıldı" işareti taşınmaz. */
+    @Test
+    public void themeNavSettingsTravelButTheOwnedMarkStays() throws Exception {
+        car.main().edit().putBoolean("themeNavEnabled", true).putBoolean("themeNavHideCard", true)
+                .putBoolean("themeNavOwned", true).commit();
+        AppBackup.Plan p = AppBackup.plan(AppBackup.export(car), other);
+        assertTrue(p.errors.toString(), p.ok());
+        p.commit();
+        assertTrue(other.main().getBoolean("themeNavEnabled", false));
+        assertTrue(other.main().getBoolean("themeNavHideCard", false));
+        assertFalse(other.main().contains("themeNavOwned"));
+    }
+
     @Test
     public void oneInvalidFieldWritesNothing() throws Exception {
         AppBackup.Plan p = plan("{\"power\":{\"mode\":5,\"bootAutoStart\":false},\"welcome\":{\"designId\":\"hike\"}}");

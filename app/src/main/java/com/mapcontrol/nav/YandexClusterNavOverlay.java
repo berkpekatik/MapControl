@@ -148,7 +148,7 @@ public final class YandexClusterNavOverlay {
 
     private void applyOnMain(@Nullable YandexNavSnapshot snapshot, boolean hasFreshStep,
             @Nullable YandexClusterFeed.Frame frame) {
-        if (!isEnabled(appContext)) {
+        if (!isEnabled(appContext) || ThemeNavManager.hidesCard(appContext)) {
             hideInternal();
             return;
         }

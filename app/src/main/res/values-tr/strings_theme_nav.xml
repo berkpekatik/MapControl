@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="theme_nav_title">Yol tarifini kadran temasına gönder</string>
+    <string name="theme_nav_description">Yansıtma açıkken dönüş oku, dönüşe kalan mesafe, kalan süre ve varış saati kadran temasında kendi yerlerinde görünür.</string>
+    <string name="theme_nav_hide_card">Göstergedeki yol kartını gizle</string>
+    <string name="theme_nav_hide_card_help">MapControl’ün göstergeye çizdiği yol kartı görünmez; bilgi yalnız temada kalır.</string>
+</resources>

@@ -128,6 +128,7 @@ public class ProjectionTabBuilder {
         createMapSwipeCard(grid);
         createGoogleMapsClusterCard(grid);
         createYandexClusterCard(grid);
+        grid.addCard(ThemeNavCard.create(context));
         syncHudNavigationCard();
         // Donanım okuması arka planda tamamlanınca kart açık sekmede de görünür/gizlenir.
         final com.mapcontrol.nav.HudNavigationManager hud = com.mapcontrol.nav.HudNavigationManager.get(context);
