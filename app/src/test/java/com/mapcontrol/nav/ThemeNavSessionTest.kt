@@ -34,19 +34,19 @@ class ThemeNavSessionTest {
     @Test fun offByDefaultNothingReachesTheCar() {
         session.onRoutes(notification())
         session.onYandex(screen(), null)
-        session.setEnabled(false)
+        session.setSources(google = false, yandex = false)
         assertEquals(emptyList<String>(), log)
     }
 
     @Test fun routeIsSentWhenSwitchedOn() {
-        session.setEnabled(true)
+        session.setSources(google = true, yandex = true)
         session.onRoutes(notification())
         // 3 (sağ) + 32 × 3 (300 m içinde)
         assertEquals(listOf("text 99|300 m|12 dk · 23:16|D6"), texts())
     }
 
     @Test fun routeEndClearsTheGauge() {
-        session.setEnabled(true)
+        session.setSources(google = true, yandex = true)
         session.onRoutes(notification())
         log.clear()
         session.onRoutes(emptyMap())
@@ -54,23 +54,23 @@ class ThemeNavSessionTest {
     }
 
     @Test fun switchingOffClearsTheGaugeAndIgnoresLaterRoutes() {
-        session.setEnabled(true)
+        session.setSources(google = true, yandex = true)
         session.onRoutes(notification())
         log.clear()
-        session.setEnabled(false)
+        session.setSources(google = false, yandex = false)
         session.onRoutes(notification(meters = 100))
         assertEquals(themeClearSet, log)
     }
 
     @Test fun unknownTurnDoesNotKeepThePreviousArrow() {
-        session.setEnabled(true)
+        session.setSources(google = true, yandex = true)
         session.onRoutes(notification())
         session.onRoutes(notification(maneuver = NavManeuver.UNKNOWN, meters = 280))
         assertEquals("text 0|280 m|12 dk · 23:16|D6", texts().last())
     }
 
     @Test fun tripTimeMissingForAMomentIsKeptButNotForLong() {
-        session.setEnabled(true)
+        session.setSources(google = true, yandex = true)
         session.onRoutes(notification())
         now = 1_000
         session.onRoutes(notification(meters = 290, minutes = null, arrival = null))
@@ -81,7 +81,7 @@ class ThemeNavSessionTest {
     }
 
     @Test fun yandexFeedSuppliesTheArrowTheNotificationLacks() {
-        session.setEnabled(true)
+        session.setSources(google = true, yandex = true)
         session.onRoutes(
             notification(NavigationSource.YANDEX_MAPS, NavManeuver.UNKNOWN, 150, minutes = null, arrival = null),
         )
@@ -91,19 +91,19 @@ class ThemeNavSessionTest {
     }
 
     @Test fun yandexScreenAloneShowsDistanceButNoArrow() {
-        session.setEnabled(true)
+        session.setSources(google = true, yandex = true)
         session.onYandex(screen(), null)
         assertEquals("text 0|150 m|12 dk · 23:16|D6", texts().last())
     }
 
     @Test fun feedArrowOfAnotherStepIsNotUsed() {
-        session.setEnabled(true)
+        session.setSources(google = true, yandex = true)
         session.onYandex(screen("150"), YandexClusterFeed.Frame(screen("900"), NavManeuver.LEFT, 0L))
         assertEquals("text 0|150 m|12 dk · 23:16|D6", texts().last())
     }
 
     @Test fun projectionOpeningSendsTheCurrentRouteAgain() {
-        session.setEnabled(true)
+        session.setSources(google = true, yandex = true)
         session.onRoutes(notification())
         log.clear()
         session.resend()
@@ -114,13 +114,46 @@ class ThemeNavSessionTest {
 
     @Test fun resendWithoutARouteOrWhenOffSendsNothing() {
         session.resend()
-        session.setEnabled(true)
+        session.setSources(google = true, yandex = true)
         session.resend()
         assertEquals(emptyList<String>(), log)
     }
 
+    @Test fun onlyYandexSelectedNeverSendsTheGoogleRoute() {
+        session.setSources(google = false, yandex = true)
+        session.onRoutes(notification())
+        assertEquals(emptyList<String>(), log)
+    }
+
+    @Test fun onlyGoogleSelectedNeverSendsYandex() {
+        session.setSources(google = true, yandex = false)
+        session.onRoutes(notification(NavigationSource.YANDEX_MAPS))
+        session.onRoutes(notification(NavigationSource.YANDEX_NAVI))
+        session.onYandex(screen(), YandexClusterFeed.Frame(screen(), NavManeuver.LEFT, 0L))
+        assertEquals(emptyList<String>(), log)
+    }
+
+    @Test fun deselectingTheShownAppSwitchesToTheOtherRoute() {
+        session.setSources(google = true, yandex = true)
+        session.onRoutes(
+            notification(NavigationSource.YANDEX_NAVI, NavManeuver.RIGHT, 500, 30, "23:40") + notification(),
+        )
+        // Eşit zamanda ilk (Yandex) kayıt gösterilir.
+        assertEquals("text 35|500 m|30 dk · 23:40|D6", texts().last())
+        session.setSources(google = true, yandex = false)
+        assertEquals("text 99|300 m|12 dk · 23:16|D6", texts().last())
+    }
+
+    @Test fun deselectingTheShownAppWithoutAnotherRouteClears() {
+        session.setSources(google = true, yandex = true)
+        session.onYandex(screen(), null)
+        log.clear()
+        session.setSources(google = true, yandex = false)
+        assertEquals(themeClearSet, log)
+    }
+
     @Test fun yandexRouteEndingOnScreenClears() {
-        session.setEnabled(true)
+        session.setSources(google = true, yandex = true)
         session.onYandex(screen(), null)
         log.clear()
         session.onYandex(YandexNavSnapshot.inactive(), null)

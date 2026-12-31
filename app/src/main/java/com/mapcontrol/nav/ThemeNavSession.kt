@@ -16,18 +16,29 @@ internal class ThemeNavSession(
 ) {
     /** Yalnız kalan süre ve varış saati için kısa boşlukları örter. */
     private val lastKnown = HudLastKnown(clock)
-    private var enabled = false
+    private var google = false
+    private var yandex = false
+    private val enabled get() = google || yandex
     private var routes: Map<String, NavigationState> = emptyMap()
-    private var yandex = NavigationState.NONE
+    private var yandexScreen = NavigationState.NONE
 
-    /** Kapalıyken kaynaklar yok sayılır; daha önce yazılan bir şey varsa silinir. */
-    fun setEnabled(value: Boolean) {
-        enabled = value
-        if (value) return
-        routes = emptyMap()
-        yandex = NavigationState.NONE
-        lastKnown.reset()
-        sender.clear()
+    /**
+     * Hangi uygulamaların yol tarifi gönderilecek. Hiçbiri seçili değilken kaynaklar yok sayılır;
+     * daha önce yazılan bir şey varsa silinir.
+     */
+    fun setSources(google: Boolean, yandex: Boolean) {
+        val wasEnabled = enabled
+        this.google = google
+        this.yandex = yandex
+        if (!yandex) yandexScreen = NavigationState.NONE
+        if (!enabled) {
+            routes = emptyMap()
+            lastKnown.reset()
+            sender.clear()
+        } else if (wasEnabled) {
+            // Kapalıdan açılırken dinleyici son durumu kendisi verir.
+            render()
+        }
     }
 
     /** Gösterge, yansıtma açılmadan gelen iletileri yazmamış olabilir: o anki kare baştan gönderilir. */
@@ -45,8 +56,8 @@ internal class ThemeNavSession(
 
     /** [frame] varsa ok, yayınla ekran aynı adımı gösterdiğinde ondan gelir. */
     fun onYandex(snapshot: YandexNavSnapshot, frame: YandexClusterFeed.Frame?) {
-        if (!enabled) return
-        yandex = if (snapshot.guidanceActive) NavigationState(
+        if (!yandex) return
+        yandexScreen = if (snapshot.guidanceActive) NavigationState(
             active = true,
             maneuver = frame?.let { GlassTurn.fromFeed(snapshot, it, null) } ?: NavManeuver.UNKNOWN,
             distance = NavParse.parseDistanceOnly(snapshot.formatManeuverLine()),
@@ -59,7 +70,14 @@ internal class ThemeNavSession(
     }
 
     private fun render() {
-        val route = hudRoute(latestNavigation(routes, routes.keys), yandex, "auto")
+        val selected = routes.keys.filterTo(HashSet()) {
+            when (it) {
+                NavigationSource.GOOGLE_MAPS -> google
+                NavigationSource.YANDEX_MAPS, NavigationSource.YANDEX_NAVI -> yandex
+                else -> false
+            }
+        }
+        val route = hudRoute(latestNavigation(routes, selected), yandexScreen, "auto")
         if (!route.active) lastKnown.reset()
         val held = lastKnown.merge(route)
         val content = ThemeNavFormat.content(

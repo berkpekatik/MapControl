@@ -184,8 +184,7 @@ public class GlobalBackService extends AccessibilityService {
 
     private boolean needsYandexRead() {
         return instance == this && (YandexClusterNavOverlay.isEnabled(this)
-                || com.mapcontrol.nav.HudNavigationManager.get(this).needsYandexScraping()
-                || com.mapcontrol.nav.ThemeNavManager.get(this).needsYandexScraping());
+                || com.mapcontrol.nav.HudNavigationManager.get(this).needsYandexScraping());
     }
 
     /** HUD ayarı değişince ortak Yandex okuyucusunu ana iş parçacığında yeniden değerlendirir. */

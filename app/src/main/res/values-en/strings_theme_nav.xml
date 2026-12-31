@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="theme_nav_title">Send directions to the cluster theme</string>
-    <string name="theme_nav_description">While projection is on, the turn arrow, distance to the turn, time left and arrival time appear in their own places in the cluster theme.</string>
-    <string name="theme_nav_hide_card">Hide the route card on the cluster</string>
-    <string name="theme_nav_hide_card_help">MapControl’s own route card is not drawn on the cluster; the information stays in the theme only.</string>
-</resources>
