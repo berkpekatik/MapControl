@@ -272,6 +272,7 @@ class HomeLauncherActivity : Activity() {
     override fun onNewIntent(intent: android.content.Intent?) {
         super.onNewIntent(intent)
         setIntent(intent)
+        refreshDefaultHome() // öndeyken gelen istek onStart'a uğramaz ama görevin gizli işaretini geri koyabilir
         val wasDemo = LauncherDemo.enabled
         LauncherDemo.applyFrom(this, intent)
         if (wasDemo != LauncherDemo.enabled) {
@@ -1137,6 +1138,8 @@ class HomeLauncherActivity : Activity() {
             } catch (t: Throwable) {
                 false
             }
+            // HOME değilken görev son uygulamalarda gizli kalırsa sistem onu silip süreci öldürür.
+            com.mapcontrol.util.LauncherModeManager.syncLauncherTaskVisibility(app, defaultHome)
         }
     }
 

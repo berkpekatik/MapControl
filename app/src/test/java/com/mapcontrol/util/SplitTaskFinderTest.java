@@ -48,6 +48,46 @@ public class SplitTaskFinderTest {
         assertEquals(-1, SplitTaskFinder.lastTaskId(cluster, YX));
     }
 
+    /** Gösterge haritasını taşımak için: ana ekrandaki harita görevi değil, göstergedeki. */
+    @Test
+    public void findsTheClusterTaskOnly() {
+        String google = AppLaunchHelper.GOOGLE_MAPS_PACKAGE;
+        String log = "I wm_create_activity: [0,2,1866," + google + "/" + AppLaunchHelper.GOOGLE_MAPS_CLUSTER_ACTIVITY + ",NULL,NULL,NULL,268435456]\n"
+                + "I wm_new_intent: [0,1,1881," + google + "/.MainActivity,a,b,c,0]\n"
+                + "I wm_resume_activity: [0,3,1900," + YX + "/" + AppLaunchHelper.YANDEX_MAPS_CLUSTER_ACTIVITY + "]\n";
+        assertEquals(1866, SplitTaskFinder.lastClusterTaskId(log, google));
+        assertEquals(1900, SplitTaskFinder.lastClusterTaskId(log, YX));
+        assertEquals(1881, SplitTaskFinder.lastTaskId(log, google));
+        assertEquals(-1, SplitTaskFinder.lastClusterTaskId(log, "ru.yandex.yandexnavi"));
+        assertEquals(-1, SplitTaskFinder.lastClusterTaskId("", google));
+        assertEquals(-1, SplitTaskFinder.lastClusterTaskId(null, google));
+    }
+
+    @Test
+    public void removedClusterTaskDoesNotSwallowTheNextLaunch() {
+        String open = "I wm_create_activity: [0,3,21," + YX + "/" + AppLaunchHelper.YANDEX_MAPS_CLUSTER_ACTIVITY + "]\n";
+        String removed = "I wm_task_removed: [21,removeTask]\n";
+        assertTrue(Arrays.asList(SplitTaskFinder.logcatArgs()).contains("wm_task_removed"));
+        assertEquals(21, SplitTaskFinder.lastClusterTaskId(open + "I wm_task_removed: [210,removeTask]\n", YX));
+        assertEquals(-1, SplitTaskFinder.lastClusterTaskId(open + removed, YX));
+        assertEquals(22, SplitTaskFinder.lastClusterTaskId(open + removed + open.replace(",21,", ",22,"), YX));
+    }
+
+    @Test
+    public void findsTheOpenClusterTaskInTheDump() {
+        String google = AppLaunchHelper.GOOGLE_MAPS_PACKAGE;
+        String dump = "Display #4 (activities from top to bottom):\n"
+                + "      * Task{8c1 #57 visible=true type=standard mode=freeform translucent=false A=10131:x U=0 StackId=57 sz=1}\n"
+                + "        * Hist #0: ActivityRecord{9ff83d7 u0 " + google + "/" + AppLaunchHelper.GOOGLE_MAPS_CLUSTER_ACTIVITY + " t57}\n"
+                + "Display #0 (activities from top to bottom):\n"
+                + "        * Hist #0: ActivityRecord{11aa u0 " + google + "/com.google.android.maps.MapsActivity t41}\n";
+        assertEquals(57, SplitTaskFinder.openClusterTaskId(dump, google));
+        assertEquals(-1, SplitTaskFinder.openClusterTaskId(dump, YX));
+        assertEquals(-1, SplitTaskFinder.openClusterTaskId(dump, "com.mapcontrol"));
+        assertEquals(-1, SplitTaskFinder.openClusterTaskId("Permission Denial: can't dump", google));
+        assertEquals(-1, SplitTaskFinder.openClusterTaskId(null, google));
+    }
+
     /** Gösterge filtresi pakete bağlı: başka pakette aynı adlı sınıf (ör. ileride bizim cluster etkinliğimiz) elenmez. */
     @Test
     public void clusterActivityNameInOtherPackageIsNotSkipped() {

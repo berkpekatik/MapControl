@@ -147,6 +147,30 @@ public final class AppBackup {
 
     private static final List<Field> FIELDS = new ArrayList<>();
     private static final Map<String, Boolean> SECTIONS = new LinkedHashMap<>();
+    private static final String[] CARD_STYLES = {"DETAIL", "SLIM", "GLASS", "THEME"};
+    // ClusterLayoutProfile.suffix() alanı ve varsa açıklığı içerir. Diğer tercihleri yedeğe alma.
+    private static final Pattern PROFILE_STYLE = Pattern.compile(
+            "(google|yandex)_cluster_nav_card_style_(DEFAULT|MINI_MAP)_([0-9]{1,4}(?:,[0-9]{1,4}){3})?");
+
+    private static Field profileStyle(String key) {
+        java.util.regex.Matcher match = PROFILE_STYLE.matcher(key);
+        if (!match.matches()) return null;
+        if (match.group(3) != null) {
+            int[] box = java.util.Arrays.stream(match.group(3).split(",")).mapToInt(Integer::parseInt).toArray();
+            if (!com.mapcontrol.util.ClusterMapWindow.isValid(box)) return null;
+        }
+        return new Field("projection", key, FILE_MAIN, key, Kind.ENUM, 0, 0, CARD_STYLES, 0, false);
+    }
+
+    private static List<Field> fieldsFor(Env env) {
+        List<Field> fields = new ArrayList<>(FIELDS);
+        SharedPreferences main = env.prefs(FILE_MAIN);
+        if (main != null) for (String key : main.getAll().keySet()) {
+            Field style = profileStyle(key);
+            if (style != null) fields.add(style);
+        }
+        return fields;
+    }
 
     private static void add(Field f) {
         FIELDS.add(f);
@@ -192,8 +216,8 @@ public final class AppBackup {
         bool("projection", "googleClusterOverlay", FILE_MAIN, "google_maps_cluster_nav_overlay");
         bool("projection", "yandexClusterOverlay", FILE_MAIN, "yandex_cluster_nav_overlay");
         kind("projection", "targetPackage", FILE_MAIN, "targetPackage", Kind.PACKAGE, 255);
-        oneOf("projection", "googleClusterCardStyle", FILE_MAIN, "google_cluster_nav_card_style", "DETAIL", "SLIM", "GLASS", "THEME");
-        oneOf("projection", "yandexClusterCardStyle", FILE_MAIN, "yandex_cluster_nav_card_style", "DETAIL", "SLIM", "GLASS", "THEME");
+        oneOf("projection", "googleClusterCardStyle", FILE_MAIN, "google_cluster_nav_card_style", CARD_STYLES);
+        oneOf("projection", "yandexClusterCardStyle", FILE_MAIN, "yandex_cluster_nav_card_style", CARD_STYLES);
 
         bool("floating", "backButton", FILE_MAIN, "floatingBackButtonEnabled");
         bool("floating", "projectionControls", FILE_MAIN, "floatingProjectionControlsEnabled");
@@ -331,7 +355,7 @@ public final class AppBackup {
     public static JSONObject export(Env env) throws JSONException {
         JSONObject app = new JSONObject();
         app.put("screen", new JSONObject().put("w", env.screenWidth()).put("h", env.screenHeight()));
-        for (Field f : FIELDS) {
+        for (Field f : fieldsFor(env)) {
             SharedPreferences sp = env.prefs(f.file);
             if (!present(sp, f)) {
                 continue;
@@ -406,7 +430,7 @@ public final class AppBackup {
     /** Yedeğe girebilecek ve araçta yazılı tercih sayısı. 0: araç hiç yapılandırılmamış (fabrika durumu). */
     public static int configuredCount(Env env) {
         int n = 0;
-        for (Field f : FIELDS) {
+        for (Field f : fieldsFor(env)) {
             if (present(env.prefs(f.file), f)) {
                 n++;
             }
@@ -584,7 +608,7 @@ public final class AppBackup {
                 return f;
             }
         }
-        return null;
+        return "projection".equals(section) ? profileStyle(name) : null;
     }
 
     /** Geçerliyse yazılacak değer (Boolean, Integer veya String); değilse null. */

@@ -111,6 +111,34 @@ public final class LauncherModeManager {
         }
     }
 
+    /**
+     * Launcher görevinin "son uygulamalarda gizli" işaretini HOME durumuna göre ayarlar. Varsayılan HOME değilken görev sıradan bir
+     * görevdir; işaretliyse sistem, OEM ana ekranının arkasında kaldığı anda başka bir uygulama açılınca onu siler
+     * ("recent-task-trimmed") ve süreci "remove task" ile öldürür (araçta görüldü, T19C 5566, 30 Aralık 2026).
+     *
+     * <p>Sistem işareti yeni açılış isteğiyle manifestten geri koyabildiği için ekran her göründüğünde çağrılır. Binder çağrısıdır,
+     * arka plan iş parçacığından çağrılmalıdır.
+     */
+    public static void syncLauncherTaskVisibility(Context context, boolean defaultHome) {
+        try {
+            android.app.ActivityManager am = context.getSystemService(android.app.ActivityManager.class);
+            for (android.app.ActivityManager.AppTask task : am.getAppTasks()) {
+                try {
+                    android.app.ActivityManager.RecentTaskInfo info = task.getTaskInfo();
+                    String base = info.baseActivity != null ? info.baseActivity.getClassName() : null;
+                    String top = info.topActivity != null ? info.topActivity.getClassName() : null;
+                    if (isLauncherTask(base, top)) {
+                        task.setExcludeFromRecents(defaultHome);
+                    }
+                } catch (RuntimeException ignored) {
+                    // Görev bu arada kapanmış olabilir; diğerleriyle sürer.
+                }
+            }
+        } catch (RuntimeException ignored) {
+            // Görev listesi okunamazsa manifestteki davranış kalır.
+        }
+    }
+
     /** Görev launcher görevi mi: kökü simge girişi ya da launcher, veya en üstünde launcher var. */
     static boolean isLauncherTask(String baseClass, String topClass) {
         return APP_ENTRY_CLASS.equals(baseClass) || HOME_LAUNCHER_CLASS.equals(baseClass) || HOME_LAUNCHER_CLASS.equals(topClass);

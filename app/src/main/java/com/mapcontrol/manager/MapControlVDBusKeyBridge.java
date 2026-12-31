@@ -8,6 +8,8 @@ import android.util.Log;
 import com.mapcontrol.util.AlertSoundHelper;
 import com.mapcontrol.util.ClusterNavigationState;
 import com.mapcontrol.util.TargetPackageStore;
+import com.mapcontrol.api.KadranInstallCheck;
+import com.mapcontrol.manager.ClusterDisplayManager.DisplayArea;
 
 /**
  * VDBus fiziksel tuş dinleyicisi — {@link MapControlService} (boot) ve {@link com.mapcontrol.ui.activity.MainActivity}
@@ -85,12 +87,17 @@ public final class MapControlVDBusKeyBridge {
     private static VDBusManager.VDBusCallback createCallback(Context app) {
         return new VDBusManager.VDBusCallback() {
             @Override
-            public void onNavKeyToggle() {
+            public void onNavKeyToggle(boolean alternate) {
                 ClusterDisplayManager cdm = getOrCreateCluster(app);
-                if (ClusterNavigationState.getLastKnownOpen()) {
+                android.content.SharedPreferences prefs = TargetPackageStore.prefs(app);
+                DisplayArea next = MapKeyGesture.resolve(KadranInstallCheck.isLoaderActive(app), alternate,
+                        ClusterNavigationState.getLastKnownOpen(), ClusterNavigationState.getArea(),
+                        prefs.getInt(ClusterNavigationState.KEY_PREFERRED_AREA, DisplayArea.DEFAULT.value),
+                        prefs.getInt(ClusterNavigationState.KEY_LAST_AREA, DisplayArea.DEFAULT.value));
+                if (next == null) {
                     cdm.closeClusterDisplay(false);
                 } else {
-                    cdm.openClusterDisplay();
+                    cdm.openClusterDisplay(next);
                 }
             }
 

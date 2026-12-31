@@ -25,16 +25,17 @@ public final class SplitTaskFinder {
     private SplitTaskFinder() {
     }
 
-    /** logcat argümanları: olay arabelleği, döküp çık, yalnız {@link #TAGS}. */
+    /** Görev açılışları ve kapanışları. Kapanan Yandex penceresi yeni ölçüleri ancak yeni görevde alır. */
     @NonNull
     public static String[] logcatArgs() {
-        String[] args = new String[5 + TAGS.length];
+        String[] args = new String[6 + TAGS.length];
         args[0] = "logcat";
         args[1] = "-b";
         args[2] = "events";
         args[3] = "-d";
         args[4] = "-s";
         System.arraycopy(TAGS, 0, args, 5, TAGS.length);
+        args[args.length - 1] = "wm_task_removed";
         return args;
     }
 
@@ -42,12 +43,26 @@ public final class SplitTaskFinder {
      * Günlükte [pkg] paketine ait en son olayın görev kimliği; yoksa -1. Satırlar eskiden yeniye sıralıdır.
      */
     public static int lastTaskId(@Nullable String log, @NonNull String pkg) {
+        return lastTaskId(log, pkg, false);
+    }
+
+    /** Günlükte [pkg]'nin göstergedeki harita etkinliğinin ({@link AppLaunchHelper#clusterActivityFor}) son görev kimliği; yoksa -1. */
+    public static int lastClusterTaskId(@Nullable String log, @NonNull String pkg) {
+        return AppLaunchHelper.clusterActivityFor(pkg) == null ? -1 : lastTaskId(log, pkg, true);
+    }
+
+    private static int lastTaskId(@Nullable String log, @NonNull String pkg, boolean cluster) {
         if (log == null || log.isEmpty() || pkg.isEmpty()) {
             return -1;
         }
         int found = -1;
         for (String line : log.split("\n")) {
-            int id = taskIdOf(line, pkg);
+            if (cluster && found > 0 && line.contains("wm_task_removed")) {
+                int start = line.indexOf('[', line.indexOf("wm_task_removed"));
+                if (start >= 0 && line.startsWith("[" + found + ",", start)) found = -1;
+                continue;
+            }
+            int id = taskIdOf(line, pkg, cluster);
             if (id >= 0) {
                 found = id;
             }
@@ -91,6 +106,34 @@ public final class SplitTaskFinder {
         return false;
     }
 
+    /** Dökümde ({@link #onSecondaryDisplay} ile aynı biçim) [pkg]'nin göstergedeki harita etkinliğinin görevi; yoksa -1. */
+    public static int openClusterTaskId(@Nullable String dump, @NonNull String pkg) {
+        String activity = AppLaunchHelper.clusterActivityFor(pkg);
+        if (dump == null || activity == null) {
+            return -1;
+        }
+        String record = " " + pkg + "/" + activity + " t";
+        for (String line : dump.split("\n")) {
+            int at = line.contains("Hist #") ? line.indexOf(record) : -1;
+            if (at < 0) {
+                continue;
+            }
+            int start = at + record.length();
+            int end = start;
+            while (end < line.length() && Character.isDigit(line.charAt(end))) {
+                end++;
+            }
+            if (end > start) {
+                try {
+                    return Integer.parseInt(line.substring(start, end));
+                } catch (NumberFormatException e) {
+                    return -1;
+                }
+            }
+        }
+        return -1;
+    }
+
     /** {@code Display #N} başlığındaki N; başlık değilse {@link #NO_DISPLAY}. */
     static int displayHeader(@NonNull String line) {
         String t = line.trim();
@@ -112,8 +155,8 @@ public final class SplitTaskFinder {
         }
     }
 
-    /** Tek satırdan görev kimliği (etiket ve paket uyuyorsa); yoksa -1. */
-    static int taskIdOf(@NonNull String line, @NonNull String pkg) {
+    /** Tek satırdan görev kimliği (etiket, paket ve [cluster]: gösterge etkinliği mi uyuyorsa); yoksa -1. */
+    private static int taskIdOf(@NonNull String line, @NonNull String pkg, boolean cluster) {
         boolean tagged = false;
         for (String tag : TAGS) {
             if (line.contains(tag + ":") || line.contains(tag + "(")) {
@@ -140,7 +183,7 @@ public final class SplitTaskFinder {
         // Gösterge ekranındaki harita görevi aynı pakettedir; seçilirse bölme / tam ekran onu orta ekrana taşır.
         // Paketin kendi gösterge etkinliğiyle eşleşir; başka paketteki aynı adlı sınıf elenmez.
         String clusterActivity = AppLaunchHelper.clusterActivityFor(pkg);
-        if (clusterActivity != null && component.equals(pkg + "/" + clusterActivity)) {
+        if (cluster != (clusterActivity != null && component.equals(pkg + "/" + clusterActivity))) {
             return -1;
         }
         try {

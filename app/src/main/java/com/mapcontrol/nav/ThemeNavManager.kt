@@ -16,7 +16,7 @@ import com.mapcontrol.service.GlobalBackService
  */
 class ThemeNavManager private constructor(context: Context) {
     private val app = context.applicationContext
-    private val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private val prefs = app.getSharedPreferences(ClusterNavOverlayOffsets.PREFS, Context.MODE_PRIVATE)
     private val session = ThemeNavSession(
         ThemeNavSender(ThemeNavCarTransport(app), prefs.getBoolean(OWNED, false)) {
             prefs.edit().putBoolean(OWNED, it).commit()
@@ -36,7 +36,7 @@ class ThemeNavManager private constructor(context: Context) {
     }
     private val routeListener: (Map<String, NavigationState>) -> Unit = { session.onRoutes(it) }
     private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key in WATCHED) apply()
+        if (key == null || key in WATCHED || STYLE_KEYS.any { key.startsWith(it + "_") }) apply()
     }
 
     fun start() {
@@ -49,6 +49,7 @@ class ThemeNavManager private constructor(context: Context) {
     fun stop() {
         if (!running) return
         running = false
+        main.removeCallbacks(resend)
         prefs.unregisterOnSharedPreferenceChangeListener(prefListener)
         apply()
     }
@@ -56,6 +57,11 @@ class ThemeNavManager private constructor(context: Context) {
     /** Erişilebilirlik hizmetinin Yandex okuması; kapalıyken yok sayılır. */
     fun onYandexSnapshot(snapshot: YandexNavSnapshot, frame: YandexClusterFeed.Frame?) {
         if (listening) session.onYandex(snapshot, frame)
+    }
+
+    /** Harita alanı veya açıklık değiştiğinde yeni profilin kart tercihini ana iş parçacığında oku. */
+    fun onProfileChanged() {
+        main.post { if (running) apply() }
     }
 
     private fun resendSoon() {
@@ -87,13 +93,10 @@ class ThemeNavManager private constructor(context: Context) {
         ClusterNavOverlayOffsets.getStyle(app, provider) == ClusterNavOverlayOffsets.Style.THEME
 
     companion object {
-        private const val PREFS = "MapControlPrefs"
         private const val OWNED = "themeNavOwned"
         private const val RESEND_AFTER_OPEN_MS = 1_500L
-        private val WATCHED = setOf(
-            ClusterNavOverlayOffsets.GOOGLE_STYLE, ClusterNavOverlayOffsets.YANDEX_STYLE,
-            GoogleMapsClusterNavOverlay.PREF_ENABLED, YandexClusterNavOverlay.PREF_ENABLED,
-        )
+        private val STYLE_KEYS = setOf(ClusterNavOverlayOffsets.GOOGLE_STYLE, ClusterNavOverlayOffsets.YANDEX_STYLE)
+        private val WATCHED = STYLE_KEYS + setOf(GoogleMapsClusterNavOverlay.PREF_ENABLED, YandexClusterNavOverlay.PREF_ENABLED)
         private var instance: ThemeNavManager? = null
 
         @JvmStatic @Synchronized fun get(context: Context): ThemeNavManager =

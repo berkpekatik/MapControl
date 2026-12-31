@@ -135,6 +135,8 @@
 
     <permission android:name="com.mapcontrol.permission.KADRAN_SESSION"
         android:protectionLevel="signature" />
+    <!-- Kadran'ın harita açıklığı sağlayıcısını (aynı izinle korunur) okumak için. -->
+    <uses-permission android:name="com.mapcontrol.permission.KADRAN_SESSION" />
 
     <application
         android:name=".MapControlApplication"

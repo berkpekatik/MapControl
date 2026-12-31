@@ -6,6 +6,7 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Rect;
 import android.hardware.display.DisplayManager;
 import android.os.Build;
 import android.util.Log;
@@ -106,13 +107,18 @@ public final class AppLaunchHelper {
      * through it first, then through the normal launcher.
      */
     public static void launchAppOnDisplay(Context context, String packageName, int displayId, int additionalFlags) {
+        launchAppOnDisplay(context, packageName, displayId, additionalFlags, null);
+    }
+
+    /** [box]: gösterge etkinliğinin serbest penceresi ({@link ClusterMapPlacer}); null ise tam ekran. Yalnız yeni görevde uygulanır. */
+    static void launchAppOnDisplay(Context context, String packageName, int displayId, int additionalFlags, Rect box) {
         Intent intent = buildLaunchIntent(context, packageName, displayId);
         if (intent == null) {
             return;
         }
         boolean embedded = isClusterScreenIntent(intent);
         try {
-            startOnDisplay(context, intent, displayId, additionalFlags);
+            startOnDisplay(context, intent, displayId, additionalFlags, embedded ? box : null);
             if (embedded) {
                 Log.i(TAG, packageName + " cluster activity started on display " + displayId);
             }
@@ -127,7 +133,7 @@ public final class AppLaunchHelper {
                 return;
             }
             try {
-                startOnDisplay(context, fallback, displayId, additionalFlags);
+                startOnDisplay(context, fallback, displayId, additionalFlags, null);
             } catch (ActivityNotFoundException | SecurityException e2) {
                 Log.w(TAG, packageName + " launcher fallback failed", e2);
             }
@@ -157,12 +163,17 @@ public final class AppLaunchHelper {
         return component != null && component.getClassName().equals(clusterActivityFor(component.getPackageName()));
     }
 
-    private static void startOnDisplay(Context context, Intent intent, int displayId, int additionalFlags) {
+    private static void startOnDisplay(Context context, Intent intent, int displayId, int additionalFlags, Rect box) {
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | additionalFlags);
+        if (box != null) {
+            context.startActivity(intent, SplitScreenLauncher.windowingOptions(
+                    box, SplitScreenLauncher.WINDOWING_MODE_FREEFORM, displayId));
+            return;
+        }
         ActivityOptions opts = ActivityOptions.makeBasic();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             opts.setLaunchDisplayId(displayId);
         }
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | additionalFlags);
         context.startActivity(intent, opts.toBundle());
     }
 }

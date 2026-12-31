@@ -20,11 +20,25 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 import com.mapcontrol.util.AppLaunchHelper;
+import com.mapcontrol.util.ClusterMapPlacer;
+import com.mapcontrol.util.ClusterNavigationState;
+import com.mapcontrol.util.TargetPackageStore;
+import com.mapcontrol.api.KadranInstallCheck;
 import com.mapcontrol.util.DisplayHelper;
 import com.mapcontrol.util.LauncherModeManager;
 import com.mapcontrol.launcher.HomeKey;
 
 public class ClusterDisplayManager {
+    public enum DisplayArea {
+        DEFAULT(10), MINI_MAP(9);
+
+        final int value;
+
+        DisplayArea(int value) {
+            this.value = value;
+        }
+    }
+
     public interface ClusterCallback {
         void onNavigationStateChanged(boolean isOpen);
         String getTargetPackage();
@@ -40,8 +54,8 @@ public class ClusterDisplayManager {
         t.setDaemon(true);
         return t;
     });
-    /** Kapatma veya yeni açılış, bekleyen openClusterDisplay postDelayed zincirini iptal eder. */
-    private final AtomicInteger openSessionId = new AtomicInteger(0);
+    /** Tuş, sekme ve servis farklı yöneticiler kullanır. Her komut göstergenin önceki açılışını iptal eder. */
+    private static final AtomicInteger openSessionId = new AtomicInteger(0);
 
     public ClusterDisplayManager(Context context, ClusterCallback callback) {
         this.context = context;
@@ -50,6 +64,16 @@ public class ClusterDisplayManager {
     }
 
     public void openClusterDisplay() {
+        openClusterDisplay(DisplayArea.DEFAULT);
+    }
+
+    public static DisplayArea availableArea(Context context, DisplayArea requested) {
+        return requested == DisplayArea.MINI_MAP && KadranInstallCheck.isLoaderActive(context)
+                ? DisplayArea.MINI_MAP : DisplayArea.DEFAULT;
+    }
+
+    public void openClusterDisplay(DisplayArea requested) {
+        DisplayArea area = availableArea(context, requested);
         final int session = openSessionId.incrementAndGet();
         try {
             int targetDisplay = AppLaunchHelper.getClusterDisplayId(context);
@@ -66,17 +90,18 @@ public class ClusterDisplayManager {
                 handler.postDelayed(timeoutRunnable, 7000);
             }
 
+            ClusterMapPlacer.prepare(context, callback.getTargetPackage(), area);
             // dumpsys okuması ağır; io thread'de oku, sonucu ana thread'de işle (UI jank olmasın).
             io.execute(() -> {
                 String appOnDisplay2 = getAppOnDisplay2();
-                handler.post(() -> continueOpenClusterDisplay(session, appOnDisplay2));
+                handler.post(() -> continueOpenClusterDisplay(session, appOnDisplay2, area));
             });
         } catch (Exception e) {
             callback.log("Açma hatası: " + e.getMessage());
         }
     }
 
-    private void continueOpenClusterDisplay(int session, String appOnDisplay2) {
+    private void continueOpenClusterDisplay(int session, String appOnDisplay2, DisplayArea requested) {
         if (session != openSessionId.get()) {
             return;
         }
@@ -121,8 +146,11 @@ public class ClusterDisplayManager {
                 if (session != openSessionId.get()) {
                     return;
                 }
+                // Hazırlık sırasında Kadran kaldırılmış ya da devre dışı bırakılmış olabilir.
+                DisplayArea area = availableArea(context, requested);
+                if (area != requested) ClusterMapPlacer.prepare(context, callback.getTargetPackage(), area);
                 VDNaviDisplayArea payloadDA = new VDNaviDisplayArea();
-                payloadDA.setNaviDisplayArea(10);
+                payloadDA.setNaviDisplayArea(area.value);
                 payloadDA.setNaviDisplayAreaResult("true");
                 VDEvent eventDA = VDNaviDisplayArea.createEvent(VDEventCarLan.NAVIGATION_DISPLAY_AREA, payloadDA);
                 VDBus.getDefault().set(eventDA);
@@ -136,9 +164,12 @@ public class ClusterDisplayManager {
                 VDEvent event = VDNaviDisplayCluster.createEvent(VDEventCarLan.NAVIGATION_DISPLAY_TO_CLUSTER, payload);
                 VDBus.getDefault().set(event);
 
+                ClusterNavigationState.setArea(area);
+                TargetPackageStore.prefs(context).edit().putInt(ClusterNavigationState.KEY_LAST_AREA, area.value).apply();
+                ClusterMapPlacer.activate(context, area);
                 callback.onNavigationStateChanged(true);
                 com.mapcontrol.nav.ThemeNavManager.onProjectionOpened();
-                callback.log("Navigasyon paneli açıldı");
+                callback.log("Navigasyon paneli açıldı (NaviDisplayArea=" + area.value + ")");
 
                 String targetPackage = callback.getTargetPackage();
                 if (targetPackage != null && !targetPackage.trim().isEmpty()) {
@@ -157,7 +188,8 @@ public class ClusterDisplayManager {
                                     callback.log("Launch intent bulunamadı: " + targetPackage);
                                 } else {
                                     int clusterId = AppLaunchHelper.getClusterDisplayId(context);
-                                    AppLaunchHelper.launchAppOnDisplay(context, tp, clusterId, Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+                                    ClusterMapPlacer.launch(context, tp, clusterId, Intent.FLAG_ACTIVITY_REORDER_TO_FRONT,
+                                            area);
                                     callback.log("Intent cluster'da başlatıldı (displayId=" + clusterId + ")");
                                 }
                             }
@@ -201,6 +233,7 @@ public class ClusterDisplayManager {
 
     public void closeClusterDisplay(boolean sendBackground) {
         openSessionId.incrementAndGet();
+        ClusterMapPlacer.closed(context);
         try {
             VDNaviDisplayArea payloadDA = new VDNaviDisplayArea();
             payloadDA.setNaviDisplayArea(0);

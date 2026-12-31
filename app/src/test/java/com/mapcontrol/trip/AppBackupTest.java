@@ -152,6 +152,23 @@ public class AppBackupTest {
     }
 
     @Test
+    public void clusterStylesAreKeptForEachAreaAndOpening() throws Exception {
+        String full = "google_cluster_nav_card_style_DEFAULT_";
+        String mini = "google_cluster_nav_card_style_MINI_MAP_695,245,1225,565";
+        String yandex = "yandex_cluster_nav_card_style_DEFAULT_510,150,1410,570";
+        car.main().edit().putString(full, "DETAIL").putString(mini, "THEME").putString(yandex, "GLASS")
+                .putString(mini + "_other", "THEME").putString(full + "0,0,1921,720", "THEME").commit();
+        AppBackup.Plan p = AppBackup.plan(AppBackup.export(car), other);
+        assertTrue(p.errors.toString(), p.ok());
+        p.commit();
+        assertEquals(3, other.main().map.size());
+        assertEquals("DETAIL", other.main().getString(full, null));
+        assertEquals("THEME", other.main().getString(mini, null));
+        assertEquals("GLASS", other.main().getString(yandex, null));
+        assertFalse(plan("{\"projection\":{\"" + mini + "\":\"OTHER\"}}").ok());
+    }
+
+    @Test
     public void unknownClusterCardStyleIsRejected() throws Exception {
         assertEquals("[app.projection.googleClusterCardStyle]",
                 plan("{\"projection\":{\"googleClusterCardStyle\":\"NEON\"}}").errors.toString());

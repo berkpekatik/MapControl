@@ -116,6 +116,7 @@ public final class GoogleMapsClusterNavOverlay {
                 appliedLayoutVersion = -1;
             }
             GoogleMapsNavSnapshot snap = lastApplied;
+            if (snap == null) snap = GoogleMapsNavNotificationCoordinator.getLastSnapshot();
             lastApplied = null;
             if (snap != null) {
                 applyOnMain(snap);
@@ -325,7 +326,7 @@ public final class GoogleMapsClusterNavOverlay {
         navCardLp = null;
     }
 
-    /** Yansıtma sekmesindeki X/Y kaydırma; overlay açıksa anında uygulanır. */
+    /** Kaydedilen kart yerleşimi; overlay açıksa anında uygulanır. */
     public void applyStoredOffsets() {
         mainHandler.post(this::applyStoredOffsetsOnMain);
     }
@@ -340,7 +341,7 @@ public final class GoogleMapsClusterNavOverlay {
         ClusterNavOverlayOffsets.CardLayout layout =
                 ClusterNavOverlayOffsets.getCardLayout(
                         appContext, ClusterNavOverlayOffsets.Provider.GOOGLE,
-                        ClusterNavOverlayOffsets.Card.NAV);
+                        com.mapcontrol.util.ClusterMapPlacer.profile(appContext));
         ClusterNavOverlayOffsets.applyTranslationAndScale(
                 navCard, ctx, layout.offsetXDp, layout.offsetYDp, layout.scalePercent);
     }
