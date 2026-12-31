@@ -111,34 +111,46 @@ class ThemeNavFormatTest {
         assertEquals("12 dk", ThemeNavFormat.tripText(12, " "))
     }
 
+    @Test fun contentArrowCarriesTheStepOnlyWithApproach() {
+        val near = route(meters = 300)
+        assertEquals(3, ThemeNavFormat.content(near, approach = false)!!.themeArrow)
+        assertEquals(99, ThemeNavFormat.content(near, approach = true)!!.themeArrow)
+        for (meters in listOf(900, 500, 150, 20)) {
+            assertEquals("$meters m", 3, ThemeNavFormat.content(route(meters = meters), approach = false)!!.themeArrow)
+        }
+    }
+
     @Test fun contentCarriesEveryField() {
         assertEquals(
             ThemeNavContent(
                 arrow = 3, themeArrow = 3, meters = 900, distanceText = "900 m",
                 tripText = "12 dk · 23:16", road = "D6",
             ),
-            ThemeNavFormat.content(route()),
+            ThemeNavFormat.content(route(), approach = false),
         )
     }
 
     @Test fun contentOfAnUnknownTurnKeepsDistanceButNoArrow() {
-        val content = ThemeNavFormat.content(route(maneuver = NavManeuver.UNKNOWN, meters = 40))!!
+        val content = ThemeNavFormat.content(route(maneuver = NavManeuver.UNKNOWN, meters = 40), approach = false)!!
         assertEquals(0, content.arrow)
         assertEquals(0, content.themeArrow)
         assertEquals("40 m", content.distanceText)
+        val stepped = ThemeNavFormat.content(route(maneuver = NavManeuver.UNKNOWN, meters = 40), approach = true)!!
+        assertEquals(0, stepped.themeArrow)
     }
 
     @Test fun contentIsMissingWithoutRouteOrWithoutAnythingToShow() {
-        assertNull(ThemeNavFormat.content(NavigationState.NONE))
+        assertNull(ThemeNavFormat.content(NavigationState.NONE, approach = false))
         assertNull(
             ThemeNavFormat.content(
                 route(maneuver = NavManeuver.UNKNOWN, meters = null, minutes = null, arrival = null, street = " "),
+                approach = false,
             ),
         )
     }
 
     @Test fun contentRoadIsTrimmedAndNeverNull() {
-        assertEquals("D6", ThemeNavFormat.content(route(street = "  D6 "))!!.road)
-        assertEquals("", ThemeNavFormat.content(route(street = null))!!.road)
+        assertEquals("D6", ThemeNavFormat.content(route(street = "  D6 "), approach = false)!!.road)
+        assertEquals("", ThemeNavFormat.content(route(street = null), approach = false)!!.road)
     }
 }

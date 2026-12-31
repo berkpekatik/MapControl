@@ -9,7 +9,7 @@ import java.util.Locale
 internal data class ThemeNavContent(
     /** Aracın dönüş kodu; ok yoksa 0. */
     val arrow: Int,
-    /** [arrow] + 32 × yakınlık basamağı; yazılı tarif kartına gider. */
+    /** Yazılı tarif kartına giden ok: [arrow]; yaklaşma açıksa + 32 × yakınlık basamağı. */
     val themeArrow: Int,
     /** Dönüşe kalan metre; bilinmiyorsa 0. */
     val meters: Int,
@@ -72,7 +72,7 @@ internal object ThemeNavFormat {
     }
 
     /** Rota yoksa ya da gösterilecek hiçbir şey yoksa null: göstergedeki alanlar temizlenmeli. */
-    fun content(state: NavigationState): ThemeNavContent? {
+    fun content(state: NavigationState, approach: Boolean): ThemeNavContent? {
         if (!state.active) return null
         val arrow = arrowCode(state.maneuver)
         val meters = state.distance?.meters
@@ -80,6 +80,7 @@ internal object ThemeNavFormat {
         val trip = tripText(state.remainingMinutes, state.arrivalTime)
         val road = state.street?.trim().orEmpty()
         if (arrow == 0 && distance.isEmpty() && trip.isEmpty() && road.isEmpty()) return null
-        return ThemeNavContent(arrow, themeArrow(arrow, meters), meters?.coerceAtLeast(0) ?: 0, distance, trip, road)
+        val cardArrow = if (approach) themeArrow(arrow, meters) else arrow
+        return ThemeNavContent(arrow, cardArrow, meters?.coerceAtLeast(0) ?: 0, distance, trip, road)
     }
 }

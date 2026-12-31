@@ -19,17 +19,20 @@ internal class ThemeNavSession(
     private var google = false
     private var yandex = false
     private val enabled get() = google || yandex
+    private var approach = false
     private var routes: Map<String, NavigationState> = emptyMap()
     private var yandexScreen = NavigationState.NONE
 
     /**
      * Hangi uygulamaların yol tarifi gönderilecek. Hiçbiri seçili değilken kaynaklar yok sayılır;
      * daha önce yazılan bir şey varsa silinir.
+     * [approach]: kurulu tema yaklaşma basamağını okuyor.
      */
-    fun setSources(google: Boolean, yandex: Boolean) {
+    fun setSources(google: Boolean, yandex: Boolean, approach: Boolean = false) {
         val wasEnabled = enabled
         this.google = google
         this.yandex = yandex
+        this.approach = approach
         if (!yandex) yandexScreen = NavigationState.NONE
         if (!enabled) {
             routes = emptyMap()
@@ -82,6 +85,7 @@ internal class ThemeNavSession(
         val held = lastKnown.merge(route)
         val content = ThemeNavFormat.content(
             route.copy(remainingMinutes = held.remainingMinutes, arrivalTime = held.arrivalTime),
+            approach,
         )
         if (content == null) sender.clear() else sender.show(content)
     }

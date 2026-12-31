@@ -63,7 +63,7 @@ class ThemeNavManager private constructor(context: Context) {
         val on = google || yandex
         // Açıkken önce oturum açılır: dinleyici eklenir eklenmez son durumu verir.
         // Kapalıyken araca yalnız önceki çalışmadan kalan bir yazı varsa (bir kez) dokunulur.
-        session.setSources(google, yandex)
+        session.setSources(google, yandex, prefs.getBoolean(APPROACH, false))
         if (on == listening) return
         listening = on
         if (on) NavigationSource.addPackageListener(routeListener)
@@ -77,15 +77,25 @@ class ThemeNavManager private constructor(context: Context) {
     companion object {
         private const val PREFS = "MapControlPrefs"
         private const val OWNED = "themeNavOwned"
+        private const val APPROACH = "themeNavApproach"
         private const val RESEND_AFTER_OPEN_MS = 1_500L
         private val WATCHED = setOf(
             ClusterNavOverlayOffsets.GOOGLE_STYLE, ClusterNavOverlayOffsets.YANDEX_STYLE,
-            GoogleMapsClusterNavOverlay.PREF_ENABLED, YandexClusterNavOverlay.PREF_ENABLED,
+            GoogleMapsClusterNavOverlay.PREF_ENABLED, YandexClusterNavOverlay.PREF_ENABLED, APPROACH,
         )
         private var instance: ThemeNavManager? = null
 
         @JvmStatic @Synchronized fun get(context: Context): ThemeNavManager =
             instance ?: ThemeNavManager(context.applicationContext).also { instance = it }
+
+        /**
+         * Kurulu kadran teması yaklaşma basamağını okuyor mu. Okumayan tema ve fabrika kartı basamaklı numarada
+         * yanlış ok çizer: varsayılan kapalı.
+         */
+        @JvmStatic fun setThemeReadsApproach(context: Context, value: Boolean) {
+            context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit().putBoolean(APPROACH, value).apply()
+        }
 
         /** Göstergeye yansıtma açıldığında çağrılır; kadran teması seçili değilken bir şey yapmaz. */
         @JvmStatic fun onProjectionOpened() {

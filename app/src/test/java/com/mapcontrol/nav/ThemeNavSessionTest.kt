@@ -38,8 +38,28 @@ class ThemeNavSessionTest {
         assertEquals(emptyList<String>(), log)
     }
 
-    @Test fun routeIsSentWhenSwitchedOn() {
+    @Test fun byDefaultTheArrowStaysPlain() {
         session.setSources(google = true, yandex = true)
+        session.onRoutes(notification())
+        assertEquals(listOf("text 3|300 m|12 dk · 23:16|D6"), texts())
+    }
+
+    @Test fun switchingApproachOffSendsTheSameRouteWithThePlainArrow() {
+        session.setSources(google = true, yandex = true, approach = true)
+        session.onRoutes(notification())
+        log.clear()
+        session.setSources(google = true, yandex = true, approach = false)
+        assertEquals(listOf("text 3|300 m|12 dk · 23:16|D6"), texts())
+    }
+
+    @Test fun unknownTurnIsZeroWithApproachToo() {
+        session.setSources(google = true, yandex = true, approach = true)
+        session.onRoutes(notification(maneuver = NavManeuver.UNKNOWN))
+        assertEquals("text 0|300 m|12 dk · 23:16|D6", texts().last())
+    }
+
+    @Test fun routeIsSentWhenSwitchedOn() {
+        session.setSources(google = true, yandex = true, approach = true)
         session.onRoutes(notification())
         // 3 (sağ) + 32 × 3 (300 m içinde)
         assertEquals(listOf("text 99|300 m|12 dk · 23:16|D6"), texts())
@@ -70,7 +90,7 @@ class ThemeNavSessionTest {
     }
 
     @Test fun tripTimeMissingForAMomentIsKeptButNotForLong() {
-        session.setSources(google = true, yandex = true)
+        session.setSources(google = true, yandex = true, approach = true)
         session.onRoutes(notification())
         now = 1_000
         session.onRoutes(notification(meters = 290, minutes = null, arrival = null))
@@ -81,7 +101,7 @@ class ThemeNavSessionTest {
     }
 
     @Test fun yandexFeedSuppliesTheArrowTheNotificationLacks() {
-        session.setSources(google = true, yandex = true)
+        session.setSources(google = true, yandex = true, approach = true)
         session.onRoutes(
             notification(NavigationSource.YANDEX_MAPS, NavManeuver.UNKNOWN, 150, minutes = null, arrival = null),
         )
@@ -103,7 +123,7 @@ class ThemeNavSessionTest {
     }
 
     @Test fun projectionOpeningSendsTheCurrentRouteAgain() {
-        session.setSources(google = true, yandex = true)
+        session.setSources(google = true, yandex = true, approach = true)
         session.onRoutes(notification())
         log.clear()
         session.resend()
@@ -134,13 +154,13 @@ class ThemeNavSessionTest {
     }
 
     @Test fun deselectingTheShownAppSwitchesToTheOtherRoute() {
-        session.setSources(google = true, yandex = true)
+        session.setSources(google = true, yandex = true, approach = true)
         session.onRoutes(
             notification(NavigationSource.YANDEX_NAVI, NavManeuver.RIGHT, 500, 30, "23:40") + notification(),
         )
         // Eşit zamanda ilk (Yandex) kayıt gösterilir.
         assertEquals("text 35|500 m|30 dk · 23:40|D6", texts().last())
-        session.setSources(google = true, yandex = false)
+        session.setSources(google = true, yandex = false, approach = true)
         assertEquals("text 99|300 m|12 dk · 23:16|D6", texts().last())
     }
 
