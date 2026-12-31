@@ -62,7 +62,7 @@ internal class ThemeNavSession(
         if (!yandex) return
         yandexScreen = if (snapshot.guidanceActive) NavigationState(
             active = true,
-            maneuver = frame?.let { GlassTurn.fromFeed(snapshot, it, null) } ?: NavManeuver.UNKNOWN,
+            maneuver = yandexTurn(snapshot, frame),
             distance = NavParse.parseDistanceOnly(snapshot.formatManeuverLine()),
             street = snapshot.nextStreet?.takeIf { it.isNotBlank() } ?: snapshot.statusPanel,
             arrivalTime = snapshot.etaArrival,
@@ -70,6 +70,13 @@ internal class ThemeNavSession(
             sourcePackage = NavigationSource.YANDEX_MAPS,
         ) else NavigationState.NONE
         render()
+    }
+
+    /** Yayın göbeğin türünü çevirmez; çıkış numarası yalnız göbekte vardır. Yayın varsa numara da ondan alınır. */
+    private fun yandexTurn(snapshot: YandexNavSnapshot, frame: YandexClusterFeed.Frame?): NavManeuver {
+        val step = frame?.snapshot ?: snapshot
+        if (step.exitNumber != null && snapshot.statusPanel.isNullOrBlank()) return NavManeuver.ROUNDABOUT_ENTER
+        return frame?.let { GlassTurn.fromFeed(snapshot, it, null) } ?: NavManeuver.UNKNOWN
     }
 
     private fun render() {
