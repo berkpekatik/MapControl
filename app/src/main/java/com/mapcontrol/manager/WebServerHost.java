@@ -10,7 +10,6 @@ import android.content.pm.PackageManager;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkRequest;
-import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -19,6 +18,7 @@ import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 
+import com.mapcontrol.api.KadranInstallCheck;
 import com.mapcontrol.ui.activity.MainActivity;
 import com.mapcontrol.ui.builder.FileUploadTabBuilder;
 import com.mapcontrol.util.LinkOpener;
@@ -613,7 +613,7 @@ public final class WebServerHost {
         }
     }
 
-    /** Activity yokken uygulama silme: sistem kaldırma ekranı doğrudan açılır (bkz. AppsTabBuilder.deleteApp). */
+    /** Activity yokken uygulama silme: kaldırma penceresi doğrudan açılır (bkz. AppsTabBuilder.deleteApp). */
     private void deleteHeadless(String packageName) {
         try {
             if (packageName == null || packageName.isEmpty() || app.getPackageName().equals(packageName)) {
@@ -625,9 +625,7 @@ public final class WebServerHost {
                 Log.w(TAG, "Sistem uygulaması silinemez: " + packageName);
                 return;
             }
-            Intent intent = new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + packageName))
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            app.startActivity(intent);
+            app.startActivity(KadranInstallCheck.uninstallIntent(app, packageName));
         } catch (PackageManager.NameNotFoundException e) {
             Log.w(TAG, "Silinecek uygulama bulunamadı: " + packageName);
         } catch (RuntimeException e) {

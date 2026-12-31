@@ -1,7 +1,9 @@
 package com.mapcontrol.api;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
@@ -37,5 +39,15 @@ public class KadranInstallCheckTest {
     public void rejectsTheSameOrAnOlderVersion() {
         assertEquals("version", KadranInstallCheck.reject(LOADER, 326, OURS, 326, OURS));
         assertEquals("version", KadranInstallCheck.reject(LOADER, 325, OURS, 326, OURS));
+    }
+
+    @Test
+    public void usesTheLoaderWindowOnlyForAPermittedLoaderThatHasOne() {
+        assertTrue(KadranInstallCheck.useLoaderWindow(LOADER, true, true));
+        assertFalse(KadranInstallCheck.useLoaderWindow(LOADER, false, true));
+        assertFalse(KadranInstallCheck.useLoaderWindow(LOADER, true, false));
+        assertFalse(KadranInstallCheck.useLoaderWindow("com.example.app", true, true));
+        assertFalse(KadranInstallCheck.useLoaderWindow("com.mapcontrol", true, true));
+        assertFalse(KadranInstallCheck.useLoaderWindow(null, true, true));
     }
 }
