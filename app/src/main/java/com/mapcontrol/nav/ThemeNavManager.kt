@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import com.mapcontrol.api.KadranThemeLink
 import com.mapcontrol.launcher.NavigationSource
 import com.mapcontrol.launcher.NavigationState
 import com.mapcontrol.service.GlobalBackService
@@ -25,6 +26,14 @@ class ThemeNavManager private constructor(context: Context) {
     private val resend = Runnable { session.resend() }
     private var running = false
     private var listening = false
+    /** Kurulu tema yaklaşma basamağını okuyor. Okumayan temada basamaklı numara yanlış ok çizer. */
+    private var approach = false
+    private val kadran = KadranThemeLink(app) {
+        if (it != approach) {
+            approach = it
+            apply()
+        }
+    }
     private val routeListener: (Map<String, NavigationState>) -> Unit = { session.onRoutes(it) }
     private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key in WATCHED) apply()
@@ -63,7 +72,10 @@ class ThemeNavManager private constructor(context: Context) {
         val on = google || yandex
         // Açıkken önce oturum açılır: dinleyici eklenir eklenmez son durumu verir.
         // Kapalıyken araca yalnız önceki çalışmadan kalan bir yazı varsa (bir kez) dokunulur.
-        session.setSources(google, yandex, prefs.getBoolean(APPROACH, false))
+        if (!on) approach = false
+        session.setSources(google, yandex, approach)
+        // Kadran yalnız tema seçiliyken sorulur ve dinlenir.
+        if (on) kadran.start() else kadran.stop()
         if (on == listening) return
         listening = on
         if (on) NavigationSource.addPackageListener(routeListener)
@@ -77,29 +89,22 @@ class ThemeNavManager private constructor(context: Context) {
     companion object {
         private const val PREFS = "MapControlPrefs"
         private const val OWNED = "themeNavOwned"
-        private const val APPROACH = "themeNavApproach"
         private const val RESEND_AFTER_OPEN_MS = 1_500L
         private val WATCHED = setOf(
             ClusterNavOverlayOffsets.GOOGLE_STYLE, ClusterNavOverlayOffsets.YANDEX_STYLE,
-            GoogleMapsClusterNavOverlay.PREF_ENABLED, YandexClusterNavOverlay.PREF_ENABLED, APPROACH,
+            GoogleMapsClusterNavOverlay.PREF_ENABLED, YandexClusterNavOverlay.PREF_ENABLED,
         )
         private var instance: ThemeNavManager? = null
 
         @JvmStatic @Synchronized fun get(context: Context): ThemeNavManager =
             instance ?: ThemeNavManager(context.applicationContext).also { instance = it }
 
-        /**
-         * Kurulu kadran teması yaklaşma basamağını okuyor mu. Okumayan tema ve fabrika kartı basamaklı numarada
-         * yanlış ok çizer: varsayılan kapalı.
-         */
-        @JvmStatic fun setThemeReadsApproach(context: Context, value: Boolean) {
-            context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                .edit().putBoolean(APPROACH, value).apply()
-        }
-
         /** Göstergeye yansıtma açıldığında çağrılır; kadran teması seçili değilken bir şey yapmaz. */
         @JvmStatic fun onProjectionOpened() {
-            instance?.resendSoon()
+            instance?.run {
+                resendSoon()
+                kadran.ask()
+            }
         }
     }
 }
