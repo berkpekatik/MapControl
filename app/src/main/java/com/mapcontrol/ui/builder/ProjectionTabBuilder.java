@@ -656,15 +656,18 @@ public class ProjectionTabBuilder {
         final ClusterNavOverlayOffsets.Style[] styles = {
                 ClusterNavOverlayOffsets.Style.DETAIL,
                 ClusterNavOverlayOffsets.Style.SLIM,
-                ClusterNavOverlayOffsets.Style.GLASS};
+                ClusterNavOverlayOffsets.Style.GLASS,
+                ClusterNavOverlayOffsets.Style.THEME};
         final int[] names = {
                 R.string.projection_cluster_style_detail,
                 R.string.projection_cluster_style_slim,
-                R.string.projection_cluster_style_glass};
+                R.string.projection_cluster_style_glass,
+                R.string.projection_cluster_style_theme};
         final int[] helps = {
                 R.string.projection_cluster_style_detail_help,
                 R.string.projection_cluster_style_slim_help,
-                R.string.projection_cluster_style_glass_help};
+                R.string.projection_cluster_style_glass_help,
+                R.string.projection_cluster_style_theme_help};
         float density = context.getResources().getDisplayMetrics().density;
         int gap = Math.round(8f * density);
 
@@ -764,9 +767,20 @@ public class ProjectionTabBuilder {
     private void addClusterOverlayLayoutSection(LinearLayout parent, int titleResId,
             ClusterNavOverlayOffsets.Provider provider, Runnable applyOverlay) {
         final java.util.List<ClusterCardSliderUi> sliderUis = new java.util.ArrayList<>();
+        // Kadran temasında kart çizilmez; konum/boyut bölümü gizlenir.
+        final LinearLayout position = new LinearLayout(context);
+        position.setOrientation(LinearLayout.VERTICAL);
+        final Runnable showPosition = () -> position.setVisibility(
+                ClusterNavOverlayOffsets.getStyle(context, provider) == ClusterNavOverlayOffsets.Style.THEME
+                        ? View.GONE : View.VISIBLE);
+        showPosition.run();
         addClusterStylePicker(parent, provider, () -> {
+            showPosition.run();
             if (provider == ClusterNavOverlayOffsets.Provider.GOOGLE) {
-                GoogleMapsClusterNavOverlay.getInstance(context).restyle();
+                GoogleMapsClusterNavOverlay google = GoogleMapsClusterNavOverlay.getInstance(context);
+                google.restyle();
+                // Kadran temasından karta dönünce sonraki bildirim beklenmez.
+                google.apply(GoogleMapsNavNotificationCoordinator.getLastSnapshot());
             } else {
                 YandexClusterNavOverlay.getInstance(context).restyle();
             }
@@ -779,12 +793,13 @@ public class ProjectionTabBuilder {
         Button layoutToggle = new Button(context);
         layoutToggle.setText(context.getString(titleResId) + " ↓");
         UiStyles.styleOemButton(layoutToggle, UiStyles.color(context, R.color.surfaceCardInner));
-        parent.addView(layoutToggle, new LinearLayout.LayoutParams(
+        parent.addView(position);
+        position.addView(layoutToggle, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         LinearLayout expanded = new LinearLayout(context);
         expanded.setOrientation(LinearLayout.VERTICAL);
         expanded.setVisibility(View.GONE);
-        parent.addView(expanded);
+        position.addView(expanded);
         layoutToggle.setOnClickListener(v -> {
             boolean show = expanded.getVisibility() != View.VISIBLE;
             expanded.setVisibility(show ? View.VISIBLE : View.GONE);

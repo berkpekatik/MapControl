@@ -41,15 +41,19 @@ public final class ClusterNavOverlayOffsets {
         YANDEX
     }
 
-    /** Kart görünümü: ayrıntılı kart, ince çizgi veya launcher camı (aydınlık/karanlığa uyar). */
+    /**
+     * Kart görünümü: ayrıntılı kart, ince çizgi, launcher camı (aydınlık/karanlığa uyar) veya kadran teması
+     * (kart çizilmez; yol tarifi göstergenin kendi alanlarına gider).
+     */
     public enum Style {
         DETAIL,
         SLIM,
-        GLASS
+        GLASS,
+        THEME
     }
 
-    private static final String GOOGLE_STYLE = "google_cluster_nav_card_style";
-    private static final String YANDEX_STYLE = "yandex_cluster_nav_card_style";
+    static final String GOOGLE_STYLE = "google_cluster_nav_card_style";
+    static final String YANDEX_STYLE = "yandex_cluster_nav_card_style";
 
     public static Style getStyle(Context context, Provider provider) {
         String v = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

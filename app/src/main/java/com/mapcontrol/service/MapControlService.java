@@ -140,6 +140,7 @@ public class MapControlService extends Service {
         BootSession.noteServiceStart(this);
         handler = new Handler(Looper.getMainLooper());
         com.mapcontrol.nav.HudNavigationManager.get(this).start();
+        com.mapcontrol.nav.ThemeNavManager.get(this).start();
         scheduler = Executors.newSingleThreadScheduledExecutor();
         com.mapcontrol.ext.DevExtensions ext = com.mapcontrol.ext.DevExtensionsLoader.get();
         if (ext != null) {
@@ -371,6 +372,7 @@ public class MapControlService extends Service {
                 Log.w(TAG, "uzantı onServiceDestroy", t);
             }
         }
+        com.mapcontrol.nav.ThemeNavManager.get(this).stop();
         com.mapcontrol.nav.HudNavigationManager.get(this).stop();
         if (gesturePrefListener != null) {
             TargetPackageStore.prefs(this).unregisterOnSharedPreferenceChangeListener(gesturePrefListener);

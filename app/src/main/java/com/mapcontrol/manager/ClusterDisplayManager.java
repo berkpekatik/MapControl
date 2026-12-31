@@ -137,6 +137,7 @@ public class ClusterDisplayManager {
                 VDBus.getDefault().set(event);
 
                 callback.onNavigationStateChanged(true);
+                com.mapcontrol.nav.ThemeNavManager.onProjectionOpened();
                 callback.log("Navigasyon paneli açıldı");
 
                 String targetPackage = callback.getTargetPackage();

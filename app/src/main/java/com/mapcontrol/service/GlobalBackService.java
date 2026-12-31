@@ -137,6 +137,7 @@ public class GlobalBackService extends AccessibilityService {
         YandexClusterFeed.unregister(this, clusterFeedReceiver);
         clusterFeedReceiver = null;
         com.mapcontrol.nav.HudNavigationManager.get(this).onYandexSnapshot(YandexNavSnapshot.inactive());
+        com.mapcontrol.nav.ThemeNavManager.get(this).onYandexSnapshot(YandexNavSnapshot.inactive(), null);
         yandexStability.clear();
         try {
             YandexClusterNavOverlay.getInstance(this).hide();
@@ -284,6 +285,7 @@ public class GlobalBackService extends AccessibilityService {
             yandexHandler.post(() -> {
                 if (instance == this) {
                     com.mapcontrol.nav.HudNavigationManager.get(this).onYandexSnapshot(stable);
+                    com.mapcontrol.nav.ThemeNavManager.get(this).onYandexSnapshot(stable, frame);
                 }
             });
             boolean wasActive = lastGuidanceActive;

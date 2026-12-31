@@ -144,7 +144,7 @@ public final class GoogleMapsClusterNavOverlay {
     }
 
     private void applyOnMain(@Nullable GoogleMapsNavSnapshot snapshot) {
-        if (!isEnabled(appContext)) {
+        if (!isEnabled(appContext) || currentStyle() == ClusterNavOverlayOffsets.Style.THEME) {
             hideInternal();
             return;
         }

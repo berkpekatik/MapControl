@@ -137,6 +137,28 @@ public class AppBackupTest {
         assertEquals(car.prefs(AppBackup.FILE_SUNROOF).getAll(), other.prefs(AppBackup.FILE_SUNROOF).getAll());
     }
 
+    /** Kart tasarımı (kadran teması dahil) taşınır; o araca özgü "yazıldı" işareti taşınmaz. */
+    @Test
+    public void clusterCardStylesTravelButTheOwnedMarkStays() throws Exception {
+        car.main().edit().putString("google_cluster_nav_card_style", "THEME")
+                .putString("yandex_cluster_nav_card_style", "SLIM")
+                .putBoolean("themeNavOwned", true).commit();
+        AppBackup.Plan p = AppBackup.plan(AppBackup.export(car), other);
+        assertTrue(p.errors.toString(), p.ok());
+        p.commit();
+        assertEquals("THEME", other.main().getString("google_cluster_nav_card_style", null));
+        assertEquals("SLIM", other.main().getString("yandex_cluster_nav_card_style", null));
+        assertFalse(other.main().contains("themeNavOwned"));
+    }
+
+    @Test
+    public void unknownClusterCardStyleIsRejected() throws Exception {
+        assertEquals("[app.projection.googleClusterCardStyle]",
+                plan("{\"projection\":{\"googleClusterCardStyle\":\"NEON\"}}").errors.toString());
+        assertEquals("[app.projection.yandexClusterCardStyle]",
+                plan("{\"projection\":{\"yandexClusterCardStyle\":\"theme\"}}").errors.toString());
+    }
+
     @Test
     public void oneInvalidFieldWritesNothing() throws Exception {
         AppBackup.Plan p = plan("{\"power\":{\"mode\":5,\"bootAutoStart\":false},\"welcome\":{\"designId\":\"hike\"}}");
