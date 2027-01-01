@@ -152,12 +152,28 @@ public class AppBackupTest {
     }
 
     @Test
+    public void sharedThemeAndUnderlyingCardStylesSurviveBackup() throws Exception {
+        String full = "google_cluster_nav_card_style_DEFAULT_";
+        car.main().edit().putBoolean("google_cluster_nav_card_style_theme", true)
+                .putBoolean("yandex_cluster_nav_card_style_theme", false)
+                .putString(full, "SLIM").putBoolean("cluster_nav_card_theme_migrated", true).commit();
+        AppBackup.Plan p = AppBackup.plan(AppBackup.export(car), other);
+        assertTrue(p.errors.toString(), p.ok());
+        p.commit();
+        assertTrue(other.main().getBoolean("google_cluster_nav_card_style_theme", false));
+        assertFalse(other.main().getBoolean("yandex_cluster_nav_card_style_theme", true));
+        assertEquals("SLIM", other.main().getString(full, null));
+        assertFalse(other.main().contains("cluster_nav_card_theme_migrated"));
+    }
+
+    @Test
     public void clusterStylesAreKeptForEachAreaAndOpening() throws Exception {
         String full = "google_cluster_nav_card_style_DEFAULT_";
         String mini = "google_cluster_nav_card_style_MINI_MAP_695,245,1225,565";
         String yandex = "yandex_cluster_nav_card_style_DEFAULT_510,150,1410,570";
         car.main().edit().putString(full, "DETAIL").putString(mini, "THEME").putString(yandex, "GLASS")
                 .putString(mini + "_other", "THEME").putString(full + "0,0,1921,720", "THEME").commit();
+        other.main().edit().putBoolean("cluster_nav_card_theme_migrated", true).commit();
         AppBackup.Plan p = AppBackup.plan(AppBackup.export(car), other);
         assertTrue(p.errors.toString(), p.ok());
         p.commit();

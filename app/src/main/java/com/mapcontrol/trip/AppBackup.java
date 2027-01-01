@@ -5,6 +5,7 @@ import android.content.SharedPreferences;
 import com.mapcontrol.launcher.Profiles;
 import com.mapcontrol.launcher.SahneSlots;
 import com.mapcontrol.launcher.TurkishPlateFormat;
+import com.mapcontrol.nav.ClusterNavOverlayOffsets;
 
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -148,17 +149,9 @@ public final class AppBackup {
     private static final List<Field> FIELDS = new ArrayList<>();
     private static final Map<String, Boolean> SECTIONS = new LinkedHashMap<>();
     private static final String[] CARD_STYLES = {"DETAIL", "SLIM", "GLASS", "THEME"};
-    // ClusterLayoutProfile.suffix() alanı ve varsa açıklığı içerir. Diğer tercihleri yedeğe alma.
-    private static final Pattern PROFILE_STYLE = Pattern.compile(
-            "(google|yandex)_cluster_nav_card_style_(DEFAULT|MINI_MAP)_([0-9]{1,4}(?:,[0-9]{1,4}){3})?");
 
     private static Field profileStyle(String key) {
-        java.util.regex.Matcher match = PROFILE_STYLE.matcher(key);
-        if (!match.matches()) return null;
-        if (match.group(3) != null) {
-            int[] box = java.util.Arrays.stream(match.group(3).split(",")).mapToInt(Integer::parseInt).toArray();
-            if (!com.mapcontrol.util.ClusterMapWindow.isValid(box)) return null;
-        }
+        if (ClusterNavOverlayOffsets.profileStyleProvider(key) == null) return null;
         return new Field("projection", key, FILE_MAIN, key, Kind.ENUM, 0, 0, CARD_STYLES, 0, false);
     }
 
@@ -218,6 +211,8 @@ public final class AppBackup {
         kind("projection", "targetPackage", FILE_MAIN, "targetPackage", Kind.PACKAGE, 255);
         oneOf("projection", "googleClusterCardStyle", FILE_MAIN, "google_cluster_nav_card_style", CARD_STYLES);
         oneOf("projection", "yandexClusterCardStyle", FILE_MAIN, "yandex_cluster_nav_card_style", CARD_STYLES);
+        bool("projection", "googleClusterCardTheme", FILE_MAIN, ClusterNavOverlayOffsets.GOOGLE_THEME);
+        bool("projection", "yandexClusterCardTheme", FILE_MAIN, ClusterNavOverlayOffsets.YANDEX_THEME);
 
         bool("floating", "backButton", FILE_MAIN, "floatingBackButtonEnabled");
         bool("floating", "projectionControls", FILE_MAIN, "floatingProjectionControlsEnabled");
@@ -480,6 +475,9 @@ public final class AppBackup {
                     ed.putInt(f.key, (Integer) v);
                 } else {
                     ed.putString(f.key, (String) v);
+                    if ("projection".equals(f.section) && "THEME".equals(v)) {
+                        ClusterNavOverlayOffsets.onLegacyThemeRestored(ed);
+                    }
                 }
             }
             if (touchesLauncher) {
