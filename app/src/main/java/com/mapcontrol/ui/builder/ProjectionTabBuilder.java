@@ -1,9 +1,9 @@
 package com.mapcontrol.ui.builder;
 import android.content.Context;
+import android.content.BroadcastReceiver;
 import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
-import android.graphics.drawable.GradientDrawable;
 import android.graphics.Typeface;
 import android.os.Build;
 import android.os.Handler;
@@ -14,7 +14,6 @@ import android.widget.Button;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
-import android.widget.SeekBar;
 import android.widget.TextView;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
@@ -23,14 +22,12 @@ import android.view.Display;
 import android.widget.Toast;
 
 import androidx.appcompat.widget.AppCompatImageView;
-import androidx.core.content.ContextCompat;
 
 import com.mapcontrol.R;
 import com.mapcontrol.media.LauncherMediaController;
 import com.mapcontrol.launcher.SahneFonts;
 import com.mapcontrol.nav.ClusterNavOverlayOffsets;
-import com.mapcontrol.nav.ClusterNavStylePreview;
-import com.mapcontrol.nav.GoogleMapsClusterNavOverlay;
+import com.mapcontrol.nav.ClusterLayoutEditor;
 import com.mapcontrol.nav.GoogleMapsNavNotificationCoordinator;
 import com.mapcontrol.nav.GoogleMapsNavSnapshot;
 import com.mapcontrol.nav.YandexClusterNavCoordinator;
@@ -39,7 +36,9 @@ import com.mapcontrol.service.GlobalBackService;
 import com.mapcontrol.ui.theme.UiStyles;
 import com.mapcontrol.ui.theme.FeatureGridLayout;
 
+import com.mapcontrol.api.KadranInstallCheck;
 import com.mapcontrol.manager.CarSystemGestureController;
+import com.mapcontrol.manager.ClusterDisplayManager.DisplayArea;
 import com.mapcontrol.util.AppLaunchHelper;
 import com.mapcontrol.util.ClusterNavigationState;
 import com.mapcontrol.util.DialogHelper;
@@ -48,12 +47,11 @@ import com.mapcontrol.util.ProjectionTargetApps;
 import com.mapcontrol.util.UsageAccessHelper;
 
 public class ProjectionTabBuilder {
-    private static final int CLUSTER_STYLE_PREVIEW_HEIGHT_DP = 104;
     private static final int HERO_WIDE_MIN_DP = 1000;
     private static final int HERO_ACTIONS_WIDTH_DP = 440;
 
     public interface ProjectionCallback {
-        void onOpenCluster();
+        void onOpenCluster(DisplayArea area);
         void onCloseCluster();
         void onSavePowerMode(int mode);
         void onStartKeyEventListener();
@@ -80,6 +78,9 @@ public class ProjectionTabBuilder {
     private View projectionStatusDot;
     private Button heroAction;
     private boolean heroActionBusy;
+    private Button minimapAction;
+    private LinearLayout mapKeyChoice;
+    private Button editProjection;
     private TextView googleMapsNavSummaryText;
 
     public ProjectionTabBuilder(Context context, SharedPreferences prefs, ProjectionCallback callback) {
@@ -133,11 +134,21 @@ public class ProjectionTabBuilder {
         final com.mapcontrol.nav.HudNavigationManager hud = com.mapcontrol.nav.HudNavigationManager.get(context);
         final Runnable hudChanged = this::syncHudNavigationCard;
         scrollView.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            private final BroadcastReceiver loaderChanged = new BroadcastReceiver() {
+                @Override public void onReceive(Context c, Intent intent) {
+                    syncMinimapAction();
+                }
+            };
             @Override public void onViewAttachedToWindow(View v) {
+                context.registerReceiver(loaderChanged, KadranInstallCheck.loaderChanges());
+                syncMinimapAction();
                 hud.addWatcher(hudChanged);
                 hud.refresh();
             }
-            @Override public void onViewDetachedFromWindow(View v) { hud.removeWatcher(hudChanged); }
+            @Override public void onViewDetachedFromWindow(View v) {
+                context.unregisterReceiver(loaderChanged);
+                hud.removeWatcher(hudChanged);
+            }
         });
 
         handler.post(this::refreshProjectionStatusUi);
@@ -161,6 +172,30 @@ public class ProjectionTabBuilder {
             lp.bottomMargin = 0;
         }
         grid.addCard(stack);
+        createMapKeyChoice(grid);
+    }
+
+    private void createMapKeyChoice(FeatureGridLayout grid) {
+        mapKeyChoice = createProjectionCard(grid);
+        UiStyles.addTernarySegmentedControl(context, mapKeyChoice,
+                context.getString(R.string.projection_key_default),
+                new String[]{context.getString(R.string.projection_open),
+                        context.getString(R.string.projection_send_9), context.getString(R.string.projection_key_last)},
+                new String[]{context.getString(R.string.projection_key_full_hint),
+                        context.getString(R.string.projection_key_mini_hint), context.getString(R.string.projection_key_last_hint)},
+                new int[]{10, 9, 0}, prefs.getInt(ClusterNavigationState.KEY_PREFERRED_AREA, 10),
+                id -> {
+                    if (KadranInstallCheck.isLoaderActive(context)) {
+                        prefs.edit().putInt(ClusterNavigationState.KEY_PREFERRED_AREA, id).apply();
+                    }
+                    syncMinimapAction();
+                });
+        TextView openHint = new TextView(context);
+        openHint.setText(R.string.projection_key_open_hint);
+        openHint.setTextColor(UiStyles.color(context, R.color.textHint));
+        UiStyles.setTextSize(openHint, R.dimen.text_size_small);
+        mapKeyChoice.addView(openHint, matchWrap());
+        syncMinimapAction();
     }
 
     private LinearLayout createProjectionCard(FeatureGridLayout grid) {
@@ -293,24 +328,55 @@ public class ProjectionTabBuilder {
         heroAction = new Button(context);
         card.addView(heroAction, matchWrap());
         applyHeroAction(ClusterNavigationState.getLastKnownOpen());
-        heroAction.setOnClickListener(v -> {
-            boolean open = ClusterNavigationState.getLastKnownOpen();
+
+        Button sendNine = new Button(context);
+        sendNine.setText(R.string.projection_send_9);
+        UiStyles.styleOemButton(sendNine, UiStyles.color(context, R.color.surfaceCardInner));
+        LinearLayout.LayoutParams miniParams = matchWrap();
+        miniParams.topMargin = Math.round(10 * density);
+        card.addView(sendNine, miniParams);
+        minimapAction = sendNine;
+        editProjection = new Button(context);
+        UiStyles.styleOemButton(editProjection, UiStyles.color(context, R.color.surfaceCardInner));
+        editProjection.setText(R.string.projection_layout_edit);
+        editProjection.setOnClickListener(v -> {
+            ClusterNavOverlayOffsets.Provider provider = selectedProvider();
+            if (provider != null) ClusterLayoutEditor.show(context, provider, true);
+        });
+        LinearLayout.LayoutParams editParams = matchWrap();
+        editParams.topMargin = Math.round(10 * density);
+        card.addView(editProjection, editParams);
+        syncMinimapAction();
+
+        View.OnClickListener projectionClick = v -> {
+            boolean mini = v == sendNine;
+            if (mini && !KadranInstallCheck.isLoaderActive(context)) {
+                syncMinimapAction();
+                return;
+            }
+            boolean close = !mini && ClusterNavigationState.getLastKnownOpen();
             heroActionBusy = true;
             heroAction.setEnabled(false);
             heroAction.setAlpha(0.6f);
-            heroAction.setText(open ? R.string.projection_stopping : R.string.projection_projecting);
-            if (open) {
+            sendNine.setEnabled(false);
+            sendNine.setAlpha(0.6f);
+            heroAction.setText(close ? R.string.projection_stopping : R.string.projection_projecting);
+            if (close) {
                 callback.onCloseCluster();
             } else {
-                callback.onOpenCluster();
+                callback.onOpenCluster(mini ? DisplayArea.MINI_MAP : DisplayArea.DEFAULT);
             }
             handler.postDelayed(() -> {
                 heroActionBusy = false;
                 heroAction.setEnabled(true);
                 heroAction.setAlpha(1f);
+                sendNine.setEnabled(true);
+                sendNine.setAlpha(1f);
                 refreshProjectionStatusUi();
             }, 2500);
-        });
+        };
+        heroAction.setOnClickListener(projectionClick);
+        sendNine.setOnClickListener(projectionClick);
 
         LinearLayout appButtons = new LinearLayout(context);
         appButtons.setOrientation(LinearLayout.HORIZONTAL);
@@ -413,6 +479,7 @@ public class ProjectionTabBuilder {
                 prefs.getBoolean("mapControlKeyEnabled", true),
                 isEnabled -> {
                     prefs.edit().putBoolean("mapControlKeyEnabled", isEnabled).apply();
+                    syncMinimapAction();
                     if (isEnabled) {
                         callback.log("Harita kontrol tuşu açıldı");
                         callback.onStartKeyEventListener();
@@ -515,8 +582,7 @@ public class ProjectionTabBuilder {
         addClusterOverlayLayoutSection(
                 card,
                 R.string.projection_google_cluster_position_title,
-                ClusterNavOverlayOffsets.Provider.GOOGLE,
-                () -> GoogleMapsClusterNavOverlay.getInstance(context).applyStoredOffsets());
+                ClusterNavOverlayOffsets.Provider.GOOGLE);
     }
 
     private void createYandexClusterCard(FeatureGridLayout grid) {
@@ -580,8 +646,7 @@ public class ProjectionTabBuilder {
         addClusterOverlayLayoutSection(
                 card,
                 R.string.projection_yandex_cluster_position_title,
-                ClusterNavOverlayOffsets.Provider.YANDEX,
-                () -> YandexClusterNavOverlay.getInstance(context).applyStoredOffsets());
+                ClusterNavOverlayOffsets.Provider.YANDEX);
     }
 
     private void applyHeroAction(boolean open) {
@@ -590,6 +655,29 @@ public class ProjectionTabBuilder {
                 UiStyles.color(context, open ? R.color.buttonCta : R.color.buttonPrimary));
         heroAction.setMinHeight(UiStyles.dimenPx(context, R.dimen.button_height) + Math.round(
                 16 * context.getResources().getDisplayMetrics().density));
+    }
+
+    /** Küçük harita alanı yalnız Kadran uygulamasının kadranlarında var; uygulama etkin değilse düğme gizlenir. */
+    private void syncMinimapAction() {
+        boolean active = KadranInstallCheck.isLoaderActive(context);
+        if (minimapAction != null) {
+            minimapAction.setVisibility(active ? View.VISIBLE : View.GONE);
+        }
+        if (mapKeyChoice != null) {
+            mapKeyChoice.setVisibility(active && prefs.getBoolean("mapControlKeyEnabled", true)
+                    ? View.VISIBLE : View.GONE);
+        }
+        if (editProjection != null) {
+            editProjection.setVisibility(ClusterNavigationState.getLastKnownOpen() && selectedProvider() != null
+                    && (active || ClusterNavigationState.getArea() != DisplayArea.MINI_MAP) ? View.VISIBLE : View.GONE);
+        }
+    }
+
+    private ClusterNavOverlayOffsets.Provider selectedProvider() {
+        String pkg = callback.getTargetPackage();
+        if (AppLaunchHelper.GOOGLE_MAPS_PACKAGE.equals(pkg)) return ClusterNavOverlayOffsets.Provider.GOOGLE;
+        if (AppLaunchHelper.YANDEX_MAPS_PACKAGE.equals(pkg)) return ClusterNavOverlayOffsets.Provider.YANDEX;
+        return null;
     }
 
     private void syncHudNavigationCard() {
@@ -605,6 +693,7 @@ public class ProjectionTabBuilder {
 
     public void refreshProjectionStatusUi() {
         syncHudNavigationCard();
+        syncMinimapAction();
         com.mapcontrol.nav.HudNavigationManager.get(context).refresh();
         if (projectionStatusText == null) {
             return;
@@ -650,461 +739,17 @@ public class ProjectionTabBuilder {
         return googleMapsNavSummaryText.getContext().getText(resId);
     }
 
-    /** Kart tasarımı seçici: her seçenek gerçek kartın küçültülmüş önizlemesi ve adıyla bir kutu. */
-    private void addClusterStylePicker(LinearLayout parent,
-            ClusterNavOverlayOffsets.Provider provider, Runnable onChanged) {
-        final ClusterNavOverlayOffsets.Style[] styles = {
-                ClusterNavOverlayOffsets.Style.DETAIL,
-                ClusterNavOverlayOffsets.Style.SLIM,
-                ClusterNavOverlayOffsets.Style.GLASS};
-        final int[] names = {
-                R.string.projection_cluster_style_detail,
-                R.string.projection_cluster_style_slim,
-                R.string.projection_cluster_style_glass};
-        final int[] helps = {
-                R.string.projection_cluster_style_detail_help,
-                R.string.projection_cluster_style_slim_help,
-                R.string.projection_cluster_style_glass_help};
-        float density = context.getResources().getDisplayMetrics().density;
-        int gap = Math.round(8f * density);
-
-        TextView heading = new TextView(context);
-        heading.setText(R.string.projection_cluster_style_title);
-        UiStyles.setTextSize(heading, R.dimen.text_size_medium);
-        UiStyles.setFontStyle(heading, android.graphics.Typeface.BOLD);
-        heading.setTextColor(UiStyles.color(context, R.color.textPrimary));
-        heading.setPadding(0, gap, 0, gap);
-        parent.addView(heading);
-
-        LinearLayout row = new LinearLayout(context);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        parent.addView(row, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-
-        TextView help = new TextView(context);
-        UiStyles.setTextSize(help, R.dimen.text_size_small);
-        help.setTextColor(UiStyles.color(context, R.color.textHint));
-        help.setPadding(0, gap, 0, gap);
-        parent.addView(help);
-
-        final LinearLayout[] tiles = new LinearLayout[styles.length];
-        final TextView[] labels = new TextView[styles.length];
-        final Runnable refresh = () -> {
-            ClusterNavOverlayOffsets.Style current =
-                    ClusterNavOverlayOffsets.getStyle(context, provider);
-            for (int i = 0; i < styles.length; i++) {
-                boolean selected = styles[i] == current;
-                android.graphics.drawable.GradientDrawable bg =
-                        new android.graphics.drawable.GradientDrawable();
-                bg.setCornerRadius(16f * density);
-                bg.setColor(UiStyles.color(context,
-                        selected ? R.color.assistCardActive : R.color.assistCardIdle));
-                bg.setStroke(Math.round((selected ? 2f : 1f) * density), UiStyles.color(context,
-                        selected ? R.color.assistStrokeActive : R.color.outline));
-                tiles[i].setBackground(bg);
-                tiles[i].setSelected(selected);
-                labels[i].setTextColor(UiStyles.color(context,
-                        selected ? R.color.textPrimary : R.color.textSecondary));
-                UiStyles.setFontStyle(labels[i], selected
-                        ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
-                if (selected) {
-                    help.setText(helps[i]);
-                }
-            }
-        };
-
-        int pad = Math.round(10f * density);
-        for (int i = 0; i < styles.length; i++) {
-            final ClusterNavOverlayOffsets.Style style = styles[i];
-            LinearLayout tile = new LinearLayout(context);
-            tile.setOrientation(LinearLayout.VERTICAL);
-            tile.setGravity(Gravity.CENTER_HORIZONTAL);
-            tile.setPadding(pad, pad, pad, pad);
-            tile.setClickable(true);
-            tile.setFocusable(true);
-            tile.setContentDescription(context.getString(names[i]));
-
-            tile.addView(new ClusterNavStylePreview(context, style),
-                    new LinearLayout.LayoutParams(
-                            LinearLayout.LayoutParams.MATCH_PARENT,
-                            Math.round(CLUSTER_STYLE_PREVIEW_HEIGHT_DP * density)));
-
-            TextView label = new TextView(context);
-            label.setText(names[i]);
-            label.setSingleLine(true);
-            label.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            label.setGravity(Gravity.CENTER);
-            UiStyles.setTextSize(label, R.dimen.text_size_small);
-            label.setPadding(0, gap, 0, 0);
-            tile.addView(label, new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT));
-
-            tile.setOnClickListener(v -> {
-                if (ClusterNavOverlayOffsets.getStyle(context, provider) == style) {
-                    return;
-                }
-                ClusterNavOverlayOffsets.setStyle(context, provider, style);
-                refresh.run();
-                onChanged.run();
-            });
-            tiles[i] = tile;
-            labels[i] = label;
-
-            LinearLayout.LayoutParams tileLp = new LinearLayout.LayoutParams(
-                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-            if (i > 0) {
-                tileLp.setMarginStart(gap);
-            }
-            row.addView(tile, tileLp);
-        }
-        refresh.run();
-    }
-
     private void addClusterOverlayLayoutSection(LinearLayout parent, int titleResId,
-            ClusterNavOverlayOffsets.Provider provider, Runnable applyOverlay) {
-        final java.util.List<ClusterCardSliderUi> sliderUis = new java.util.ArrayList<>();
-        addClusterStylePicker(parent, provider, () -> {
-            if (provider == ClusterNavOverlayOffsets.Provider.GOOGLE) {
-                GoogleMapsClusterNavOverlay.getInstance(context).restyle();
-            } else {
-                YandexClusterNavOverlay.getInstance(context).restyle();
-            }
-            // Kart boyutu değişti: kaydırıcı sınırlarını güncelle.
-            for (ClusterCardSliderUi ui : sliderUis) {
-                ui.syncFromPrefs();
-            }
-            applyOverlay.run();
-        });
-        Button layoutToggle = new Button(context);
-        layoutToggle.setText(context.getString(titleResId) + " ↓");
-        UiStyles.styleOemButton(layoutToggle, UiStyles.color(context, R.color.surfaceCardInner));
-        parent.addView(layoutToggle, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-        LinearLayout expanded = new LinearLayout(context);
-        expanded.setOrientation(LinearLayout.VERTICAL);
-        expanded.setVisibility(View.GONE);
-        parent.addView(expanded);
-        layoutToggle.setOnClickListener(v -> {
-            boolean show = expanded.getVisibility() != View.VISIBLE;
-            expanded.setVisibility(show ? View.VISIBLE : View.GONE);
-            layoutToggle.setText(context.getString(titleResId) + (show ? " ↑" : " ↓"));
-        });
-        parent = expanded;
-
-        TextView desc = new TextView(context);
-        desc.setText(R.string.projection_cluster_offset_desc);
-        UiStyles.setTextSize(desc, R.dimen.text_size_small);
-        desc.setTextColor(UiStyles.color(context, R.color.textHint));
-        desc.setPadding(20, 0, 20, 8);
-        parent.addView(desc, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT));
-
-        LinearLayout block = new LinearLayout(context);
-        block.setOrientation(LinearLayout.VERTICAL);
-        block.setPadding(20, 0, 20, 8);
-        parent.addView(block, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT));
-
-        sliderUis.add(addSingleClusterCardLayoutSliders(
-                block, provider, ClusterNavOverlayOffsets.Card.NAV,
-                R.string.projection_cluster_nav_card, applyOverlay, sliderUis));
-
-        Button btnResetLayout = new Button(context);
-        btnResetLayout.setText(R.string.projection_cluster_layout_reset);
-        btnResetLayout.setTextColor(UiStyles.color(context, R.color.textPrimary80));
-        UiStyles.setTextSize(btnResetLayout, R.dimen.text_size_small);
-        UiStyles.styleOemButton(btnResetLayout, UiStyles.color(context, R.color.surfaceCardInner));
-        btnResetLayout.setPadding(16, 14, 16, 14);
-        LinearLayout.LayoutParams resetLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT);
-        resetLp.topMargin = 8;
-        block.addView(btnResetLayout, resetLp);
-        btnResetLayout.setOnClickListener(v -> {
-            ClusterNavOverlayOffsets.resetProvider(context, provider);
-            for (ClusterCardSliderUi ui : sliderUis) {
-                ui.syncFromPrefs();
-            }
-            applyOverlay.run();
-            callback.log(provider == ClusterNavOverlayOffsets.Provider.GOOGLE
-                    ? "Google Maps cluster kart düzeni sıfırlandı"
-                    : "Yandex cluster kart düzeni sıfırlandı");
-            Toast.makeText(context, R.string.projection_cluster_layout_reset_done, Toast.LENGTH_SHORT).show();
-        });
-    }
-
-    private static final class ClusterCardSliderUi {
-        final ClusterNavOverlayOffsets.Provider provider;
-        final ClusterNavOverlayOffsets.Card card;
-        final ClusterNavOverlayOffsets.CardLayout layout;
-        final ClusterOffsetSliderRow xRow;
-        final ClusterOffsetSliderRow yRow;
-        final SeekBar scaleBar;
-        final TextView scaleValue;
-        final ProjectionTabBuilder owner;
-
-        ClusterCardSliderUi(ProjectionTabBuilder owner,
-                ClusterNavOverlayOffsets.Provider provider,
-                ClusterNavOverlayOffsets.Card card,
-                ClusterNavOverlayOffsets.CardLayout layout,
-                ClusterOffsetSliderRow xRow, ClusterOffsetSliderRow yRow,
-                SeekBar scaleBar, TextView scaleValue) {
-            this.owner = owner;
-            this.provider = provider;
-            this.card = card;
-            this.layout = layout;
-            this.xRow = xRow;
-            this.yRow = yRow;
-            this.scaleBar = scaleBar;
-            this.scaleValue = scaleValue;
-        }
-
-        /** Kayıtlı değerleri okur; tasarım/boyut değiştiyse kaydırıcı sınırlarını yeniler. */
-        void syncFromPrefs() {
-            ClusterNavOverlayOffsets.CardLayout fresh =
-                    ClusterNavOverlayOffsets.getCardLayout(owner.context, provider, card);
-            layout.offsetXDp = fresh.offsetXDp;
-            layout.offsetYDp = fresh.offsetYDp;
-            layout.scalePercent = fresh.scalePercent;
-            ClusterNavOverlayOffsets.Bounds b = ClusterNavOverlayOffsets.getBounds(
-                    owner.context, provider, layout.scalePercent);
-            xRow.setRange(b.minX, b.maxX, layout.offsetXDp, owner.context);
-            yRow.setRange(b.minY, b.maxY, layout.offsetYDp, owner.context);
-            scaleBar.setProgress(ClusterNavOverlayOffsets.toScaleSeekProgress(layout.scalePercent));
-            scaleValue.setText(owner.context.getString(
-                    R.string.projection_cluster_offset_scale_value, layout.scalePercent));
-        }
-    }
-
-    private ClusterCardSliderUi addSingleClusterCardLayoutSliders(LinearLayout parent,
-            ClusterNavOverlayOffsets.Provider provider,
-            ClusterNavOverlayOffsets.Card card,
-            int cardTitleResId,
-            Runnable applyOverlay,
-            java.util.List<ClusterCardSliderUi> allUis) {
-        TextView cardTitle = new TextView(context);
-        cardTitle.setText(cardTitleResId);
-        UiStyles.setTextSize(cardTitle, R.dimen.text_size_small);
-        cardTitle.setTextColor(UiStyles.color(context, R.color.textPrimary));
-        UiStyles.setFontStyle(cardTitle, Typeface.BOLD);
-        cardTitle.setPadding(0, 12, 0, 4);
-        parent.addView(cardTitle, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT));
-
-        final ClusterNavOverlayOffsets.CardLayout layout =
-                ClusterNavOverlayOffsets.getCardLayout(context, provider, card);
-        final ClusterNavOverlayOffsets.Bounds bounds =
-                ClusterNavOverlayOffsets.getBounds(context, provider, layout.scalePercent);
-
-        Runnable persistAndApply = () -> {
-            ClusterNavOverlayOffsets.setCardLayout(context, provider, card, layout);
-            applyOverlay.run();
-        };
-
-        ClusterOffsetSliderRow xRow = addClusterOffsetSliderRow(
-                parent,
-                R.string.projection_cluster_offset_x,
-                layout.offsetXDp,
-                bounds.minX, bounds.maxX,
-                value -> {
-                    layout.offsetXDp = value;
-                    persistAndApply.run();
-                });
-        ClusterOffsetSliderRow yRow = addClusterOffsetSliderRow(
-                parent,
-                R.string.projection_cluster_offset_y,
-                layout.offsetYDp,
-                bounds.minY, bounds.maxY,
-                value -> {
-                    layout.offsetYDp = value;
-                    persistAndApply.run();
-                });
-        final ClusterCardSliderUi[] holder = new ClusterCardSliderUi[1];
-        ClusterOffsetSliderRow scaleRow = addClusterScaleSliderRow(
-                parent,
-                layout.scalePercent,
-                value -> {
-                    layout.scalePercent = value;
-                    persistAndApply.run();
-                    // Ölçek değişince ekranda kalabilecek aralık da değişir.
-                    if (holder[0] != null) {
-                        holder[0].syncFromPrefs();
-                    }
-                });
-        holder[0] = new ClusterCardSliderUi(this, provider, card, layout,
-                xRow, yRow, scaleRow.bar, scaleRow.value);
-        return holder[0];
-    }
-
-    private static final class ClusterOffsetSliderRow {
-        final SeekBar bar;
-        final TextView value;
-        /** {min, max} dp; kaydırıcı dinleyicisi güncel aralığı buradan okur. */
-        final int[] range;
-
-        ClusterOffsetSliderRow(SeekBar bar, TextView value) {
-            this(bar, value, new int[]{0, 0});
-        }
-
-        ClusterOffsetSliderRow(SeekBar bar, TextView value, int[] range) {
-            this.bar = bar;
-            this.value = value;
-            this.range = range;
-        }
-
-        void setRange(int min, int max, int offsetDp, Context context) {
-            range[0] = min;
-            range[1] = max;
-            bar.setMax(ClusterNavOverlayOffsets.offsetSeekMax(min, max));
-            int clamped = ClusterNavOverlayOffsets.clampOffset(offsetDp, min, max);
-            bar.setProgress(ClusterNavOverlayOffsets.toOffsetSeekProgress(clamped, min, max));
-            value.setText(context.getString(R.string.projection_cluster_offset_value, clamped));
-        }
-    }
-
-    private ClusterOffsetSliderRow addClusterOffsetSliderRow(LinearLayout parent, int labelResId,
-            int initialOffsetDp, int minDp, int maxDp, java.util.function.IntConsumer onChanged) {
-        LinearLayout row = new LinearLayout(context);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, 8, 0, 0);
-
-        TextView label = new TextView(context);
-        label.setText(labelResId);
-        UiStyles.setTextSize(label, R.dimen.text_size_small);
-        label.setTextColor(UiStyles.color(context, R.color.textSecondary));
-        row.addView(label, new LinearLayout.LayoutParams(
-                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-
-        TextView value = new TextView(context);
-        UiStyles.setTextSize(value, R.dimen.text_size_small);
-        value.setTextColor(UiStyles.color(context, R.color.textHint));
-        value.setGravity(Gravity.END);
-        row.addView(value, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT));
-
-        parent.addView(row, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT));
-
-        value.setText(context.getString(R.string.projection_cluster_offset_value, initialOffsetDp));
-
-        final int[] range = new int[]{minDp, maxDp};
-        SeekBar bar = createClusterSeekBar(ClusterNavOverlayOffsets.offsetSeekMax(minDp, maxDp));
-        bar.setProgress(ClusterNavOverlayOffsets.toOffsetSeekProgress(initialOffsetDp, minDp, maxDp));
-        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override
-            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
-                int offset = ClusterNavOverlayOffsets.fromOffsetSeekProgress(progress, range[0], range[1]);
-                value.setText(context.getString(R.string.projection_cluster_offset_value, offset));
-                if (fromUser) {
-                    onChanged.accept(offset);
-                }
-            }
-
-            @Override
-            public void onStartTrackingTouch(SeekBar seekBar) {
-            }
-
-            @Override
-            public void onStopTrackingTouch(SeekBar seekBar) {
-            }
-        });
-        parent.addView(bar, clusterOffsetSeekBarLayoutParams());
-        return new ClusterOffsetSliderRow(bar, value, range);
-    }
-
-    private ClusterOffsetSliderRow addClusterScaleSliderRow(LinearLayout parent, int initialScalePercent,
-            java.util.function.IntConsumer onChanged) {
-        LinearLayout row = new LinearLayout(context);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, 8, 0, 0);
-
-        TextView label = new TextView(context);
-        label.setText(R.string.projection_cluster_offset_scale);
-        UiStyles.setTextSize(label, R.dimen.text_size_small);
-        label.setTextColor(UiStyles.color(context, R.color.textSecondary));
-        row.addView(label, new LinearLayout.LayoutParams(
-                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-
-        TextView value = new TextView(context);
-        UiStyles.setTextSize(value, R.dimen.text_size_small);
-        value.setTextColor(UiStyles.color(context, R.color.textHint));
-        value.setGravity(Gravity.END);
-        value.setText(context.getString(
-                R.string.projection_cluster_offset_scale_value, initialScalePercent));
-        row.addView(value, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT));
-
-        parent.addView(row, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT));
-
-        SeekBar bar = createClusterSeekBar(ClusterNavOverlayOffsets.scaleSeekMax());
-        bar.setProgress(ClusterNavOverlayOffsets.toScaleSeekProgress(initialScalePercent));
-        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override
-            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
-                int scale = ClusterNavOverlayOffsets.fromScaleSeekProgress(progress);
-                value.setText(context.getString(R.string.projection_cluster_offset_scale_value, scale));
-                if (fromUser) {
-                    onChanged.accept(scale);
-                }
-            }
-
-            @Override
-            public void onStartTrackingTouch(SeekBar seekBar) {
-            }
-
-            @Override
-            public void onStopTrackingTouch(SeekBar seekBar) {
-            }
-        });
-        parent.addView(bar, clusterOffsetSeekBarLayoutParams());
-        return new ClusterOffsetSliderRow(bar, value);
-    }
-
-    private SeekBar createClusterSeekBar(int max) {
-        SeekBar bar = new SeekBar(context);
-        bar.setMax(max);
-        int accent = UiStyles.color(context, R.color.oemAccent);
-        int thumbPx = UiStyles.dimenPx(context, R.dimen.equalizer_thumb_size);
-        int trackPx = UiStyles.dimenPx(context, R.dimen.equalizer_track_height);
-        GradientDrawable thumb = new GradientDrawable();
-        thumb.setShape(GradientDrawable.OVAL);
-        thumb.setColor(accent);
-        thumb.setSize(thumbPx, thumbPx);
-        bar.setThumb(thumb);
-        bar.setThumbOffset(thumbPx / 2);
-        bar.setSplitTrack(false);
-        bar.setMinHeight(trackPx);
-        bar.setMaxHeight(trackPx);
-        bar.setProgressTintList(ColorStateList.valueOf(accent));
-        bar.setProgressBackgroundTintList(ColorStateList.valueOf(
-                UiStyles.color(context, R.color.buttonInactive)));
-        bar.setThumbTintList(ColorStateList.valueOf(accent));
-        int side = thumbPx / 2;
-        bar.setPadding(side, 0, side, 0);
-        return bar;
-    }
-
-    private LinearLayout.LayoutParams clusterOffsetSeekBarLayoutParams() {
-        int h = UiStyles.dimenPx(context, R.dimen.spacing_small);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                UiStyles.dimenPx(context, R.dimen.equalizer_slider_height));
-        lp.setMargins(0, 0, 0, h);
-        return lp;
+            ClusterNavOverlayOffsets.Provider provider) {
+        Button edit = new Button(context);
+        edit.setText(titleResId);
+        UiStyles.styleOemButton(edit, UiStyles.color(context, R.color.surfaceCardInner));
+        edit.setOnClickListener(v -> ClusterLayoutEditor.show(context, provider));
+        parent.addView(edit, matchWrap());
     }
 
     private void refreshTargetLabel() {
+        syncMinimapAction();
         if (targetAppLabel == null) return;
         String pkg = callback.getTargetPackage();
         if (pkg == null || pkg.trim().isEmpty()) {

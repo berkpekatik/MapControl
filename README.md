@@ -32,7 +32,7 @@ Launcher, sürüş hafızası, otomasyon, gösterge ekranı ve daha fazlası, te
 | 🙂 **Yüz tanıma** | DMS kamerasıyla sürücüyü tanır, kayıtlı koltuk hafızasını uygular |
 | 🌡️ **Otomasyon** | Dış sıcaklığa göre klima, koltuk ısıtma/havalandırma, direksiyon ısıtması |
 | ☀️ **Cam tavan** | Açma, perde konumu, hızda veya yağmurda otomatik kapanma |
-| 🧭 **Gösterge ekranı** | Navigasyonu cluster'a taşır; Yandex ve Google Maps yol bilgisi kart olarak görünür |
+| 🧭 **Gösterge ekranı** | Google Maps ve Yandex için tam ve mini harita düzenlerini ayrı kaydeder. “Kadran teması” seçildiğinde dönüş oku, mesafe ve varış bilgileri doğrudan göstergede görünür. Yaklaşma efekti yalnızca destekleyen temalarda çalışır. |
 | 📷 **Kamera 360** | Çevre kameraları ve kayıtlar; sinyal verilince ilgili yan kamera otomatik açılır; USB belleğe elle kayıt (tek tuval veya kamera başına ayrı dosya); kamera ve kayıt ayrı bir süreçte çalışır, kamera tarafındaki bir çökme uygulamayı düşürmez |
 | 🪟 **Bölünmüş ekran** | İki uygulama yan yana; Jaecoo dikey ekranda alt alta, "Bölmeyi kapat" düğmesiyle |
 | 📲 **Aktar** | Aynı ağdaki telefon/bilgisayardan dosya yükleme ve APK kurma (QR ile erişim) |

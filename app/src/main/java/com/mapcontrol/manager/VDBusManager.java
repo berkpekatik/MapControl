@@ -13,11 +13,12 @@ import com.desaysv.ivi.vdb.client.listener.VDBindListener;
 import com.desaysv.ivi.vdb.event.VDEvent;
 import com.desaysv.ivi.vdb.event.base.VDKey;
 import com.desaysv.ivi.vdb.event.id.sms.VDEventSms;
+import com.desaysv.ivi.vdb.event.id.sms.VDValueAction;
+import com.mapcontrol.api.KadranInstallCheck;
 
 public class VDBusManager {
     public interface VDBusCallback {
-        /** keyCode 26 + action 4: tek olay — cluster açık/kapalı durumuna göre toggle. */
-        void onNavKeyToggle();
+        void onNavKeyToggle(boolean alternate);
         void onAlertTone();
         void log(String message);
         /**
@@ -42,6 +43,44 @@ public class VDBusManager {
     private final Context context;
     private final VDBusCallback callback;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final MapKeyGesture mapGesture = new MapKeyGesture();
+    private final Runnable secondTone = this::playSecondTone;
+
+    private void playSecondTone() {
+        if (mapKeysEnabled && mapGesture.secondTone(KadranInstallCheck.isLoaderActive(context))) {
+            callback.onAlertTone();
+        }
+    }
+
+    private void resetMapGesture() {
+        mainHandler.removeCallbacks(secondTone);
+        mapGesture.release();
+    }
+
+    private void handleMapKey(int action) {
+        if (!mapKeysEnabled || !listening) return;
+        switch (action) {
+            case VDValueAction.ACTION_PRESS:
+            case VDValueAction.ACTION_RELEASE:
+                resetMapGesture();
+                break;
+            case VDValueAction.ACTION_LONG_PRESS:
+                if (mapGesture.start()) {
+                    callback.onAlertTone();
+                    if (KadranInstallCheck.isLoaderActive(context)) {
+                        mainHandler.postDelayed(secondTone, MapKeyGesture.SECOND_TONE_MS);
+                    }
+                }
+                break;
+            case VDValueAction.ACTION_LONG_RELEASE:
+                mainHandler.removeCallbacks(secondTone);
+                MapKeyGesture.Release release = mapGesture.release();
+                if (release != MapKeyGesture.Release.NONE) {
+                    callback.onNavKeyToggle(release == MapKeyGesture.Release.TWO_TONES);
+                }
+                break;
+        }
+    }
 
     private static final String TAG = "VDBusManager";
 
@@ -49,7 +88,7 @@ public class VDBusManager {
     private VDBus vdbusKeyBus;
     private VDEvent vdbusSmsKeyEvent;
     private boolean vdbusKeySubscribed = false;
-    private boolean listening = false;
+    private volatile boolean listening = false;
 
     private final IVDBusNotify.Stub vdbusKeyNotify = new IVDBusNotify.Stub() {
         @Override
@@ -74,11 +113,8 @@ public class VDBusManager {
             if (!mapKeysEnabled) {
                 return;
             }
-            if (keyCode == 26 && action == 1) {
-                callback.onAlertTone();
-            } else if (keyCode == 26 && action == 4) {
-                // Ana thread'e taşımayın: openClusterDisplay() içinde bloklayan dumpsys okuması var.
-                callback.onNavKeyToggle();
+            if (keyCode == 26) {
+                mainHandler.post(() -> handleMapKey(action));
             } else if ((keyCode == 7 || keyCode == 8) && action == 4) {
                 mainHandler.post(() -> callback.onProjectionTargetPickerToggle());
             } else if (keyCode == 7 && action == 1) {
@@ -103,6 +139,7 @@ public class VDBusManager {
         public void onVDDisconnected(VDServiceDef.ServiceType serviceType) {
             if (serviceType == VDServiceDef.ServiceType.SMS) {
                 callback.log("VDBus key listener: SMS service koptu, yeniden bağlanacak");
+                mainHandler.post(VDBusManager.this::resetMapGesture);
                 com.mapcontrol.util.DiagJournal.event("vdbus", "SMS servisi koptu");
                 synchronized (vdbusKeyLock) {
                     vdbusKeySubscribed = false;
@@ -184,6 +221,8 @@ public class VDBusManager {
     }
 
     public void start() {
+        mapKeysEnabled = context.getSharedPreferences("MapControlPrefs", Context.MODE_PRIVATE)
+                .getBoolean("mapControlKeyEnabled", true);
         listening = true;
         try {
             if (vdbusKeyBus == null) {
@@ -217,6 +256,8 @@ public class VDBusManager {
 
     public void stop() {
         listening = false;
+        mapKeysEnabled = false;
+        mainHandler.post(this::resetMapGesture);
         synchronized (vdbusKeyLock) {
             if (!vdbusKeySubscribed || vdbusSmsKeyEvent == null || vdbusKeyBus == null) {
                 vdbusKeySubscribed = false;

@@ -80,6 +80,7 @@ public class VDEventCarLan {
     public static final int NAVIGATION_DIGITAL_INFO = 721701;
     public static final int NAVIGATION_DISPLAY_AREA = 721702;
     public static final int NAVIGATION_DISPLAY_TO_CLUSTER = 721699;
+    public static final int NAVIGATION_DIST_NAVI_CONTENT = 721708;
     public static final int NAVIGATION_LANE_INFO = 721697;
     public static final int NAVIGATION_PERSPECTIVE_REQUEST = 721704;
     public static final int NAVIGATION_ROAD_INFO = 721698;

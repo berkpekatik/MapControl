@@ -4,7 +4,9 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.BroadcastReceiver;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
@@ -32,11 +34,13 @@ import java.io.InputStreamReader;
 import java.io.File;
 import java.io.IOException;
 import android.media.MediaPlayer;
+import com.mapcontrol.api.KadranGauge;
 import com.mapcontrol.nav.GoogleMapsNavNotificationCoordinator;
 import com.mapcontrol.audio.AudioEqualizerController;
 import com.mapcontrol.ui.activity.MainActivity;
 import com.mapcontrol.util.AppLaunchHelper;
 import com.mapcontrol.util.BootSession;
+import com.mapcontrol.util.ClusterMapPlacer;
 import com.mapcontrol.util.StartupGate;
 import com.mapcontrol.ui.welcome.WelcomeDesignCatalog;
 import com.mapcontrol.ui.welcome.WelcomeScreenPresenter;
@@ -111,6 +115,8 @@ public class MapControlService extends Service {
     private SharedPreferences.OnSharedPreferenceChangeListener gesturePrefListener;
     private SplitScreenGestureController splitScreenGestureController;
     private SharedPreferences.OnSharedPreferenceChangeListener splitGesturePrefListener;
+    /** Kadran değişince göstergedeki harita yeni açıklığa taşınır. */
+    private BroadcastReceiver kadranReceiver;
     
     /**
      * Log mesajını MainActivity'ye gönder (sistem kayıtlarına)
@@ -140,6 +146,7 @@ public class MapControlService extends Service {
         BootSession.noteServiceStart(this);
         handler = new Handler(Looper.getMainLooper());
         com.mapcontrol.nav.HudNavigationManager.get(this).start();
+        com.mapcontrol.nav.ThemeNavManager.get(this).start();
         scheduler = Executors.newSingleThreadScheduledExecutor();
         com.mapcontrol.ext.DevExtensions ext = com.mapcontrol.ext.DevExtensionsLoader.get();
         if (ext != null) {
@@ -199,6 +206,16 @@ public class MapControlService extends Service {
                 log("Yuz tanima arka planda yeniden baslatilamadi: " + e.getMessage());
             }
         }
+        kadranReceiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                ClusterMapPlacer.refresh(MapControlService.this, getTargetPackage());
+            }
+        };
+        // Yalnız aynı anahtarla imzalı Kadran yollayabilir.
+        registerReceiver(kadranReceiver, new IntentFilter(KadranGauge.ACTION_CHANGED), KadranGauge.PERMISSION, null);
+        // Kadran'ın süreci araç açılırken yavaş kalkar; ilk harita açılışından önce uyansın.
+        ClusterMapPlacer.warmUp(this);
         MapControlVDBusKeyBridge.acquire(this);
         scheduler.scheduleAtFixedRate(
                 () -> MapControlVDBusKeyBridge.refreshSubscription(false, false),
@@ -372,6 +389,11 @@ public class MapControlService extends Service {
             }
         }
         com.mapcontrol.nav.HudNavigationManager.get(this).stop();
+        com.mapcontrol.nav.ThemeNavManager.get(this).stop();
+        if (kadranReceiver != null) {
+            unregisterReceiver(kadranReceiver);
+            kadranReceiver = null;
+        }
         if (gesturePrefListener != null) {
             TargetPackageStore.prefs(this).unregisterOnSharedPreferenceChangeListener(gesturePrefListener);
             gesturePrefListener = null;

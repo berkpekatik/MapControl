@@ -44,7 +44,7 @@ public final class SplitScreenLauncher {
     private static final String FEATURE_FREEFORM = "android.software.freeform_window_management";
 
     /** {@code ActivityOptions.WINDOWING_MODE_FREEFORM}. */
-    private static final int WINDOWING_MODE_FREEFORM = 5;
+    static final int WINDOWING_MODE_FREEFORM = 5;
     /** {@code ActivityOptions.WINDOWING_MODE_MULTI_WINDOW}: pencere çiftinin görünmezlik kuralına takılmayan modu. */
     private static final int WINDOWING_MODE_MULTI_WINDOW = 6;
     /** Süreç düşürüldükten sonra beklenen süre. */
@@ -161,7 +161,7 @@ public final class SplitScreenLauncher {
      *
      * @return freeform bu çağrıdan sonra açık mı
      */
-    private static boolean ensureFreeform(Context context) {
+    static boolean ensureFreeform(Context context) {
         if (isFreeformOn(context)) {
             return true;
         }
@@ -334,23 +334,42 @@ public final class SplitScreenLauncher {
     /** [pkg]'nin olay günlüğündeki en son görev kimliği; günlükte yoksa -1, günlük okunamazsa {@link #TASK_UNKNOWN}. */
     private static int findTaskId(String pkg) {
         try {
-            Process p = new ProcessBuilder(SplitTaskFinder.logcatArgs()).redirectErrorStream(true).start();
-            String out;
-            try (java.io.InputStream in = p.getInputStream()) {
-                java.io.ByteArrayOutputStream buf = new java.io.ByteArrayOutputStream();
-                byte[] b = new byte[8192];
-                int n;
-                while ((n = in.read(b)) > 0) {
-                    buf.write(b, 0, n);
-                }
-                out = buf.toString("UTF-8");
-            }
-            p.waitFor();
-            return SplitTaskFinder.lastTaskId(out, pkg);
+            return SplitTaskFinder.lastTaskId(output(SplitTaskFinder.logcatArgs()), pkg);
         } catch (Exception e) {
             Log.w(TAG, "event log unreadable for " + pkg + ": " + e.getClass().getSimpleName());
             return TASK_UNKNOWN;
         }
+    }
+
+    /**
+     * [pkg]'nin göstergedeki harita görevi: önce açık etkinliklerin dökümünden (DUMP), okunamazsa olay günlüğünden (READ_LOGS).
+     * Bulunamazsa -1.
+     */
+    static int findClusterTaskId(String pkg) {
+        try {
+            String dump = output(SplitTaskFinder.activitiesDumpArgs());
+            // Günlükteki görev kapanmış olabilir; döküm okunduysa son söz onundur.
+            return dump.contains("Permission Denial")
+                    ? SplitTaskFinder.lastClusterTaskId(output(SplitTaskFinder.logcatArgs()), pkg)
+                    : SplitTaskFinder.openClusterTaskId(dump, pkg);
+        } catch (Exception e) {
+            Log.w(TAG, "cluster task unreadable for " + pkg + ": " + e.getClass().getSimpleName());
+            return -1;
+        }
+    }
+
+    private static String output(String[] command) throws java.io.IOException, InterruptedException {
+        Process p = new ProcessBuilder(command).redirectErrorStream(true).start();
+        java.io.ByteArrayOutputStream buf = new java.io.ByteArrayOutputStream();
+        try (java.io.InputStream in = p.getInputStream()) {
+            byte[] b = new byte[8192];
+            int n;
+            while ((n = in.read(b)) > 0) {
+                buf.write(b, 0, n);
+            }
+        }
+        p.waitFor();
+        return buf.toString("UTF-8");
     }
 
     /**
@@ -435,18 +454,7 @@ public final class SplitScreenLauncher {
      */
     private static boolean keepForSecondaryDisplay(Context context, String pkg) {
         try {
-            Process p = new ProcessBuilder(SplitTaskFinder.activitiesDumpArgs()).redirectErrorStream(true).start();
-            String out;
-            try (java.io.InputStream in = p.getInputStream()) {
-                java.io.ByteArrayOutputStream buf = new java.io.ByteArrayOutputStream();
-                byte[] b = new byte[8192];
-                int n;
-                while ((n = in.read(b)) > 0) {
-                    buf.write(b, 0, n);
-                }
-                out = buf.toString("UTF-8");
-            }
-            p.waitFor();
+            String out = output(SplitTaskFinder.activitiesDumpArgs());
             if (out.contains("Permission Denial")) {
                 return AppLaunchHelper.hasOwnClusterScreen(context, pkg);
             }
@@ -631,11 +639,16 @@ public final class SplitScreenLauncher {
     /** Pencere modu [mode] ve [bounds] (null: sınır yok) ile açılış seçenekleri (anahtarlar {@link #freeformOptions} ile aynı). */
     @NonNull
     private static Bundle windowingOptions(@Nullable Rect bounds, int mode) {
+        return windowingOptions(bounds, mode, Display.DEFAULT_DISPLAY);
+    }
+
+    @NonNull
+    static Bundle windowingOptions(@Nullable Rect bounds, int mode, int displayId) {
         ActivityOptions options = ActivityOptions.makeBasic();
         if (bounds != null) {
             options.setLaunchBounds(new Rect(bounds));
         }
-        options.setLaunchDisplayId(Display.DEFAULT_DISPLAY);
+        options.setLaunchDisplayId(displayId);
         Bundle bundle = options.toBundle();
         if (bundle == null) {
             bundle = new Bundle();
@@ -676,7 +689,7 @@ public final class SplitScreenLauncher {
     // ------------------------------------------------------------------------------------------------------------------
 
     /** {@code WINDOWING_MODE_FULLSCREEN}. */
-    private static final int WINDOWING_MODE_FULLSCREEN = 1;
+    static final int WINDOWING_MODE_FULLSCREEN = 1;
 
     /**
      * Haritayı tam ekran yapar ({@link #openFullScreen}); arka planda, sonuç ana iş parçacığında. {@link Result#STARTED} değilse

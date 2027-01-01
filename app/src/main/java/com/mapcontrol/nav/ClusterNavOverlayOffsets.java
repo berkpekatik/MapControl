@@ -10,6 +10,8 @@ import android.view.View;
 import androidx.annotation.Nullable;
 
 import com.mapcontrol.util.AppLaunchHelper;
+import com.mapcontrol.util.ClusterLayoutProfile;
+import com.mapcontrol.util.ClusterMapPlacer;
 
 /**
  * Cluster navigasyon kartı: konum (dp) ve boyut (%).
@@ -18,7 +20,7 @@ import com.mapcontrol.util.AppLaunchHelper;
 public final class ClusterNavOverlayOffsets {
 
     public static final String PREFS = "MapControlPrefs";
-        public static final int SCALE_MIN_PERCENT = 50;
+    public static final int SCALE_MIN_PERCENT = 50;
     public static final int SCALE_MAX_PERCENT = 150;
     public static final int SCALE_DEFAULT_PERCENT = 100;
 
@@ -41,20 +43,25 @@ public final class ClusterNavOverlayOffsets {
         YANDEX
     }
 
-    /** Kart görünümü: ayrıntılı kart, ince çizgi veya launcher camı (aydınlık/karanlığa uyar). */
+    /** THEME seçilince kart çizilmez, yol tarifi kadranın kendi alanlarına gider. */
     public enum Style {
         DETAIL,
         SLIM,
-        GLASS
+        GLASS,
+        THEME
     }
 
-    private static final String GOOGLE_STYLE = "google_cluster_nav_card_style";
-    private static final String YANDEX_STYLE = "yandex_cluster_nav_card_style";
+    static final String GOOGLE_STYLE = "google_cluster_nav_card_style";
+    static final String YANDEX_STYLE = "yandex_cluster_nav_card_style";
 
     public static Style getStyle(Context context, Provider provider) {
-        String v = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                .getString(provider == Provider.GOOGLE ? GOOGLE_STYLE : YANDEX_STYLE,
-                        Style.DETAIL.name());
+        return styleFor(context, provider, ClusterMapPlacer.profile(context));
+    }
+
+    static Style styleFor(Context context, Provider provider, ClusterLayoutProfile profile) {
+        SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        String key = provider == Provider.GOOGLE ? GOOGLE_STYLE : YANDEX_STYLE;
+        String v = prefs.getString(key + profile.suffix(), prefs.getString(key, Style.DETAIL.name()));
         try {
             return Style.valueOf(v);
         } catch (IllegalArgumentException e) {
@@ -66,11 +73,6 @@ public final class ClusterNavOverlayOffsets {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                 .putString(provider == Provider.GOOGLE ? GOOGLE_STYLE : YANDEX_STYLE, style.name())
                 .apply();
-    }
-
-    /** Tek birleşik kart (manevra + ETA). */
-    public enum Card {
-        NAV
     }
 
     public static final class CardLayout {
@@ -111,8 +113,7 @@ public final class ClusterNavOverlayOffsets {
      * Kart yatayda ortalı, dikeyde üstten sabit boşlukla başlar; sol üst köşe etrafında ölçeklenir.
      * Sınırlar kartı cluster ekranının dışına taşmayacak şekilde hesaplanır.
      */
-    public static Bounds getBounds(Context context, Provider provider, int scalePercent) {
-        Style style = getStyle(context, provider);
+    static Bounds getBounds(Context context, Provider provider, Style style, int scalePercent) {
         DisplayMetrics m = getClusterDisplayMetrics(context);
         float screenW = m.widthPixels / m.density;
         float screenH = m.heightPixels / m.density;
@@ -135,76 +136,37 @@ public final class ClusterNavOverlayOffsets {
         return Math.max(SCALE_MIN_PERCENT, Math.min(SCALE_MAX_PERCENT, scalePercent));
     }
 
-    public static int offsetSeekMax(int min, int max) {
-        return max - min;
-    }
-
-    public static int toOffsetSeekProgress(int offsetDp, int min, int max) {
-        return clampOffset(offsetDp, min, max) - min;
-    }
-
-    public static int fromOffsetSeekProgress(int progress, int min, int max) {
-        return clampOffset(progress + min, min, max);
-    }
-
-    public static int scaleSeekMax() {
-        return SCALE_MAX_PERCENT - SCALE_MIN_PERCENT;
-    }
-
-    public static int toScaleSeekProgress(int scalePercent) {
-        return clampScale(scalePercent) - SCALE_MIN_PERCENT;
-    }
-
-    public static int fromScaleSeekProgress(int progress) {
-        return clampScale(progress + SCALE_MIN_PERCENT);
-    }
-
-    public static CardLayout getCardLayout(Context context, Provider provider, Card card) {
+    static CardLayout getCardLayout(Context context, Provider provider, ClusterLayoutProfile profile) {
         SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        if (provider == Provider.GOOGLE) {
-            return readCardLayout(context, provider, prefs, GOOGLE_CARD_X, GOOGLE_CARD_Y,
-                    GOOGLE_CARD_SCALE, LEGACY_GOOGLE_OFFSET_X_DP, LEGACY_GOOGLE_OFFSET_Y_DP);
-        }
-        return readCardLayout(context, provider, prefs, YANDEX_CARD_X, YANDEX_CARD_Y,
-                YANDEX_CARD_SCALE, LEGACY_YANDEX_OFFSET_X_DP, LEGACY_YANDEX_OFFSET_Y_DP);
-    }
-
-    public static void setCardLayout(Context context, Provider provider, Card card, CardLayout layout) {
-        if (layout == null) {
-            return;
-        }
         boolean google = provider == Provider.GOOGLE;
+        String suffix = profile.suffix();
+        String x = google ? GOOGLE_CARD_X : YANDEX_CARD_X;
+        String y = google ? GOOGLE_CARD_Y : YANDEX_CARD_Y;
+        String scale = google ? GOOGLE_CARD_SCALE : YANDEX_CARD_SCALE;
+        // İlk düzenlemeye dek önceki sürümün uygulama başına kayıtlı konumunu koru.
+        int oldX = prefs.getInt(google ? LEGACY_GOOGLE_OFFSET_X_DP : LEGACY_YANDEX_OFFSET_X_DP, 0);
+        int oldY = prefs.getInt(google ? LEGACY_GOOGLE_OFFSET_Y_DP : LEGACY_YANDEX_OFFSET_Y_DP, 0);
+        int percent = clampScale(prefs.getInt(scale + suffix, prefs.getInt(scale, SCALE_DEFAULT_PERCENT)));
+        Bounds b = getBounds(context, provider, styleFor(context, provider, profile), percent);
+        return new CardLayout(
+                clampOffset(prefs.getInt(x + suffix, prefs.getInt(x, oldX)), b.minX, b.maxX),
+                clampOffset(prefs.getInt(y + suffix, prefs.getInt(y, oldY)), b.minY, b.maxY), percent);
+    }
+
+    static void save(SharedPreferences.Editor edit, Context context, Provider provider,
+                     ClusterLayoutProfile profile, Style style, CardLayout layout) {
+        boolean google = provider == Provider.GOOGLE;
+        String suffix = profile.suffix();
+        edit.putString((google ? GOOGLE_STYLE : YANDEX_STYLE) + suffix, style.name());
+        // Temanın sabit göstergesi, normal karta dönüldüğünde kullanılacak konumu değiştirmez.
+        if (style == Style.THEME) return;
         int scale = clampScale(layout.scalePercent);
-        Bounds b = getBounds(context, provider, scale);
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                .edit()
-                .putInt(google ? GOOGLE_CARD_X : YANDEX_CARD_X,
+        Bounds b = getBounds(context, provider, style, scale);
+        edit.putInt((google ? GOOGLE_CARD_X : YANDEX_CARD_X) + suffix,
                         clampOffset(layout.offsetXDp, b.minX, b.maxX))
-                .putInt(google ? GOOGLE_CARD_Y : YANDEX_CARD_Y,
+                .putInt((google ? GOOGLE_CARD_Y : YANDEX_CARD_Y) + suffix,
                         clampOffset(layout.offsetYDp, b.minY, b.maxY))
-                .putInt(google ? GOOGLE_CARD_SCALE : YANDEX_CARD_SCALE, scale)
-                .apply();
-    }
-
-    /** Kartı varsayılan konum ve %100 boyuta döndürür. */
-    public static void resetProvider(Context context, Provider provider) {
-        SharedPreferences.Editor editor = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit();
-        if (provider == Provider.GOOGLE) {
-            putDefaults(editor, GOOGLE_CARD_X, GOOGLE_CARD_Y, GOOGLE_CARD_SCALE);
-            editor.remove(LEGACY_GOOGLE_OFFSET_X_DP);
-            editor.remove(LEGACY_GOOGLE_OFFSET_Y_DP);
-        } else {
-            putDefaults(editor, YANDEX_CARD_X, YANDEX_CARD_Y, YANDEX_CARD_SCALE);
-            editor.remove(LEGACY_YANDEX_OFFSET_X_DP);
-            editor.remove(LEGACY_YANDEX_OFFSET_Y_DP);
-        }
-        editor.apply();
-    }
-
-    private static void putDefaults(SharedPreferences.Editor editor, String xKey, String yKey, String scaleKey) {
-        editor.putInt(xKey, 0);
-        editor.putInt(yKey, 0);
-        editor.putInt(scaleKey, SCALE_DEFAULT_PERCENT);
+                .putInt((google ? GOOGLE_CARD_SCALE : YANDEX_CARD_SCALE) + suffix, scale);
     }
 
     public static void applyTranslationAndScale(View card, Context measureContext,
@@ -222,25 +184,7 @@ public final class ClusterNavOverlayOffsets {
         card.setTranslationY(Math.round(offsetYDp * density));
     }
 
-    private static CardLayout readCardLayout(Context context, Provider provider,
-            SharedPreferences prefs, String xKey, String yKey, String scaleKey,
-            String legacyXKey, String legacyYKey) {
-        int scale = clampScale(prefs.getInt(scaleKey, SCALE_DEFAULT_PERCENT));
-        Bounds b = getBounds(context, provider, scale);
-        int defaultX = 0;
-        int defaultY = 0;
-        if (!prefs.contains(xKey) && prefs.contains(legacyXKey)) {
-            defaultX = prefs.getInt(legacyXKey, 0);
-        }
-        if (!prefs.contains(yKey) && prefs.contains(legacyYKey)) {
-            defaultY = prefs.getInt(legacyYKey, 0);
-        }
-        int x = clampOffset(prefs.getInt(xKey, defaultX), b.minX, b.maxX);
-        int y = clampOffset(prefs.getInt(yKey, defaultY), b.minY, b.maxY);
-        return new CardLayout(x, y, scale);
-    }
-
-    private static DisplayMetrics getClusterDisplayMetrics(Context context) {
+    static DisplayMetrics getClusterDisplayMetrics(Context context) {
         Display cluster = findClusterDisplay(context);
         if (cluster != null) {
             // getMetrics: sistem çubuklarını (gezinme çubuğu vb.) düşer; overlay bu alana çizilir.

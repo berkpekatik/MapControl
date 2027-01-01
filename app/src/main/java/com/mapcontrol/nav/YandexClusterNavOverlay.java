@@ -148,7 +148,7 @@ public final class YandexClusterNavOverlay {
 
     private void applyOnMain(@Nullable YandexNavSnapshot snapshot, boolean hasFreshStep,
             @Nullable YandexClusterFeed.Frame frame) {
-        if (!isEnabled(appContext)) {
+        if (!isEnabled(appContext) || currentStyle() == ClusterNavOverlayOffsets.Style.THEME) {
             hideInternal();
             return;
         }
@@ -331,7 +331,7 @@ public final class YandexClusterNavOverlay {
         navCardLp = null;
     }
 
-    /** Yansıtma sekmesindeki X/Y kaydırma; overlay açıksa anında uygulanır. */
+    /** Kaydedilen kart yerleşimi; overlay açıksa anında uygulanır. */
     public void applyStoredOffsets() {
         mainHandler.post(this::applyStoredOffsetsOnMain);
     }
@@ -346,7 +346,7 @@ public final class YandexClusterNavOverlay {
         ClusterNavOverlayOffsets.CardLayout layout =
                 ClusterNavOverlayOffsets.getCardLayout(
                         appContext, ClusterNavOverlayOffsets.Provider.YANDEX,
-                        ClusterNavOverlayOffsets.Card.NAV);
+                        com.mapcontrol.util.ClusterMapPlacer.profile(appContext));
         ClusterNavOverlayOffsets.applyTranslationAndScale(
                 navCard, ctx, layout.offsetXDp, layout.offsetYDp, layout.scalePercent);
     }

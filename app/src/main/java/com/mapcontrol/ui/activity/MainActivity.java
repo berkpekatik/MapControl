@@ -518,8 +518,8 @@ public class MainActivity extends AppCompatActivity {
         projectionTabBuilder = new ProjectionTabBuilder(this, prefs,
                 new ProjectionTabBuilder.ProjectionCallback() {
                     @Override
-                    public void onOpenCluster() {
-                        clusterDisplayManager.openClusterDisplay();
+                    public void onOpenCluster(ClusterDisplayManager.DisplayArea area) {
+                        clusterDisplayManager.openClusterDisplay(area);
                     }
 
                     @Override
