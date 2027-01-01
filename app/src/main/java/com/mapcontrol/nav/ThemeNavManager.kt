@@ -9,6 +9,7 @@ import com.mapcontrol.api.KadranThemeLink
 import com.mapcontrol.launcher.NavigationSource
 import com.mapcontrol.launcher.NavigationState
 import com.mapcontrol.service.GlobalBackService
+import com.mapcontrol.util.ClusterNavigationState
 
 /**
  * "Kadran teması" kart tasarımı: kadran kartı açık ve tasarımı THEME olan uygulamanın yol tarifi göstergenin kendi
@@ -17,12 +18,16 @@ import com.mapcontrol.service.GlobalBackService
 class ThemeNavManager private constructor(context: Context) {
     private val app = context.applicationContext
     private val prefs = app.getSharedPreferences(ClusterNavOverlayOffsets.PREFS, Context.MODE_PRIVATE)
-    private val session = ThemeNavSession(
-        ThemeNavSender(ThemeNavCarTransport(app), prefs.getBoolean(OWNED, false)) {
-            prefs.edit().putBoolean(OWNED, it).commit()
-        },
-    ) { SystemClock.elapsedRealtime() }
     private val main = Handler(Looper.getMainLooper())
+    private val session = ThemeNavSession(
+        ThemeNavSender(
+            ThemeNavCarTransport(app),
+            prefs.getBoolean(OWNED, false),
+            persistOwned = { prefs.edit().putBoolean(OWNED, it).commit() },
+            projected = ClusterNavigationState::getLastKnownOpen,
+            later = { delay, task -> main.postDelayed(task, delay) },
+        ),
+    ) { SystemClock.elapsedRealtime() }
     private val resend = Runnable { session.resend() }
     private var running = false
     private var listening = false
@@ -77,7 +82,7 @@ class ThemeNavManager private constructor(context: Context) {
             usesTheme(ClusterNavOverlayOffsets.Provider.YANDEX)
         val on = google || yandex
         // Açıkken önce oturum açılır: dinleyici eklenir eklenmez son durumu verir.
-        // Kapalıyken araca yalnız önceki çalışmadan kalan bir yazı varsa (bir kez) dokunulur.
+        // Kapalıyken araca yalnız önceki çalışmadan kalan bir yazı varsa dokunulur (harita açılınca silme yinelenir).
         if (!on) approach = false
         session.setSources(google, yandex, approach)
         // Kadran yalnız tema seçiliyken sorulur ve dinlenir.
@@ -102,9 +107,10 @@ class ThemeNavManager private constructor(context: Context) {
         @JvmStatic @Synchronized fun get(context: Context): ThemeNavManager =
             instance ?: ThemeNavManager(context.applicationContext).also { instance = it }
 
-        /** Göstergeye yansıtma açıldığında çağrılır; kadran teması seçili değilken bir şey yapmaz. */
+        /** Göstergeye yansıtma açıldığında çağrılır; kadran teması seçili değilken yalnız silinememiş eski oku siler. */
         @JvmStatic fun onProjectionOpened() {
             instance?.run {
+                session.onProjectionOpened()
                 resendSoon()
                 kadran.ask()
             }

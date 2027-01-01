@@ -10,7 +10,10 @@ import org.junit.Test
 class ThemeNavSessionTest {
     private var now = 0L
     private val log = mutableListOf<String>()
-    private val session = ThemeNavSession(ThemeNavSender(RecordingThemeTransport(log), false) {}) { now }
+    private val pending = PendingTasks()
+    private val session = ThemeNavSession(
+        ThemeNavSender(RecordingThemeTransport(log), false, {}, { true }, pending::later),
+    ) { now }
 
     private fun notification(
         pkg: String = NavigationSource.GOOGLE_MAPS,
@@ -70,7 +73,9 @@ class ThemeNavSessionTest {
         session.onRoutes(notification())
         log.clear()
         session.onRoutes(emptyMap())
-        assertEquals(themeClearSet, log)
+        assertEquals(themeBlankSet, log)
+        pending.run()
+        assertEquals(themeBlankSet + themeEndSet, log)
     }
 
     @Test fun switchingOffClearsTheGaugeAndIgnoresLaterRoutes() {
@@ -79,7 +84,9 @@ class ThemeNavSessionTest {
         log.clear()
         session.setSources(google = false, yandex = false)
         session.onRoutes(notification(meters = 100))
-        assertEquals(themeClearSet, log)
+        assertEquals(themeBlankSet, log)
+        pending.run()
+        assertEquals(themeBlankSet + themeEndSet, log)
     }
 
     @Test fun unknownTurnDoesNotKeepThePreviousArrow() {
@@ -191,7 +198,9 @@ class ThemeNavSessionTest {
         session.onYandex(screen(), null)
         log.clear()
         session.setSources(google = true, yandex = false)
-        assertEquals(themeClearSet, log)
+        assertEquals(themeBlankSet, log)
+        pending.run()
+        assertEquals(themeBlankSet + themeEndSet, log)
     }
 
     @Test fun yandexRouteEndingOnScreenClears() {
@@ -199,6 +208,8 @@ class ThemeNavSessionTest {
         session.onYandex(screen(), null)
         log.clear()
         session.onYandex(YandexNavSnapshot.inactive(), null)
-        assertEquals(themeClearSet, log)
+        assertEquals(themeBlankSet, log)
+        pending.run()
+        assertEquals(themeBlankSet + themeEndSet, log)
     }
 }

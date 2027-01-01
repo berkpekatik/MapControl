@@ -51,6 +51,9 @@ internal class ThemeNavSession(
         render()
     }
 
+    /** Harita göstergeye açıldı: silinmemiş kalıntı beklemeden silinir. Kaynaklar kapalıyken de geçerlidir. */
+    fun onProjectionOpened() = sender.retryClear()
+
     fun onRoutes(value: Map<String, NavigationState>) {
         if (!enabled) return
         routes = value
