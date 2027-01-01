@@ -2,8 +2,10 @@ package com.mapcontrol.ui.builder;
 import android.app.Activity;
 import android.app.admin.DevicePolicyManager;
 import android.app.AlertDialog;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.res.ColorStateList;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
@@ -53,6 +55,7 @@ import java.util.Map;
 import java.util.Set;
 import com.mapcontrol.R;
 import com.mapcontrol.api.CloudApi;
+import com.mapcontrol.api.KadranInstallCheck;
 import com.mapcontrol.ui.theme.UiStyles;
 import com.mapcontrol.util.Ipv4Http;
 import com.mapcontrol.util.NetworkWifiHelper;
@@ -148,6 +151,15 @@ public class AppsTabBuilder {
     private AlertDialog downloadedFilesDialog;
 
     private boolean tabVisible;
+    private boolean watchingRemovals;
+    /** Kaldırma uzun sürebilir (Kadran önce aracı temizler): liste, paket gerçekten silinince yenilenir. */
+    private final BroadcastReceiver packageRemoved = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context ctx, Intent intent) {
+            if (intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)) return;
+            if (isLocalMode) loadLocalApps(); else loadAppsFromServer();
+        }
+    };
     private boolean serverLoadNeedsRetry;
     private long serverRetryDelayMs = SERVER_RETRY_INITIAL_MS;
     private int serverLoadGeneration;
@@ -837,6 +849,12 @@ public class AppsTabBuilder {
     public void onTabVisible() {
         tabVisible = true;
         registerNetworkCallback();
+        if (!watchingRemovals) {
+            IntentFilter removed = new IntentFilter(Intent.ACTION_PACKAGE_REMOVED);
+            removed.addDataScheme("package");
+            context.registerReceiver(packageRemoved, removed);
+            watchingRemovals = true;
+        }
         for (String packageName : new ArrayList<>(downloadProgress.keySet())) {
             refreshRow(packageName);
         }
@@ -868,6 +886,10 @@ public class AppsTabBuilder {
     public void onTabHidden() {
         tabVisible = false;
         unregisterNetworkCallback();
+        if (watchingRemovals) {
+            context.unregisterReceiver(packageRemoved);
+            watchingRemovals = false;
+        }
         cancelServerAutoRetry();
     }
 
@@ -1568,10 +1590,7 @@ public class AppsTabBuilder {
                 return;
             }
 
-            Intent intent = new Intent(Intent.ACTION_DELETE);
-            intent.setData(android.net.Uri.parse("package:" + packageName));
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            context.startActivity(intent);
+            context.startActivity(KadranInstallCheck.uninstallIntent(context, packageName));
             callback.log("Uygulama silme başlatıldı: " + displayName + " (" + packageName + ")");
         } catch (Exception e) {
             callback.log("Uygulama silme hatası: " + e.getMessage());
@@ -1612,24 +1631,17 @@ public class AppsTabBuilder {
     private void uninstallApp(String packageName, String displayName) {
         if (activity == null) return;
 
+        Intent intent = KadranInstallCheck.uninstallIntent(context, packageName);
+        // Kadran penceresi onayı kendisi sorar.
+        if (KadranInstallCheck.ACTION_UNINSTALL.equals(intent.getAction())) {
+            startUninstall(intent, displayName);
+            return;
+        }
+
         AlertDialog dialog = new AlertDialog.Builder(activity)
                 .setTitle(R.string.apps_dialog_uninstall_title)
                 .setMessage(context.getString(R.string.apps_dialog_uninstall_message, displayName))
-                .setPositiveButton(R.string.common_yes, (d, which) -> {
-                    try {
-                        Intent intent = new Intent(Intent.ACTION_DELETE);
-                        intent.setData(android.net.Uri.parse("package:" + packageName));
-                        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                        context.startActivity(intent);
-                        callback.log(displayName + " kaldırılıyor...");
-                        handler.postDelayed(() -> {
-                            if (isLocalMode) loadLocalApps(); else loadAppsFromServer();
-                        }, 2000);
-                    } catch (Exception e) {
-                        callback.log("Uygulama kaldırma hatası: " + e.getMessage());
-                        Toast.makeText(context, context.getString(R.string.common_error_prefix, e.getMessage()), Toast.LENGTH_SHORT).show();
-                    }
-                })
+                .setPositiveButton(R.string.common_yes, (d, which) -> startUninstall(intent, displayName))
                 .setNegativeButton(R.string.common_no, null)
                 .create();
 
@@ -1640,6 +1652,16 @@ public class AppsTabBuilder {
         dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(UiStyles.color(context, R.color.statusNeutralGray));
         dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextSize(17);
         UiStyles.setFontStyle(dialog.getButton(AlertDialog.BUTTON_NEGATIVE), android.graphics.Typeface.BOLD);
+    }
+
+    private void startUninstall(Intent intent, String displayName) {
+        try {
+            context.startActivity(intent);
+            callback.log(displayName + " kaldırılıyor...");
+        } catch (Exception e) {
+            callback.log("Uygulama kaldırma hatası: " + e.getMessage());
+            Toast.makeText(context, context.getString(R.string.common_error_prefix, e.getMessage()), Toast.LENGTH_SHORT).show();
+        }
     }
 
     private File cacheDownloadDir() {
@@ -2633,9 +2655,7 @@ public class AppsTabBuilder {
         callback.log("Siliniyor: " + packageName);
 
         try {
-            Intent uninstallIntent = new Intent(Intent.ACTION_DELETE);
-            uninstallIntent.setData(android.net.Uri.parse("package:" + packageName));
-            uninstallIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            Intent uninstallIntent = KadranInstallCheck.uninstallIntent(context, packageName);
             handler.post(() -> {
                 try {
                     context.startActivity(uninstallIntent);
