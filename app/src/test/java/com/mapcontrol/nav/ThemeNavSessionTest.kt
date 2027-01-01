@@ -116,6 +116,28 @@ class ThemeNavSessionTest {
         assertEquals("text 0|150 m|12 dk · 23:16|D6", texts().last())
     }
 
+    /** Yayın göbeğin türünü çevirmez; çıkış numarası varsa dönüş göbektir. */
+    @Test fun yandexRoundaboutShowsTheRoundaboutArrow() {
+        val roundabout = YandexNavSnapshot(
+            true, "150", "m", "D6", null, "23:16", "12 dk", null, null, null, 2,
+        )
+        session.setSources(google = false, yandex = true)
+        session.onYandex(roundabout, YandexClusterFeed.Frame(roundabout, null, 0L))
+        assertEquals("text 11|150 m|12 dk · 23:16|D6", texts().last())
+        log.clear()
+        session.onYandex(screen(), null)
+        session.onYandex(roundabout, null)
+        assertEquals("text 11|150 m|12 dk · 23:16|D6", texts().last())
+    }
+
+    /** Ekranda bir önceki adımdan kalan çıkış numarası, yayındaki dönüşü göbek yapmaz. */
+    @Test fun staleExitNumberOnScreenIsNotARoundabout() {
+        val stale = YandexNavSnapshot(true, "150", "m", "D6", null, "23:16", "12 dk", null, null, null, 2)
+        session.setSources(google = false, yandex = true)
+        session.onYandex(stale, YandexClusterFeed.Frame(screen(), NavManeuver.RIGHT, 0L))
+        assertEquals("text 0|150 m|12 dk · 23:16|D6", texts().last())
+    }
+
     @Test fun feedArrowOfAnotherStepIsNotUsed() {
         session.setSources(google = true, yandex = true)
         session.onYandex(screen("150"), YandexClusterFeed.Frame(screen("900"), NavManeuver.LEFT, 0L))
