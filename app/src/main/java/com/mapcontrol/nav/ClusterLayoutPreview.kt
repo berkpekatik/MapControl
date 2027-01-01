@@ -104,9 +104,10 @@ internal class ClusterLayoutPreview(
 
     fun changeStyle(next: Style) {
         if (next == style) return
+        val switchingCards = style != Style.THEME && next != Style.THEME
         val previousLeft = baseX + card.offsetXDp
         style = next
-        card.offsetXDp = (previousLeft - baseX).roundToInt()
+        if (switchingCards) card.offsetXDp = (previousLeft - baseX).roundToInt()
         sample = sampleCard()
         resize(card.scalePercent)
     }
@@ -136,8 +137,11 @@ internal class ClusterLayoutPreview(
     }
 
     private fun update() {
-        card.offsetXDp = card.offsetXDp.coerceIn(bounds.minX, bounds.maxX)
-        card.offsetYDp = card.offsetYDp.coerceIn(bounds.minY, bounds.maxY)
+        // Kadrandaki sabit ok, gizlenen kartın konumunu değiştirmesin.
+        if (style != Style.THEME) {
+            card.offsetXDp = card.offsetXDp.coerceIn(bounds.minX, bounds.maxX)
+            card.offsetYDp = card.offsetYDp.coerceIn(bounds.minY, bounds.maxY)
+        }
         val factor = fit * card.scalePercent / (100 * density)
         val left = frame.left + (baseX + card.offsetXDp) * fit
         val top = frame.top + (baseY + card.offsetYDp) * fit

@@ -12,6 +12,12 @@ import androidx.annotation.Nullable;
 import com.mapcontrol.util.AppLaunchHelper;
 import com.mapcontrol.util.ClusterLayoutProfile;
 import com.mapcontrol.util.ClusterMapPlacer;
+import com.mapcontrol.util.ClusterMapWindow;
+
+import java.util.Arrays;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Cluster navigasyon kartı: konum (dp) ve boyut (%).
@@ -53,14 +59,67 @@ public final class ClusterNavOverlayOffsets {
 
     static final String GOOGLE_STYLE = "google_cluster_nav_card_style";
     static final String YANDEX_STYLE = "yandex_cluster_nav_card_style";
+    public static final String GOOGLE_THEME = GOOGLE_STYLE + "_theme";
+    public static final String YANDEX_THEME = YANDEX_STYLE + "_theme";
+    private static final String THEME_MIGRATED = "cluster_nav_card_theme_migrated";
+    private static final Pattern PROFILE_STYLE = Pattern.compile(
+            "(" + GOOGLE_STYLE + "|" + YANDEX_STYLE + ")_(?:DEFAULT|MINI_MAP)_([0-9]{1,4}(?:,[0-9]{1,4}){3})?");
+
+    /** Yedekleme ve eski tercihlerin taşınması aynı alan ve açıklık kurallarını kullanır. */
+    @Nullable
+    public static Provider profileStyleProvider(String key) {
+        Matcher match = PROFILE_STYLE.matcher(key);
+        if (!match.matches()) return null;
+        if (match.group(2) != null) {
+            int[] box = Arrays.stream(match.group(2).split(",")).mapToInt(Integer::parseInt).toArray();
+            if (!ClusterMapWindow.isValid(box)) return null;
+        }
+        return GOOGLE_STYLE.equals(match.group(1)) ? Provider.GOOGLE : Provider.YANDEX;
+    }
+
+    private static String styleKey(Provider provider) {
+        return provider == Provider.GOOGLE ? GOOGLE_STYLE : YANDEX_STYLE;
+    }
+
+    private static String themeKey(Provider provider) {
+        return provider == Provider.GOOGLE ? GOOGLE_THEME : YANDEX_THEME;
+    }
+
+    /** Eski sürümde herhangi bir görünümde seçilmiş tema, açıklık değişmiş olsa da geçerlidir. */
+    private static void migrateThemes(SharedPreferences prefs) {
+        if (prefs.getBoolean(THEME_MIGRATED, false)) return;
+        SharedPreferences.Editor edit = prefs.edit();
+        for (Map.Entry<String, ?> entry : prefs.getAll().entrySet()) {
+            if (!Style.THEME.name().equals(entry.getValue())) continue;
+            String key = entry.getKey();
+            Provider provider = GOOGLE_STYLE.equals(key) ? Provider.GOOGLE
+                    : YANDEX_STYLE.equals(key) ? Provider.YANDEX : profileStyleProvider(key);
+            if (provider != null) edit.putBoolean(themeKey(provider), true).remove(key);
+        }
+        edit.putBoolean(THEME_MIGRATED, true).apply();
+    }
+
+    /** Eski yedekten gelen THEME kayıtları da ilk okumada aynı dönüşümden geçer. */
+    public static void onLegacyThemeRestored(SharedPreferences.Editor edit) {
+        edit.remove(THEME_MIGRATED);
+    }
 
     public static Style getStyle(Context context, Provider provider) {
         return styleFor(context, provider, ClusterMapPlacer.profile(context));
     }
 
     static Style styleFor(Context context, Provider provider, ClusterLayoutProfile profile) {
-        SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        String key = provider == Provider.GOOGLE ? GOOGLE_STYLE : YANDEX_STYLE;
+        return styleFor(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE), provider, profile);
+    }
+
+    static Style styleFor(SharedPreferences prefs, Provider provider, ClusterLayoutProfile profile) {
+        migrateThemes(prefs);
+        if (prefs.getBoolean(themeKey(provider), false)) return Style.THEME;
+        return cardStyle(prefs, provider, profile);
+    }
+
+    static Style cardStyle(SharedPreferences prefs, Provider provider, ClusterLayoutProfile profile) {
+        String key = styleKey(provider);
         String v = prefs.getString(key + profile.suffix(), prefs.getString(key, Style.DETAIL.name()));
         try {
             return Style.valueOf(v);
@@ -70,9 +129,20 @@ public final class ClusterNavOverlayOffsets {
     }
 
     public static void setStyle(Context context, Provider provider, Style style) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-                .putString(provider == Provider.GOOGLE ? GOOGLE_STYLE : YANDEX_STYLE, style.name())
-                .apply();
+        SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        migrateThemes(prefs);
+        SharedPreferences.Editor edit = prefs.edit();
+        saveStyle(edit, provider, null, style);
+        edit.apply();
+    }
+
+    /** Tema iki görünümde ortaktır. Normal kartlar ve kurulumdaki varsayılan tasarım saklı kalır. */
+    static void saveStyle(SharedPreferences.Editor edit, Provider provider,
+                          @Nullable ClusterLayoutProfile profile, Style style) {
+        edit.putBoolean(themeKey(provider), style == Style.THEME);
+        if (style != Style.THEME) {
+            edit.putString(styleKey(provider) + (profile == null ? "" : profile.suffix()), style.name());
+        }
     }
 
     public static final class CardLayout {
@@ -147,7 +217,7 @@ public final class ClusterNavOverlayOffsets {
         int oldX = prefs.getInt(google ? LEGACY_GOOGLE_OFFSET_X_DP : LEGACY_YANDEX_OFFSET_X_DP, 0);
         int oldY = prefs.getInt(google ? LEGACY_GOOGLE_OFFSET_Y_DP : LEGACY_YANDEX_OFFSET_Y_DP, 0);
         int percent = clampScale(prefs.getInt(scale + suffix, prefs.getInt(scale, SCALE_DEFAULT_PERCENT)));
-        Bounds b = getBounds(context, provider, styleFor(context, provider, profile), percent);
+        Bounds b = getBounds(context, provider, cardStyle(prefs, provider, profile), percent);
         return new CardLayout(
                 clampOffset(prefs.getInt(x + suffix, prefs.getInt(x, oldX)), b.minX, b.maxX),
                 clampOffset(prefs.getInt(y + suffix, prefs.getInt(y, oldY)), b.minY, b.maxY), percent);
@@ -157,7 +227,7 @@ public final class ClusterNavOverlayOffsets {
                      ClusterLayoutProfile profile, Style style, CardLayout layout) {
         boolean google = provider == Provider.GOOGLE;
         String suffix = profile.suffix();
-        edit.putString((google ? GOOGLE_STYLE : YANDEX_STYLE) + suffix, style.name());
+        saveStyle(edit, provider, profile, style);
         // Temanın sabit göstergesi, normal karta dönüldüğünde kullanılacak konumu değiştirmez.
         if (style == Style.THEME) return;
         int scale = clampScale(layout.scalePercent);

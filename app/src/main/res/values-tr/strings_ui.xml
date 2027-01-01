@@ -1027,7 +1027,7 @@
     <string name="projection_cluster_style_glass">Launcher camı</string>
     <string name="projection_cluster_style_glass_help">Aydınlık ve karanlık temaya uyan launcher görünümü: büyük mesafe, altta kalan / varış / süre.</string>
     <string name="projection_cluster_style_theme">Kadran teması</string>
-    <string name="projection_cluster_style_theme_help">Kart çizilmez; dönüş oku, mesafe ve varış saati kadranın kendi yerinde görünür.</string>
+    <string name="projection_cluster_style_theme_help">Küçük haritada ve tam ekranda kart yerine kadranın kendi dönüş oku, mesafe ve varış saati görünür.</string>
     <string name="projection_cluster_preview_duration">22 dk</string>
     <string name="home_screen_car_orientation">Araç görünümü</string>
     <string name="home_screen_car_horizontal">Yatay</string>

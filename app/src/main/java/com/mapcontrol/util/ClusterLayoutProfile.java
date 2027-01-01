@@ -4,7 +4,7 @@ import android.util.DisplayMetrics;
 
 import com.mapcontrol.manager.ClusterDisplayManager.DisplayArea;
 
-/** Kart tercihleri aynı alan ve açıklığı paylaşan temalar için ortaktır. Harita penceresi yeniden hesaplanır. */
+/** Normal kartlar alan ve açıklığa göre saklanır. Kadran teması seçimi tüm görünümlerde ortaktır. */
 public final class ClusterLayoutProfile {
     public final DisplayArea area;
     private final int[] opening;

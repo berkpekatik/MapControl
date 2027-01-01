@@ -18,7 +18,7 @@ import java.util.Set;
 public class AutomationBackupTest {
 
     /** Bellekte çalışan SharedPreferences; commit/apply hemen yazar. */
-    static final class FakePrefs implements SharedPreferences {
+    public static final class FakePrefs implements SharedPreferences {
         final Map<String, Object> map = new HashMap<>();
 
         @Override public Map<String, ?> getAll() { return map; }
@@ -43,7 +43,13 @@ public class AutomationBackupTest {
             @Override public Editor putBoolean(String k, boolean v) { pending.put(k, v); return this; }
             @Override public Editor remove(String k) { pending.put(k, null); return this; }
             @Override public Editor clear() { return this; }
-            @Override public boolean commit() { map.putAll(pending); return true; }
+            @Override public boolean commit() {
+                pending.forEach((key, value) -> {
+                    if (value == null) map.remove(key);
+                    else map.put(key, value);
+                });
+                return true;
+            }
             @Override public void apply() { commit(); }
         }
     }
