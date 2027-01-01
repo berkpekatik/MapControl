@@ -3,6 +3,7 @@ package com.mapcontrol.manager;
 import org.junit.Test;
 import com.mapcontrol.manager.ClusterDisplayManager.DisplayArea;
 import static com.mapcontrol.manager.ClusterDisplayManager.DisplayArea.*;
+import static com.mapcontrol.manager.MapKeyGesture.Release.*;
 import static com.mapcontrol.manager.MapKeyGesture.resolve;
 import static org.junit.Assert.*;
 
@@ -41,15 +42,27 @@ public class MapKeyGestureTest {
         assertFalse(g.secondTone(true));
         assertTrue(g.start());
         assertFalse(g.start());
-        assertFalse(g.release());
+        assertEquals(ONE_TONE, g.release());
         assertFalse(g.secondTone(true));
         assertTrue(g.start());
         assertFalse(g.secondTone(false));
-        assertFalse(g.release());
+        assertEquals(ONE_TONE, g.release());
         assertTrue(g.start());
         assertTrue(g.secondTone(true));
         assertFalse(g.secondTone(true));
-        assertTrue(g.release());
-        assertFalse(g.release());
+        assertEquals(TWO_TONES, g.release());
+    }
+
+    @Test public void repeatedReleaseAfterTwoTonesCannotCloseTheMap() {
+        MapKeyGesture g = new MapKeyGesture();
+        assertTrue(g.start());
+        assertTrue(g.secondTone(true));
+        assertEquals(TWO_TONES, g.release());
+        assertEquals(NONE, g.release());
+        assertEquals(NONE, g.release());
+
+        // Yeni bir basış hemen kabul edilir.
+        assertTrue(g.start());
+        assertEquals(ONE_TONE, g.release());
     }
 }

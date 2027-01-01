@@ -74,7 +74,10 @@ public class VDBusManager {
                 break;
             case VDValueAction.ACTION_LONG_RELEASE:
                 mainHandler.removeCallbacks(secondTone);
-                callback.onNavKeyToggle(mapGesture.release());
+                MapKeyGesture.Release release = mapGesture.release();
+                if (release != MapKeyGesture.Release.NONE) {
+                    callback.onNavKeyToggle(release == MapKeyGesture.Release.TWO_TONES);
+                }
                 break;
         }
     }

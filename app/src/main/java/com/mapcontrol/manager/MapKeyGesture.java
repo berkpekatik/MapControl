@@ -4,6 +4,8 @@ import com.mapcontrol.manager.ClusterDisplayManager.DisplayArea;
 
 /** Tuş bırakılana kadar ekrana komut gönderilmez. İkinci ses yalnız Kadran etkinse çalar. */
 final class MapKeyGesture {
+    enum Release { NONE, ONE_TONE, TWO_TONES }
+
     static final long SECOND_TONE_MS = 1000;
     private boolean held;
     private boolean second;
@@ -20,10 +22,12 @@ final class MapKeyGesture {
         return true;
     }
 
-    boolean release() {
-        boolean alternate = second;
+    /** Aynı uzun basış için yalnız ilk bırakma komut üretir. */
+    Release release() {
+        if (!held) return Release.NONE;
+        Release result = second ? Release.TWO_TONES : Release.ONE_TONE;
         held = second = false;
-        return alternate;
+        return result;
     }
 
     /** null = kapat. Paket devre dışıysa seçim ve son kullanılan alan dikkate alınmaz. */
